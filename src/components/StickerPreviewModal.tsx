@@ -155,13 +155,13 @@ async function renderStickerToCanvas(
   const innerW = w - 56;
   let y = pad + 24;
 
-  // Header: SWARAJ FACTORY + Order No
+  // Header: SWARAJ FURNITURE + Order No
   drawBrandMark(ctx, innerX, y, 32);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillStyle = BRAND_INK;
   ctx.font = '800 22px Georgia, "Times New Roman", serif';
-  ctx.fillText('SWARAJ FACTORY', innerX + 42, y + 4);
+  ctx.fillText('SWARAJ FURNITURE', innerX + 42, y + 4);
 
   ctx.textAlign = 'right';
   ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -422,12 +422,12 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
                     idx < items.length - 1 ? 'print-page-break' : ''
                   }`}
                 >
-                  {/* Sticker Top Band: SWARAJ FACTORY + Order No */}
+                  {/* Sticker Top Band: SWARAJ FURNITURE + Order No */}
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#1A1613]">
                     <div className="flex items-center gap-1.5">
                       <BrandMark className="w-4 h-4 text-[#1A1613]" />
                       <span className="font-display text-xs font-bold uppercase tracking-wider">
-                        SWARAJ FACTORY
+                        SWARAJ FURNITURE
                       </span>
                     </div>
                     <span className="font-mono text-xs font-bold tabular-nums">

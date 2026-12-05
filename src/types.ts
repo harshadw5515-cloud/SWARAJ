@@ -15,17 +15,17 @@ export interface FactoryAccount {
 }
 
 export const FACTORY_ACCOUNTS: FactoryAccount[] = [
-  { email: 'Admin1@swaraj.com', password: '123', role: 'Admin', label: 'Admin 1' },
-  { email: 'Admin2@swaraj.com', password: '123', role: 'Admin', label: 'Admin 2' },
-  { email: 'Admin3@swaraj.com', password: '123', role: 'Admin', label: 'Admin 3' },
-  { email: 'Admin4@swaraj.com', password: '123', role: 'Admin', label: 'Admin 4' },
-  { email: 'Office1@swaraj.com', password: '123', role: 'Office', label: 'Office Desk' },
-  { email: 'Production1@swaraj.com', password: '123', role: 'Production', label: 'Production Floor' },
-  { email: 'Polish1@swaraj.com', password: '123', role: 'Polish', label: 'Polish Dept' },
-  { email: 'Cushion1@swaraj.com', password: '123', role: 'Cushion', label: 'Cushion Dept' },
-  { email: 'Dispatch1@swaraj.com', password: '123', role: 'Dispatch', label: 'Dispatch Bay' },
-  { email: 'Marketing1@swaraj.com', password: '123', role: 'Marketing', label: 'Marketing 1' },
-  { email: 'Marketing2@swaraj.com', password: '123', role: 'Marketing', label: 'Marketing 2' },
+  { email: 'Admin1@swaraj.com', password: 'Admin@1122', role: 'Admin', label: 'Admin 1' },
+  { email: 'Admin2@swaraj.com', password: 'Admin@3344', role: 'Admin', label: 'Admin 2' },
+  { email: 'Admin3@swaraj.com', password: 'Admin@5566', role: 'Admin', label: 'Admin 3' },
+  { email: 'Admin4@swaraj.com', password: 'Admin@7788', role: 'Admin', label: 'Admin 4' },
+  { email: 'Office@swaraj.com', password: 'Office@123', role: 'Office', label: 'Office Desk' },
+  { email: 'Production@swaraj.com', password: 'Production@123', role: 'Production', label: 'Production Floor' },
+  { email: 'Polish@swaraj.com', password: 'Polish@123', role: 'Polish', label: 'Polish Dept' },
+  { email: 'Cushion@swaraj.com', password: 'Cushion@123', role: 'Cushion', label: 'Cushion Dept' },
+  { email: 'Dispatch@swaraj.com', password: 'Dispatch@123', role: 'Dispatch', label: 'Dispatch Bay' },
+  { email: 'Marketing1@swaraj.com', password: 'Marketing@123', role: 'Marketing', label: 'Marketing 1' },
+  { email: 'Marketing2@swaraj.com', password: 'Marketing@123', role: 'Marketing', label: 'Marketing 2' },
 ];
 
 export type AppScreen =

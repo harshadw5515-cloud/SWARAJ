@@ -5,14 +5,12 @@ import {
   Lock,
   Eye,
   EyeOff,
-  ChevronDown,
-  ChevronUp,
   Cloud,
   LogOut,
   Check,
   ShieldCheck,
 } from 'lucide-react';
-import { FACTORY_ACCOUNTS, type FactoryAccount, type FactorySession } from '../types';
+import { FACTORY_ACCOUNTS, type FactorySession } from '../types';
 import { BrandMark } from './BrandMark';
 import studioBgUrl from '../assets/images/swaraj_workshop_studio_1796190811409.jpg';
 
@@ -22,7 +20,6 @@ interface LoginViewProps {
   onGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
   onFactoryLogin: (session: FactorySession) => void;
-  defaultEmail?: string;
   defaultRemember?: boolean;
 }
 
@@ -34,14 +31,12 @@ export function LoginView({
   onGoogleSignIn,
   onGoogleSignOut,
   onFactoryLogin,
-  defaultEmail = '',
   defaultRemember = true,
 }: LoginViewProps) {
-  const [email, setEmail] = useState(defaultEmail);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(defaultRemember);
   const [showPassword, setShowPassword] = useState(false);
-  const [showAccounts, setShowAccounts] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
   const [bgFailed, setBgFailed] = useState(false);
@@ -66,12 +61,6 @@ export function LoginView({
     }
   };
 
-  const handleQuickFill = (acc: FactoryAccount) => {
-    setEmail(acc.email);
-    setPassword(acc.password);
-    setErrorMsg('');
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -82,33 +71,24 @@ export function LoginView({
     }
 
     const cleanInput = email.trim().toLowerCase();
+    if (!cleanInput) {
+      setErrorMsg('Please enter your email or username.');
+      return;
+    }
+
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+
     const matched = FACTORY_ACCOUNTS.find(
       (acc) =>
         acc.email.toLowerCase() === cleanInput ||
         acc.email.split('@')[0].toLowerCase() === cleanInput
     );
 
-    if (!matched) {
-      setErrorMsg('Account not found. Use one of the 11 Swaraj Factory accounts (e.g., Admin1@swaraj.com).');
-      return;
-    }
-
-    const trimmedPwd = password.trim();
-    if (!trimmedPwd) {
-      setErrorMsg('Please enter your password.');
-      return;
-    }
-
-    const validPasswords = [
-      matched.password,
-      'swaraj123',
-      '123456',
-      'admin123',
-      `${matched.role.toLowerCase()}123`,
-    ];
-
-    if (!validPasswords.includes(trimmedPwd.toLowerCase())) {
-      setErrorMsg('Incorrect password. Default password is "123" (or tap Quick Fill Accounts below).');
+    if (!matched || password !== matched.password) {
+      setErrorMsg('Invalid email/username or password.');
       return;
     }
 
@@ -127,7 +107,7 @@ export function LoginView({
         {!bgFailed ? (
           <img
             src={STUDIO_BG_URL}
-            alt="Swaraj Factory bespoke woodworking studio and handcrafted walnut armchair"
+            alt="Swaraj Furniture bespoke woodworking studio and handcrafted walnut armchair"
             referrerPolicy="no-referrer"
             onError={() => setBgFailed(true)}
             className="w-full h-full object-cover object-center scale-[1.01]"
@@ -154,7 +134,7 @@ export function LoginView({
             <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#1A1613] text-[#F6F3EE] mb-4 shadow-xs">
               <BrandMark className="w-6 h-6 text-[#F6F3EE]" />
               <span className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#E8D5C0]">
-                SWARAJ FACTORY
+                SWARAJ FURNITURE
               </span>
             </div>
             <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#1A1613] leading-tight">
@@ -216,7 +196,7 @@ export function LoginView({
                   autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Admin1@swaraj.com"
+                  placeholder="Enter email or username"
                   className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm text-[#1A1613] placeholder:text-[#9A8F83] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/20 transition-all"
                 />
               </div>
@@ -237,7 +217,7 @@ export function LoginView({
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password (default: 123)"
+                  placeholder="Enter password"
                   className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm text-[#1A1613] placeholder:text-[#9A8F83] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/20 transition-all"
                 />
                 <button
@@ -284,38 +264,6 @@ export function LoginView({
               LOGIN
             </button>
           </form>
-
-          {/* Unobtrusive Collapsible 11 Role Accounts Quick Fill */}
-          <div className="mt-5 pt-4 border-t border-[#EFEAE2]">
-            <button
-              type="button"
-              onClick={() => setShowAccounts((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-semibold text-[#6B6259] hover:text-[#B47B44] py-1 transition-colors cursor-pointer"
-            >
-              <span>Quick Fill Role Accounts (11 logins · pwd: 123)</span>
-              {showAccounts ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-
-            {showAccounts && (
-              <div className="mt-2.5 grid grid-cols-1 gap-1.5 max-h-52 overflow-y-auto pr-1">
-                {FACTORY_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => handleQuickFill(acc)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E6DFD5] bg-[#FAF8F5] hover:border-[#B47B44] hover:bg-[#F5ECE2]/60 flex items-center justify-between text-left transition-colors cursor-pointer"
-                  >
-                    <span className="text-xs font-medium text-[#1A1613] truncate">
-                      {acc.email}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#966332] ml-2 shrink-0">
-                      {acc.role}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>

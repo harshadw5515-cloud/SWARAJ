@@ -75,7 +75,6 @@ function SwarajFactoryApp() {
   const [workspaceReady, setWorkspaceReady] = useState(false);
 
   const [session, setSession] = useState<FactorySession | null>(() => readStoredSession());
-  const [defaultEmail, setDefaultEmail] = useState<string>('');
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [agingThresholdHours, setAgingThresholdHours] = useState<number>(() =>
     readStoredAgingThreshold()
@@ -162,22 +161,19 @@ function SwarajFactoryApp() {
 
       try {
         const pref = await loadUserSessionPreference(user.uid);
-        if (pref && pref.lastFactoryEmail) {
-          setDefaultEmail(pref.lastFactoryEmail);
-          if (pref.rememberMe && !readStoredSession()) {
-            const matched = FACTORY_ACCOUNTS.find(
-              (a) => a.email.toLowerCase() === pref.lastFactoryEmail.toLowerCase()
-            );
-            if (matched) {
-              const restored: FactorySession = {
-                email: matched.email,
-                role: matched.role,
-                label: matched.label,
-                rememberMe: true,
-              };
-              setSession(restored);
-              localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(restored));
-            }
+        if (pref && pref.lastFactoryEmail && pref.rememberMe && !readStoredSession()) {
+          const matched = FACTORY_ACCOUNTS.find(
+            (a) => a.email.toLowerCase() === pref.lastFactoryEmail.toLowerCase()
+          );
+          if (matched) {
+            const restored: FactorySession = {
+              email: matched.email,
+              role: matched.role,
+              label: matched.label,
+              rememberMe: true,
+            };
+            setSession(restored);
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(restored));
           }
         }
       } catch {
@@ -249,7 +245,7 @@ function SwarajFactoryApp() {
     localStorage.removeItem(SESSION_STORAGE_KEY);
     if (firebaseUser) {
       try {
-        await saveUserSessionPreference(firebaseUser.uid, defaultEmail, '', false);
+        await saveUserSessionPreference(firebaseUser.uid, '', '', false);
       } catch {
         // Non-blocking preference clear
       }
@@ -321,7 +317,6 @@ function SwarajFactoryApp() {
           onGoogleSignIn={handleGoogleSignIn}
           onGoogleSignOut={handleGoogleSignOut}
           onFactoryLogin={handleFactoryLogin}
-          defaultEmail={defaultEmail}
         />
       </>
     );
@@ -345,7 +340,7 @@ function SwarajFactoryApp() {
             className="flex items-center gap-2.5 text-lg font-display font-semibold tracking-tight text-[#F6F3EE] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <BrandMark className="w-7 h-7 text-[#F6F3EE]" />
-            <span>Swaraj Factory</span>
+            <span>SWARAJ FURNITURE</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#BFB5A9]">

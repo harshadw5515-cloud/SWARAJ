@@ -158,7 +158,7 @@ export function DashboardView({
               </span>
             </div>
             <p className="text-xs text-[#A89F95] mt-2 truncate">
-              Swaraj Factory Dashboard · Cloud Sync: {googleEmail}
+              Swaraj Furniture Dashboard · Cloud Sync: {googleEmail}
             </p>
           </div>
 
@@ -487,7 +487,7 @@ export function DashboardView({
             ' — Order stage handover actions enabled'}
           {session.role === 'Admin' && ' — Full administrative access across all modules'}
         </span>
-        <span className="text-[#966332] font-medium">Swaraj Factory Workshop</span>
+        <span className="text-[#966332] font-medium">Swaraj Furniture Workshop</span>
       </div>
     </div>
   );

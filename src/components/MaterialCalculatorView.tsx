@@ -443,7 +443,7 @@ export function MaterialCalculatorView({
   const handleCopySingleSummary = async () => {
     if (!activeTemplate) return;
     const lines: string[] = [
-      `SWARAJ FACTORY — MATERIAL CALCULATION`,
+      `SWARAJ FURNITURE — MATERIAL CALCULATION`,
       `Item: ${activeTemplate.itemName}`,
       `Standard Size: ${activeTemplate.standardSize}`,
       `Quantity: x ${multiplierQty}`,
@@ -472,7 +472,7 @@ export function MaterialCalculatorView({
   const handleCopyBatchSummary = async () => {
     if (batchSelectedItems.length === 0) return;
     const lines: string[] = [
-      `SWARAJ FACTORY — BATCH MATERIAL ESTIMATE`,
+      `SWARAJ FURNITURE — BATCH MATERIAL ESTIMATE`,
       `Items:`,
       ...batchSelectedItems.map(
         ({ template, qty }) => `- ${template.itemName} (${template.standardSize}) x ${qty}`
