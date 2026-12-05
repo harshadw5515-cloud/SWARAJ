@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FACTORY_ACCOUNTS, type FactoryAccount, type FactorySession } from '../types';
 import { BrandMark } from './BrandMark';
+import studioBgUrl from '../assets/images/swaraj_workshop_studio_1796190811409.jpg';
 
 interface LoginViewProps {
   firebaseUser: User | null;
@@ -25,7 +26,7 @@ interface LoginViewProps {
   defaultRemember?: boolean;
 }
 
-const STUDIO_BG_URL = '/src/assets/images/swaraj_workshop_studio_1796190811409.jpg';
+const STUDIO_BG_URL = studioBgUrl;
 
 export function LoginView({
   firebaseUser,
@@ -52,7 +53,14 @@ export function LoginView({
       await onGoogleSignIn();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.';
-      setErrorMsg(msg);
+      if (msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setErrorMsg(
+          `Domain "${host}" is not authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setGoogleBusy(false);
     }
