@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { LogOut } from 'lucide-react';
 import { BrandMark } from './components/BrandMark';
 import {
   auth,
@@ -108,14 +109,14 @@ function SwarajFactoryApp() {
     throw fatalError;
   }
 
-  const showAlert = useCallback((next: AlertBannerState) => {
+  const showAlert = useCallback((next: AlertBannerState, durationMs = 3600) => {
     setAlertBanner(next);
     if (alertTimerRef.current) {
       window.clearTimeout(alertTimerRef.current);
     }
     alertTimerRef.current = window.setTimeout(() => {
       setAlertBanner(null);
-    }, 3600);
+    }, durationMs);
   }, []);
 
   const showDenied = useCallback(
@@ -136,6 +137,20 @@ function SwarajFactoryApp() {
         title: 'Saved',
         message: msg,
       });
+    },
+    [showAlert]
+  );
+
+  const showWarning = useCallback(
+    (title: string, message: string) => {
+      showAlert(
+        {
+          type: 'warning',
+          title,
+          message,
+        },
+        5200
+      );
     },
     [showAlert]
   );
@@ -371,13 +386,20 @@ function SwarajFactoryApp() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={handleFactoryLogout}
-            className="px-3.5 py-2 rounded-lg bg-[#2A231E] hover:bg-[#3A312A] border border-[#433830] text-[#F6F3EE] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            {session.role} · Switch
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden sm:inline-block text-xs font-semibold text-[#D4A373] whitespace-nowrap">
+              {session.role}
+            </span>
+            <button
+              type="button"
+              onClick={handleFactoryLogout}
+              aria-label="Logout"
+              className="px-3.5 py-2 rounded-lg bg-[#2A231E] hover:bg-[#3A312A] border border-[#433830] text-[#F6F3EE] text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5 text-[#D4A373]" />
+              <span>Logout</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -409,9 +431,11 @@ function SwarajFactoryApp() {
             machineNotes={machineNotes}
             workers={workers}
             assemblyLogs={assemblyLogs}
+            stockItems={stockItems}
             onBack={() => setScreen('dashboard')}
             onDenied={showDenied}
             onSuccess={showSuccess}
+            onNotice={showWarning}
             onConfirm={setConfirmDialog}
           />
         )}

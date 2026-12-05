@@ -19,6 +19,7 @@ import {
   addAssemblyLog,
   addMachine,
   addMachineNote,
+  addSolidwoodAssemblyLogWithStockSync,
   addWorker,
   deleteAssemblyLog,
   deleteMachineNote,
@@ -36,6 +37,7 @@ import {
   type MachineNote,
   type MachineType,
   type ProductionDivision,
+  type StockItem,
   type WorkerItem,
 } from '../types';
 import type { ConfirmDialogState } from './Overlays';
@@ -47,9 +49,11 @@ interface ProductionViewProps {
   machineNotes: MachineNote[];
   workers: WorkerItem[];
   assemblyLogs: AssemblyLog[];
+  stockItems: StockItem[];
   onBack: () => void;
   onDenied: (reason: string) => void;
   onSuccess: (msg: string) => void;
+  onNotice: (title: string, message: string) => void;
   onConfirm: (dialog: ConfirmDialogState) => void;
 }
 
@@ -68,9 +72,11 @@ export function ProductionView({
   machineNotes,
   workers,
   assemblyLogs,
+  stockItems,
   onBack,
   onDenied,
   onSuccess,
+  onNotice,
   onConfirm,
 }: ProductionViewProps) {
   const [activeDivision, setActiveDivision] = useState<ProductionDivision | null>(null);
@@ -181,6 +187,16 @@ export function ProductionView({
     () => currentWorkerLogs.reduce((sum, l) => sum + l.units, 0),
     [currentWorkerLogs]
   );
+
+  const isSolidwoodAssembly =
+    activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
+
+  const matchedSolidwoodStockItem = useMemo(() => {
+    if (!isSolidwoodAssembly) return null;
+    const normalized = logBreakdown.trim().toLowerCase();
+    if (!normalized) return null;
+    return stockItems.find((item) => item.name.trim().toLowerCase() === normalized) || null;
+  }, [isSolidwoodAssembly, logBreakdown, stockItems]);
 
   const requireEdit = (): boolean => {
     if (!canEdit) {
@@ -326,11 +342,59 @@ export function ProductionView({
 
   const handleSaveLog = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!requireEdit() || !selectedWorkerId || !logBreakdown.trim()) return;
+    const trimmedName = logBreakdown.trim();
     const parsedUnits = Math.max(0, parseInt(logUnits, 10) || 0);
+    const workerDivision = selectedWorker?.division || activeDivision;
+    const workerLabel = selectedWorker?.name || '';
+
     setSaving(true);
     try {
-      await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, logBreakdown);
+      if (workerDivision === 'Solidwood') {
+        const normalized = trimmedName.toLowerCase();
+        const matchedStock =
+          stockItems.find((item) => item.name.trim().toLowerCase() === normalized) || null;
+
+        if (matchedStock && parsedUnits > 0) {
+          const syncResult = await addSolidwoodAssemblyLogWithStockSync(
+            uid,
+            selectedWorkerId,
+            workerLabel,
+            logDate,
+            parsedUnits,
+            trimmedName,
+            matchedStock,
+            session.email
+          );
+          setLogDate(formatTodayDate());
+          setLogUnits('1');
+          setLogBreakdown('');
+          setShowLogModal(false);
+          onSuccess(
+            `Assembly logged & Stock updated: +${syncResult.addedQty} added to "${matchedStock.name}" (${syncResult.previousQty} → ${syncResult.newQty} units).`
+          );
+          return;
+        }
+
+        await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, trimmedName);
+        setLogDate(formatTodayDate());
+        setLogUnits('1');
+        setLogBreakdown('');
+        setShowLogModal(false);
+
+        if (!matchedStock) {
+          onNotice(
+            'Assembly Saved · No Stock Match',
+            `Logged "${trimmedName}" (${parsedUnits} units). No matching item named "${trimmedName}" was found in Stock Inventory — stock quantities were not modified.`
+          );
+        } else {
+          onSuccess('Assembly output logged.');
+        }
+        return;
+      }
+
+      await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, trimmedName);
       setLogDate(formatTodayDate());
       setLogUnits('1');
       setLogBreakdown('');
@@ -343,9 +407,12 @@ export function ProductionView({
 
   const handleDeleteLog = (log: AssemblyLog) => {
     if (!requireEdit()) return;
+    const isSolidwood = selectedWorker?.division === 'Solidwood' || activeDivision === 'Solidwood';
     onConfirm({
       title: 'Delete Output Log?',
-      message: `Remove entry (${log.units} units on ${log.date})?`,
+      message: isSolidwood
+        ? `Remove entry (${log.units} units on ${log.date})? Stock Inventory quantities will not be reduced.`
+        : `Remove entry (${log.units} units on ${log.date})?`,
       confirmLabel: 'Delete',
       destructive: true,
       onConfirm: async () => {
@@ -1236,21 +1303,60 @@ export function ProductionView({
 
             <div>
               <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
-                ITEM / CHAIR BREAKDOWN *
+                {isSolidwoodAssembly ? 'ITEM NAME (AUTO-ADDS TO MATCHING STOCK) *' : 'ITEM / CHAIR BREAKDOWN *'}
               </label>
-              <textarea
-                rows={3}
-                required
-                maxLength={300}
-                value={logBreakdown}
-                onChange={(e) => setLogBreakdown(e.target.value)}
-                placeholder={
-                  activeDivision === 'Cushion'
-                    ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
-                    : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
-                }
-                className="w-full p-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44] resize-none"
-              />
+              {isSolidwoodAssembly ? (
+                <>
+                  <input
+                    type="text"
+                    required
+                    maxLength={300}
+                    list="solidwood-stock-item-names"
+                    value={logBreakdown}
+                    onChange={(e) => setLogBreakdown(e.target.value)}
+                    placeholder="e.g. Royal Sofa"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+                  />
+                  <datalist id="solidwood-stock-item-names">
+                    {stockItems.map((item) => (
+                      <option key={item.id} value={item.name} />
+                    ))}
+                  </datalist>
+                  {logBreakdown.trim().length > 0 && (
+                    matchedSolidwoodStockItem ? (
+                      <p className="mt-2 text-xs font-medium text-[#1F6E4A] bg-[#EAF4EE] border border-[#CBE6D6] rounded-lg px-3 py-2">
+                        Matches Stock Inventory:{' '}
+                        <strong className="font-bold">{matchedSolidwoodStockItem.name}</strong> (
+                        <span className="font-mono tabular-nums">
+                          {matchedSolidwoodStockItem.quantity} →{' '}
+                          {matchedSolidwoodStockItem.quantity +
+                            Math.max(0, parseInt(logUnits, 10) || 0)}
+                        </span>{' '}
+                        units on save)
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs font-medium text-[#854D0E] bg-[#FEF7E6] border border-[#F2DFB2] rounded-lg px-3 py-2">
+                        No matching item found in Stock Inventory — this assembly entry will save
+                        without modifying stock.
+                      </p>
+                    )
+                  )}
+                </>
+              ) : (
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={300}
+                  value={logBreakdown}
+                  onChange={(e) => setLogBreakdown(e.target.value)}
+                  placeholder={
+                    activeDivision === 'Cushion'
+                      ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
+                      : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
+                  }
+                  className="w-full p-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44] resize-none"
+                />
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">

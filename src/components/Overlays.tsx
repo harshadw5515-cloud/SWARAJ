@@ -2,7 +2,7 @@ import React from 'react';
 import { ShieldAlert, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 
 export interface AlertBannerState {
-  type: 'denied' | 'success' | 'error';
+  type: 'denied' | 'success' | 'warning' | 'error';
   title: string;
   message: string;
 }

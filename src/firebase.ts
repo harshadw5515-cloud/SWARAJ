@@ -730,6 +730,85 @@ export async function addAssemblyLog(
   }
 }
 
+export interface SolidwoodStockSyncResult {
+  previousQty: number;
+  newQty: number;
+  addedQty: number;
+}
+
+/**
+ * Atomically logs a Solidwood Assembly entry and performs a ONE-WAY addition
+ * to the matched Stock Inventory item + records a Stock History log entry.
+ * Deleting or editing assembly logs never subtracts from Stock Inventory.
+ */
+export async function addSolidwoodAssemblyLogWithStockSync(
+  uid: string,
+  workerId: string,
+  workerName: string,
+  date: string,
+  units: number,
+  itemBreakdown: string,
+  matchedStockItem: StockItem,
+  actorEmail: string
+): Promise<SolidwoodStockSyncResult> {
+  const cleanDate = sanitizeDate(date);
+  const cleanUnits = Math.max(0, Math.min(100000, Math.floor(units)));
+  const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
+  const nextQty = Math.min(1000000, previousQty + cleanUnits);
+  const addedQty = Math.max(0, nextQty - previousQty);
+
+  const alogId = makeDocId('alog');
+  const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${alogId}`;
+
+  try {
+    const batch = writeBatch(db);
+
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', alogId), {
+      workspaceId: WORKSPACE_ID,
+      workerId,
+      date: cleanDate,
+      units: cleanUnits,
+      itemBreakdown: clampString(itemBreakdown, 300),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    if (addedQty >= 1) {
+      const slogId = makeDocId('slog');
+      const cleanWorker = workerName.trim();
+      const noteText = cleanWorker
+        ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}`
+        : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}`;
+
+      batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+        quantity: nextQty,
+        updatedAt: serverTimestamp(),
+      });
+
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+        workspaceId: WORKSPACE_ID,
+        stockItemId: matchedStockItem.id,
+        itemName: clampString(matchedStockItem.name, 100),
+        action: 'add',
+        changeAmount: addedQty,
+        previousQty,
+        newQty: nextQty,
+        note: clampString(noteText, 300),
+        actorEmail: clampString(actorEmail, 120),
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return { previousQty, newQty: nextQty, addedQty };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function deleteAssemblyLog(logId: string): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${logId}`;
   try {
