@@ -1,0 +1,1277 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Cog,
+  Users,
+  Plus,
+  Trash2,
+  ChevronRight,
+  Edit3,
+  Calendar,
+  Wrench,
+  UserCheck,
+  X,
+  Layers,
+  Hammer,
+  Sofa,
+} from 'lucide-react';
+import {
+  addAssemblyLog,
+  addMachine,
+  addMachineNote,
+  addWorker,
+  deleteAssemblyLog,
+  deleteMachineNote,
+  deleteMachineWithNotes,
+  deleteWorkerWithLogs,
+  updateMachineNote,
+} from '../firebase';
+import {
+  canManageProduction,
+  formatTodayDate,
+  type AssemblyLog,
+  type FactorySession,
+  type MachineDivision,
+  type MachineItem,
+  type MachineNote,
+  type MachineType,
+  type ProductionDivision,
+  type WorkerItem,
+} from '../types';
+import type { ConfirmDialogState } from './Overlays';
+
+interface ProductionViewProps {
+  uid: string;
+  session: FactorySession;
+  machines: MachineItem[];
+  machineNotes: MachineNote[];
+  workers: WorkerItem[];
+  assemblyLogs: AssemblyLog[];
+  onBack: () => void;
+  onDenied: (reason: string) => void;
+  onSuccess: (msg: string) => void;
+  onConfirm: (dialog: ConfirmDialogState) => void;
+}
+
+type ProdSubView =
+  | 'divisions'
+  | 'division-home'
+  | 'machines'
+  | 'machine-notes'
+  | 'assembly'
+  | 'worker-logs';
+
+export function ProductionView({
+  uid,
+  session,
+  machines,
+  machineNotes,
+  workers,
+  assemblyLogs,
+  onBack,
+  onDenied,
+  onSuccess,
+  onConfirm,
+}: ProductionViewProps) {
+  const [activeDivision, setActiveDivision] = useState<ProductionDivision | null>(null);
+  const [subView, setSubView] = useState<ProdSubView>('divisions');
+  const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+
+  // Add Machine Modal
+  const [showAddMachine, setShowAddMachine] = useState(false);
+  const [machName, setMachName] = useState('');
+  const [machType, setMachType] = useState<MachineType>('Machine');
+  const [machDesc, setMachDesc] = useState('');
+
+  // Add / Edit Machine Note Modal
+  const [showNoteModal, setShowNoteModal] = useState(false);
+  const [editingNote, setEditingNote] = useState<MachineNote | null>(null);
+  const [noteDate, setNoteDate] = useState(formatTodayDate());
+  const [noteText, setNoteText] = useState('');
+
+  // Add Worker Modal
+  const [showAddWorker, setShowAddWorker] = useState(false);
+  const [workerName, setWorkerName] = useState('');
+  const [workerRoleNote, setWorkerRoleNote] = useState('');
+
+  // Add Assembly Log Modal
+  const [showLogModal, setShowLogModal] = useState(false);
+  const [logDate, setLogDate] = useState(formatTodayDate());
+  const [logUnits, setLogUnits] = useState('1');
+  const [logBreakdown, setLogBreakdown] = useState('');
+
+  const [saving, setSaving] = useState(false);
+
+  const canEdit = canManageProduction(session.role);
+
+  // Division-level summary metrics for the 3 main division cards
+  const divisionStats = useMemo(() => {
+    const compute = (div: ProductionDivision) => {
+      const divMachines = div === 'Cushion' ? [] : machines.filter((m) => m.division === div);
+      const divMachineIds = new Set(divMachines.map((m) => m.id));
+      const divNotesCount =
+        div === 'Cushion' ? 0 : machineNotes.filter((n) => divMachineIds.has(n.machineId)).length;
+
+      const divWorkers = workers.filter((w) => w.division === div);
+      const divWorkerIds = new Set(divWorkers.map((w) => w.id));
+      const divLogs = assemblyLogs.filter((l) => divWorkerIds.has(l.workerId));
+      const divUnits = divLogs.reduce((sum, l) => sum + l.units, 0);
+
+      return {
+        machinesCount: divMachines.length,
+        notesCount: divNotesCount,
+        workersCount: divWorkers.length,
+        logsCount: divLogs.length,
+        unitsLogged: divUnits,
+      };
+    };
+
+    return {
+      Particle: compute('Particle'),
+      Solidwood: compute('Solidwood'),
+      Cushion: compute('Cushion'),
+    };
+  }, [machines, machineNotes, workers, assemblyLogs]);
+
+  // Scoped lists for the currently selected division
+  const divisionMachines = useMemo(() => {
+    if (!activeDivision || activeDivision === 'Cushion') return [];
+    return machines.filter((m) => m.division === activeDivision);
+  }, [machines, activeDivision]);
+
+  const divisionMachineNotesCount = useMemo(() => {
+    const ids = new Set(divisionMachines.map((m) => m.id));
+    return machineNotes.filter((n) => ids.has(n.machineId)).length;
+  }, [divisionMachines, machineNotes]);
+
+  const divisionWorkers = useMemo(() => {
+    if (!activeDivision) return [];
+    return workers.filter((w) => w.division === activeDivision);
+  }, [workers, activeDivision]);
+
+  const divisionAssemblyUnits = useMemo(() => {
+    const ids = new Set(divisionWorkers.map((w) => w.id));
+    return assemblyLogs
+      .filter((l) => ids.has(l.workerId))
+      .reduce((sum, l) => sum + l.units, 0);
+  }, [divisionWorkers, assemblyLogs]);
+
+  const selectedMachine = useMemo(
+    () => machines.find((m) => m.id === selectedMachineId) || null,
+    [machines, selectedMachineId]
+  );
+
+  const currentMachineNotes = useMemo(
+    () => machineNotes.filter((n) => n.machineId === selectedMachineId),
+    [machineNotes, selectedMachineId]
+  );
+
+  const selectedWorker = useMemo(
+    () => workers.find((w) => w.id === selectedWorkerId) || null,
+    [workers, selectedWorkerId]
+  );
+
+  const currentWorkerLogs = useMemo(
+    () => assemblyLogs.filter((l) => l.workerId === selectedWorkerId),
+    [assemblyLogs, selectedWorkerId]
+  );
+
+  const workerTotalOutput = useMemo(
+    () => currentWorkerLogs.reduce((sum, l) => sum + l.units, 0),
+    [currentWorkerLogs]
+  );
+
+  const requireEdit = (): boolean => {
+    if (!canEdit) {
+      onDenied('Only Admin accounts can modify Production records.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleOpenDivision = (division: ProductionDivision) => {
+    setActiveDivision(division);
+    setSelectedMachineId(null);
+    setSelectedWorkerId(null);
+    if (division === 'Cushion') {
+      // Cushion has ONLY Assembly (no Machine / Operator)
+      setSubView('assembly');
+    } else {
+      setSubView('division-home');
+    }
+  };
+
+  const handleSaveMachine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireEdit()) return;
+    if (!machName.trim()) return;
+    if (!activeDivision || activeDivision === 'Cushion') return;
+    const targetDivision: MachineDivision = activeDivision;
+    setSaving(true);
+    try {
+      await addMachine(uid, machName, machType, machDesc, targetDivision);
+      setMachName('');
+      setMachDesc('');
+      setMachType('Machine');
+      setShowAddMachine(false);
+      onSuccess(`${machType} added to ${targetDivision}.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteMachine = (m: MachineItem) => {
+    if (!requireEdit()) return;
+    const relatedNoteIds = machineNotes.filter((n) => n.machineId === m.id).map((n) => n.id);
+    onConfirm({
+      title: `Delete ${m.name}?`,
+      message: `This will permanently delete "${m.name}" and its ${relatedNoteIds.length} note(s).`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        await deleteMachineWithNotes(m.id, relatedNoteIds);
+        if (selectedMachineId === m.id) {
+          setSelectedMachineId(null);
+          setSubView('machines');
+        }
+        onSuccess(`${m.name} deleted.`);
+      },
+    });
+  };
+
+  const openAddNote = () => {
+    if (!requireEdit()) return;
+    setEditingNote(null);
+    setNoteDate(formatTodayDate());
+    setNoteText('');
+    setShowNoteModal(true);
+  };
+
+  const openEditNote = (n: MachineNote) => {
+    if (!requireEdit()) return;
+    setEditingNote(n);
+    setNoteDate(n.date);
+    setNoteText(n.note);
+    setShowNoteModal(true);
+  };
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireEdit() || !selectedMachineId || !noteText.trim()) return;
+    setSaving(true);
+    try {
+      if (editingNote) {
+        await updateMachineNote(editingNote.id, noteDate, noteText);
+        onSuccess('Note updated.');
+      } else {
+        await addMachineNote(uid, selectedMachineId, noteDate, noteText);
+        onSuccess('Note added.');
+      }
+      setShowNoteModal(false);
+      setEditingNote(null);
+      setNoteText('');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteNote = (n: MachineNote) => {
+    if (!requireEdit()) return;
+    onConfirm({
+      title: 'Delete Note?',
+      message: `Remove note from ${n.date}?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        await deleteMachineNote(n.id);
+        onSuccess('Note deleted.');
+      },
+    });
+  };
+
+  const handleSaveWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireEdit() || !workerName.trim() || !activeDivision) return;
+    setSaving(true);
+    try {
+      await addWorker(uid, workerName, workerRoleNote, activeDivision);
+      setWorkerName('');
+      setWorkerRoleNote('');
+      setShowAddWorker(false);
+      onSuccess(`${activeDivision} assembly worker added.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteWorker = (w: WorkerItem) => {
+    if (!requireEdit()) return;
+    const relatedLogIds = assemblyLogs.filter((l) => l.workerId === w.id).map((l) => l.id);
+    onConfirm({
+      title: `Delete ${w.name}?`,
+      message: `This will remove "${w.name}" and ${relatedLogIds.length} output log(s).`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        await deleteWorkerWithLogs(w.id, relatedLogIds);
+        if (selectedWorkerId === w.id) {
+          setSelectedWorkerId(null);
+          setSubView('assembly');
+        }
+        onSuccess(`${w.name} deleted.`);
+      },
+    });
+  };
+
+  const handleSaveLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireEdit() || !selectedWorkerId || !logBreakdown.trim()) return;
+    const parsedUnits = Math.max(0, parseInt(logUnits, 10) || 0);
+    setSaving(true);
+    try {
+      await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, logBreakdown);
+      setLogDate(formatTodayDate());
+      setLogUnits('1');
+      setLogBreakdown('');
+      setShowLogModal(false);
+      onSuccess('Assembly output logged.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteLog = (log: AssemblyLog) => {
+    if (!requireEdit()) return;
+    onConfirm({
+      title: 'Delete Output Log?',
+      message: `Remove entry (${log.units} units on ${log.date})?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        await deleteAssemblyLog(log.id);
+        onSuccess('Log deleted.');
+      },
+    });
+  };
+
+  const handleStepBack = () => {
+    if (subView === 'machine-notes') {
+      setSelectedMachineId(null);
+      setSubView('machines');
+    } else if (subView === 'worker-logs') {
+      setSelectedWorkerId(null);
+      setSubView('assembly');
+    } else if (subView === 'machines') {
+      setSubView('division-home');
+    } else if (subView === 'assembly') {
+      if (activeDivision === 'Cushion') {
+        setActiveDivision(null);
+        setSubView('divisions');
+      } else {
+        setSubView('division-home');
+      }
+    } else if (subView === 'division-home') {
+      setActiveDivision(null);
+      setSubView('divisions');
+    } else {
+      onBack();
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={handleStepBack}
+            aria-label="Go back"
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#E6DFD5] bg-white hover:bg-[#FAF8F5] flex items-center justify-center text-[#1A1613] cursor-pointer shrink-0 transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#1A1613] truncate">
+              {subView === 'divisions' && 'Production'}
+              {subView === 'division-home' && `${activeDivision} Production`}
+              {subView === 'machines' && `${activeDivision} · Machine / Operator`}
+              {subView === 'machine-notes' && (selectedMachine?.name || 'Notes')}
+              {subView === 'assembly' && `${activeDivision} · Assembly`}
+              {subView === 'worker-logs' && (selectedWorker?.name || 'Worker Output')}
+            </h1>
+            <p className="text-xs text-[#6B6259] truncate mt-0.5">
+              {subView === 'divisions' && 'Select a production division'}
+              {subView === 'division-home' &&
+                `Manage machines, operators, and assembly for ${activeDivision}`}
+              {subView === 'machines' &&
+                `${divisionMachines.length} registered machines & operators in ${activeDivision}`}
+              {subView === 'machine-notes' &&
+                `${activeDivision || ''} · ${selectedMachine?.type || ''} · Date-wise production notes`}
+              {subView === 'assembly' &&
+                `${divisionWorkers.length} assembly worker${divisionWorkers.length === 1 ? '' : 's'} in ${activeDivision}`}
+              {subView === 'worker-logs' &&
+                `${activeDivision || ''} · Date-wise output & item breakdown`}
+            </p>
+          </div>
+        </div>
+
+        {/* Contextual Primary Action */}
+        {subView === 'machines' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireEdit()) return;
+              setShowAddMachine(true);
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add
+          </button>
+        )}
+
+        {subView === 'machine-notes' && (
+          <button
+            type="button"
+            onClick={openAddNote}
+            className="min-h-[44px] px-4 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add
+          </button>
+        )}
+
+        {subView === 'assembly' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireEdit()) return;
+              setShowAddWorker(true);
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add
+          </button>
+        )}
+
+        {subView === 'worker-logs' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireEdit()) return;
+              setLogDate(formatTodayDate());
+              setLogUnits('1');
+              setLogBreakdown('');
+              setShowLogModal(true);
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Log
+          </button>
+        )}
+      </div>
+
+      {/* LEVEL 1: PRODUCTION MAIN SCREEN — 3 DIVISION CARDS */}
+      {subView === 'divisions' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          {/* 1. Particle */}
+          <button
+            type="button"
+            onClick={() => handleOpenDivision('Particle')}
+            className="group text-left bg-white border border-[#E6DFD5] hover:border-[#B47B44] rounded-2xl p-6 shadow-xs hover:shadow-md hover:shadow-[#1A1613]/5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-12 h-12 rounded-xl bg-[#F5ECE2] text-[#8C5B2E] flex items-center justify-center shrink-0">
+                <Layers className="w-6 h-6" />
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#A89F95] group-hover:text-[#B47B44] shrink-0 mt-1" />
+            </div>
+
+            <div>
+              <h2 className="font-display text-xl font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                Particle
+              </h2>
+              <p className="text-sm text-[#6B6259] mt-1">
+                Machine / Operator &amp; Assembly floor logs for Particle board production
+              </p>
+            </div>
+
+            <div className="pt-3.5 border-t border-[#EFEAE2] space-y-1 text-xs font-mono tabular-nums">
+              <p className="font-semibold text-[#8C5B2E]">
+                {divisionStats.Particle.machinesCount} Machines/Operators ·{' '}
+                {divisionStats.Particle.notesCount} Notes
+              </p>
+              <p className="font-semibold text-[#1F6E4A]">
+                {divisionStats.Particle.workersCount} Workers ·{' '}
+                {divisionStats.Particle.unitsLogged} Units Logged
+              </p>
+            </div>
+          </button>
+
+          {/* 2. Solidwood */}
+          <button
+            type="button"
+            onClick={() => handleOpenDivision('Solidwood')}
+            className="group text-left bg-white border border-[#E6DFD5] hover:border-[#B47B44] rounded-2xl p-6 shadow-xs hover:shadow-md hover:shadow-[#1A1613]/5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-12 h-12 rounded-xl bg-[#EFE9E4] text-[#5C4634] flex items-center justify-center shrink-0">
+                <Hammer className="w-6 h-6" />
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#A89F95] group-hover:text-[#B47B44] shrink-0 mt-1" />
+            </div>
+
+            <div>
+              <h2 className="font-display text-xl font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                Solidwood
+              </h2>
+              <p className="text-sm text-[#6B6259] mt-1">
+                Machine / Operator &amp; Assembly floor logs for Solidwood joinery
+              </p>
+            </div>
+
+            <div className="pt-3.5 border-t border-[#EFEAE2] space-y-1 text-xs font-mono tabular-nums">
+              <p className="font-semibold text-[#8C5B2E]">
+                {divisionStats.Solidwood.machinesCount} Machines/Operators ·{' '}
+                {divisionStats.Solidwood.notesCount} Notes
+              </p>
+              <p className="font-semibold text-[#1F6E4A]">
+                {divisionStats.Solidwood.workersCount} Workers ·{' '}
+                {divisionStats.Solidwood.unitsLogged} Units Logged
+              </p>
+            </div>
+          </button>
+
+          {/* 3. Cushion (Assembly Only) */}
+          <button
+            type="button"
+            onClick={() => handleOpenDivision('Cushion')}
+            className="group text-left bg-white border border-[#E6DFD5] hover:border-[#B47B44] rounded-2xl p-6 shadow-xs hover:shadow-md hover:shadow-[#1A1613]/5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-12 h-12 rounded-xl bg-[#EAF4EE] text-[#1F6E4A] flex items-center justify-center shrink-0">
+                <Sofa className="w-6 h-6" />
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#A89F95] group-hover:text-[#B47B44] shrink-0 mt-1" />
+            </div>
+
+            <div>
+              <h2 className="font-display text-xl font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                Cushion
+              </h2>
+              <p className="text-sm text-[#6B6259] mt-1">
+                Assembly worker tracking, daily unit output &amp; upholstery logs
+              </p>
+            </div>
+
+            <div className="pt-3.5 border-t border-[#EFEAE2] space-y-1 text-xs font-mono tabular-nums">
+              <p className="font-semibold text-[#6B6259]">Assembly Module Only</p>
+              <p className="font-semibold text-[#1F6E4A]">
+                {divisionStats.Cushion.workersCount} Workers ·{' '}
+                {divisionStats.Cushion.unitsLogged} Units Logged
+              </p>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* LEVEL 2 (Particle & Solidwood): Two Sub-Module Cards */}
+      {subView === 'division-home' && activeDivision && activeDivision !== 'Cushion' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+          <button
+            type="button"
+            onClick={() => setSubView('machines')}
+            className="group text-left bg-white border border-[#E6DFD5] hover:border-[#B47B44] rounded-2xl p-6 shadow-xs hover:shadow-md hover:shadow-[#1A1613]/5 transition-all cursor-pointer flex items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-xl bg-[#F5ECE2] text-[#8C5B2E] flex items-center justify-center shrink-0">
+                <Cog className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                  Machine / Operator
+                </h2>
+                <p className="text-sm text-[#6B6259] mt-1">
+                  Manage {activeDivision} machines, operators, and date-wise work notes
+                </p>
+                <p className="text-xs font-semibold text-[#966332] mt-3 font-mono tabular-nums">
+                  {divisionMachines.length} Entries · {divisionMachineNotesCount} Notes
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#A89F95] group-hover:text-[#B47B44] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubView('assembly')}
+            className="group text-left bg-white border border-[#E6DFD5] hover:border-[#B47B44] rounded-2xl p-6 shadow-xs hover:shadow-md hover:shadow-[#1A1613]/5 transition-all cursor-pointer flex items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-xl bg-[#EAF4EE] text-[#1F6E4A] flex items-center justify-center shrink-0">
+                <Users className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                  Assembly
+                </h2>
+                <p className="text-sm text-[#6B6259] mt-1">
+                  Track {activeDivision} assembly workers, daily unit output &amp; item breakdowns
+                </p>
+                <p className="text-xs font-semibold text-[#1F6E4A] mt-3 font-mono tabular-nums">
+                  {divisionWorkers.length} Workers · {divisionAssemblyUnits} Units Logged
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#A89F95] group-hover:text-[#B47B44] shrink-0" />
+          </button>
+        </div>
+      )}
+
+      {/* MACHINE / OPERATOR LIST (Scoped to Particle or Solidwood) */}
+      {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
+        <div className="bg-white border border-[#E6DFD5] rounded-2xl overflow-hidden shadow-xs">
+          {divisionMachines.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="text-sm font-semibold text-[#1A1613]">
+                No machines or operators in {activeDivision} yet
+              </p>
+              <p className="text-xs text-[#6B6259] mt-1">
+                Tap &ldquo;+ Add&rdquo; to register a {activeDivision} machine or operator.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#EFEAE2]">
+              {divisionMachines.map((m) => {
+                const count = machineNotes.filter((n) => n.machineId === m.id).length;
+                return (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#FAF8F5] transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMachineId(m.id);
+                        setSubView('machine-notes');
+                      }}
+                      className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
+                    >
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          m.type === 'Machine'
+                            ? 'bg-[#F5ECE2] text-[#8C5B2E]'
+                            : 'bg-[#F2ECE7] text-[#4A3B31]'
+                        }`}
+                      >
+                        {m.type === 'Machine' ? (
+                          <Wrench className="w-5 h-5" />
+                        ) : (
+                          <UserCheck className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#1A1613] truncate">
+                            {m.name}
+                          </span>
+                          <span className="text-xs font-medium text-[#7D7368]">· {m.type}</span>
+                        </div>
+                        <p className="text-xs text-[#6B6259] truncate mt-0.5">
+                          {m.description || 'No description'} · {count} note{count === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMachine(m)}
+                        aria-label={`Delete ${m.name}`}
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B42318] hover:bg-[#FDF0EE] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMachineId(m.id);
+                          setSubView('machine-notes');
+                        }}
+                        aria-label={`Open ${m.name}`}
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B47B44] flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MACHINE / OPERATOR DATE-WISE NOTES */}
+      {subView === 'machine-notes' && selectedMachine && (
+        <div className="space-y-4">
+          {selectedMachine.description && (
+            <div className="bg-white border border-[#E6DFD5] rounded-xl px-4 py-3 text-xs text-[#6B6259]">
+              <span className="font-semibold text-[#1A1613]">Description:</span>{' '}
+              {selectedMachine.description}
+            </div>
+          )}
+
+          <div className="bg-white border border-[#E6DFD5] rounded-2xl overflow-hidden shadow-xs">
+            {currentMachineNotes.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-semibold text-[#1A1613]">No date-wise notes yet</p>
+                <p className="text-xs text-[#6B6259] mt-1">
+                  Tap &ldquo;+ Add&rdquo; to log daily items, quantities, or maintenance notes.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EFEAE2]">
+                {currentMachineNotes.map((n) => (
+                  <div
+                    key={n.id}
+                    className="px-4 sm:px-5 py-4 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#966332] font-mono tabular-nums">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {n.date}
+                      </div>
+                      <p className="text-sm text-[#2C2520] mt-1.5 whitespace-pre-wrap break-words">
+                        {n.note}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditNote(n)}
+                        aria-label="Edit note"
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#966332] hover:bg-[#F5ECE2] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteNote(n)}
+                        aria-label="Delete note"
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B42318] hover:bg-[#FDF0EE] flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ASSEMBLY WORKERS LIST (Scoped to Particle, Solidwood, or Cushion) */}
+      {subView === 'assembly' && activeDivision && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3.5">
+            <div className="bg-[#1A1613] text-[#F6F3EE] border border-[#2D2620] rounded-2xl p-4 sm:p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#D4A373]">Total Output ({activeDivision})</p>
+              <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 text-white">
+                {divisionAssemblyUnits}
+              </p>
+              <p className="text-xs text-[#A89F95] mt-1">Units produced</p>
+            </div>
+            <div className="bg-white border border-[#E6DFD5] rounded-2xl p-4 sm:p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#6B6259]">Total Entries</p>
+              <p className="text-2xl sm:text-3xl font-bold text-[#1A1613] font-mono tabular-nums mt-1">
+                {divisionStats[activeDivision].logsCount}
+              </p>
+              <p className="text-xs text-[#7D7368] mt-1">
+                Across {divisionWorkers.length} worker{divisionWorkers.length === 1 ? '' : 's'}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E6DFD5] rounded-2xl overflow-hidden shadow-xs">
+            {divisionWorkers.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-semibold text-[#1A1613]">
+                  No assembly workers in {activeDivision} yet
+                </p>
+                <p className="text-xs text-[#6B6259] mt-1">
+                  Tap &ldquo;+ Add&rdquo; to add a {activeDivision} assembly worker.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EFEAE2]">
+                {divisionWorkers.map((w) => {
+                  const logs = assemblyLogs.filter((l) => l.workerId === w.id);
+                  const totalUnits = logs.reduce((s, l) => s + l.units, 0);
+                  return (
+                    <div
+                      key={w.id}
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#FAF8F5] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedWorkerId(w.id);
+                          setSubView('worker-logs');
+                        }}
+                        className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-[#EAF4EE] text-[#1F6E4A] flex items-center justify-center font-bold text-sm shrink-0">
+                          {w.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#1A1613] truncate">{w.name}</p>
+                          <p className="text-xs text-[#6B6259] mt-0.5 font-mono tabular-nums">
+                            {totalUnits} units · {logs.length} entries
+                            {w.roleNote ? ` · ${w.roleNote}` : ''}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteWorker(w)}
+                          aria-label={`Delete ${w.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B42318] hover:bg-[#FDF0EE] flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedWorkerId(w.id);
+                            setSubView('worker-logs');
+                          }}
+                          aria-label={`Open ${w.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B47B44] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* WORKER OUTPUT STATS & DATE-WISE LOGS */}
+      {subView === 'worker-logs' && selectedWorker && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3.5">
+            <div className="bg-[#1A1613] text-[#F6F3EE] border border-[#2D2620] rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#D4A373]">Total Output</p>
+              <p className="text-3xl font-bold font-mono tabular-nums mt-1.5 text-white">
+                {workerTotalOutput}
+              </p>
+              <p className="text-xs text-[#A89F95] mt-1">Units produced</p>
+            </div>
+            <div className="bg-white border border-[#E6DFD5] rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#6B6259]">Total Entries</p>
+              <p className="text-3xl font-bold text-[#1A1613] font-mono tabular-nums mt-1.5">
+                {currentWorkerLogs.length}
+              </p>
+              <p className="text-xs text-[#7D7368] mt-1">Logged days/records</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E6DFD5] rounded-2xl overflow-hidden shadow-xs">
+            {currentWorkerLogs.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-semibold text-[#1A1613]">No output entries yet</p>
+                <p className="text-xs text-[#6B6259] mt-1">
+                  Tap &ldquo;+ Log&rdquo; to record daily units produced and chair/item breakdown.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EFEAE2]">
+                {currentWorkerLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="px-4 sm:px-5 py-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <span className="font-mono font-semibold text-[#966332] tabular-nums">
+                          {log.date}
+                        </span>
+                        <span className="text-[#D4CBC0]">·</span>
+                        <span className="font-bold text-[#1A1613] font-mono tabular-nums">
+                          {log.units} units
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#3A322C] mt-1 break-words">
+                        {log.itemBreakdown}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLog(log)}
+                      aria-label="Delete log"
+                      className="min-h-[40px] min-w-[40px] rounded-lg text-[#9A8F83] hover:text-[#B42318] hover:bg-[#FDF0EE] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Add Machine / Operator */}
+      {showAddMachine && activeDivision && activeDivision !== 'Cushion' && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1A1613]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowAddMachine(false)}
+        >
+          <form
+            onSubmit={handleSaveMachine}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-[#1A1613]">
+                  Add Machine / Operator
+                </h3>
+                <p className="text-xs text-[#8C5B2E] font-semibold mt-0.5">
+                  Division: {activeDivision}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddMachine(false)}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                NAME *
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={machName}
+                onChange={(e) => setMachName(e.target.value)}
+                placeholder="e.g. CNC Router 1 or Rajesh"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">TYPE</label>
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[#EFEAE2] rounded-xl">
+                {(['Machine', 'Operator'] as MachineType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setMachType(t)}
+                    className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                      machType === t
+                        ? 'bg-white text-[#1A1613] shadow-xs'
+                        : 'text-[#6B6259] hover:text-[#1A1613]'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                DESCRIPTION
+              </label>
+              <textarea
+                rows={3}
+                maxLength={300}
+                value={machDesc}
+                onChange={(e) => setMachDesc(e.target.value)}
+                placeholder="Optional bay, model, or shift details"
+                className="w-full p-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddMachine(false)}
+                className="min-h-[44px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] px-5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: Add / Edit Machine Note */}
+      {showNoteModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1A1613]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowNoteModal(false)}
+        >
+          <form
+            onSubmit={handleSaveNote}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-semibold text-[#1A1613]">
+                {editingNote ? 'Edit Note' : 'Add Date-Wise Note'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNoteModal(false)}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">DATE *</label>
+              <input
+                type="date"
+                required
+                value={noteDate}
+                onChange={(e) => setNoteDate(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                ITEM / QUANTITY NOTE *
+              </label>
+              <textarea
+                rows={4}
+                required
+                maxLength={500}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="e.g. 12 teak sofa frames cut, 6 dining chairs"
+                className="w-full p-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowNoteModal(false)}
+                className="min-h-[44px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] px-5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: Add Assembly Worker */}
+      {showAddWorker && activeDivision && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1A1613]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowAddWorker(false)}
+        >
+          <form
+            onSubmit={handleSaveWorker}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-[#1A1613]">
+                  Add Assembly Worker
+                </h3>
+                <p className="text-xs text-[#1F6E4A] font-semibold mt-0.5">
+                  Division: {activeDivision}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddWorker(false)}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                WORKER NAME *
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={workerName}
+                onChange={(e) => setWorkerName(e.target.value)}
+                placeholder="e.g. Suresh Patil"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                SPECIALTY / NOTE
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={workerRoleNote}
+                onChange={(e) => setWorkerRoleNote(e.target.value)}
+                placeholder={
+                  activeDivision === 'Cushion'
+                    ? 'e.g. Sofa Upholstery & Foam Fitting'
+                    : 'e.g. Dining Chairs & Sofas'
+                }
+                className="w-full h-11 px-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddWorker(false)}
+                className="min-h-[44px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] px-5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: Log Assembly Output */}
+      {showLogModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1A1613]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowLogModal(false)}
+        >
+          <form
+            onSubmit={handleSaveLog}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-semibold text-[#1A1613]">
+                Log Assembly Output
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowLogModal(false)}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#4A423B] mb-1.5">DATE *</label>
+                <input
+                  type="date"
+                  required
+                  value={logDate}
+                  onChange={(e) => setLogDate(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                  UNITS PRODUCED *
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  required
+                  value={logUnits}
+                  onChange={(e) => setLogUnits(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm font-mono tabular-nums focus:outline-none focus:bg-white focus:border-[#B47B44]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#4A423B] mb-1.5">
+                ITEM / CHAIR BREAKDOWN *
+              </label>
+              <textarea
+                rows={3}
+                required
+                maxLength={300}
+                value={logBreakdown}
+                onChange={(e) => setLogBreakdown(e.target.value)}
+                placeholder={
+                  activeDivision === 'Cushion'
+                    ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
+                    : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
+                }
+                className="w-full p-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm focus:outline-none focus:bg-white focus:border-[#B47B44] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowLogModal(false)}
+                className="min-h-[44px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] px-5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Logging...' : 'Save Log'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

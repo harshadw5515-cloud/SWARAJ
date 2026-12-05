@@ -1,0 +1,319 @@
+export type FactoryRole =
+  | 'Admin'
+  | 'Office'
+  | 'Production'
+  | 'Polish'
+  | 'Cushion'
+  | 'Dispatch'
+  | 'Marketing';
+
+export interface FactoryAccount {
+  email: string;
+  password: string;
+  role: FactoryRole;
+  label: string;
+}
+
+export const FACTORY_ACCOUNTS: FactoryAccount[] = [
+  { email: 'Admin1@swaraj.com', password: '123', role: 'Admin', label: 'Admin 1' },
+  { email: 'Admin2@swaraj.com', password: '123', role: 'Admin', label: 'Admin 2' },
+  { email: 'Admin3@swaraj.com', password: '123', role: 'Admin', label: 'Admin 3' },
+  { email: 'Admin4@swaraj.com', password: '123', role: 'Admin', label: 'Admin 4' },
+  { email: 'Office1@swaraj.com', password: '123', role: 'Office', label: 'Office Desk' },
+  { email: 'Production1@swaraj.com', password: '123', role: 'Production', label: 'Production Floor' },
+  { email: 'Polish1@swaraj.com', password: '123', role: 'Polish', label: 'Polish Dept' },
+  { email: 'Cushion1@swaraj.com', password: '123', role: 'Cushion', label: 'Cushion Dept' },
+  { email: 'Dispatch1@swaraj.com', password: '123', role: 'Dispatch', label: 'Dispatch Bay' },
+  { email: 'Marketing1@swaraj.com', password: '123', role: 'Marketing', label: 'Marketing 1' },
+  { email: 'Marketing2@swaraj.com', password: '123', role: 'Marketing', label: 'Marketing 2' },
+];
+
+export type AppScreen =
+  | 'dashboard'
+  | 'production'
+  | 'stock'
+  | 'orders'
+  | 'analytics'
+  | 'materials';
+
+export type MachineType = 'Machine' | 'Operator';
+
+export type ProductionDivision = 'Particle' | 'Solidwood' | 'Cushion';
+export type MachineDivision = 'Particle' | 'Solidwood';
+
+export interface MachineItem {
+  id: string;
+  workspaceId: string;
+  division: MachineDivision;
+  name: string;
+  type: MachineType;
+  description: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MachineNote {
+  id: string;
+  workspaceId: string;
+  machineId: string;
+  date: string;
+  note: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WorkerItem {
+  id: string;
+  workspaceId: string;
+  division: ProductionDivision;
+  name: string;
+  roleNote: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AssemblyLog {
+  id: string;
+  workspaceId: string;
+  workerId: string;
+  date: string;
+  units: number;
+  itemBreakdown: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface StockItem {
+  id: string;
+  workspaceId: string;
+  name: string;
+  quantity: number;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type StockLogAction = 'add' | 'dispatch';
+
+export interface StockLog {
+  id: string;
+  workspaceId: string;
+  stockItemId: string;
+  itemName: string;
+  action: StockLogAction;
+  changeAmount: number;
+  previousQty: number;
+  newQty: number;
+  note: string;
+  actorEmail: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type OrderStatus = 'Active' | 'Completed' | 'Delivered';
+
+export interface OrderItem {
+  id: string;
+  workspaceId: string;
+  orderNo: string;
+  customerName: string;
+  targetDate: string;
+  status: OrderStatus;
+  itemCount: number;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type SubOrderStage =
+  | 'Awaiting'
+  | 'Assembly'
+  | 'Polish'
+  | 'Cushion'
+  | 'Completed'
+  | 'Delivered';
+
+export interface SubOrderItem {
+  id: string;
+  workspaceId: string;
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  subOrderCode: string;
+  itemName: string;
+  quantity: number;
+  stage: SubOrderStage;
+  history: string[];
+  polishSpec: string;
+  cushionSpec: string;
+  specialNote: string;
+  referencePhoto: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TimelineEvent {
+  id: string;
+  workspaceId: string;
+  orderId: string;
+  subOrderId: string;
+  subOrderCode: string;
+  stage: SubOrderStage;
+  eventTitle: string;
+  timestampText: string;
+  actorName: string;
+  actorEmail: string;
+  actorRole: FactoryRole;
+  note: string;
+  handoverPhoto: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MaterialTemplate {
+  id: string;
+  workspaceId: string;
+  itemName: string;
+  category: string;
+  standardSize: string;
+  notes: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MaterialPart {
+  id: string;
+  workspaceId: string;
+  templateId: string;
+  partName: string;
+  materialName: string;
+  sizeSpec: string;
+  qtyPerUnit: number;
+  unit: string;
+  sortOrder: number;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FactorySession {
+  email: string;
+  role: FactoryRole;
+  label: string;
+  rememberMe: boolean;
+}
+
+// --- Centralized Role Access Rules ("Visible But Denied on Click") ---
+
+export function canOpenScreen(role: FactoryRole, screen: AppScreen): boolean {
+  if (role === 'Admin') return true;
+  if (screen === 'dashboard') return true;
+  if (screen === 'orders') {
+    return ['Office', 'Production', 'Polish', 'Cushion', 'Dispatch', 'Marketing'].includes(role);
+  }
+  if (screen === 'stock') {
+    return role === 'Marketing';
+  }
+  // production & analytics are Admin only
+  return false;
+}
+
+export function canManageProduction(role: FactoryRole): boolean {
+  return role === 'Admin';
+}
+
+export function canManageStock(role: FactoryRole): boolean {
+  return role === 'Admin';
+}
+
+export function canManageMaterials(role: FactoryRole): boolean {
+  return role === 'Admin';
+}
+
+export function canCreateOrder(role: FactoryRole): boolean {
+  return role === 'Admin' || role === 'Office';
+}
+
+export function canModifyExistingOrder(role: FactoryRole): boolean {
+  return role === 'Admin';
+}
+
+export function canDeleteOrder(role: FactoryRole): boolean {
+  return role === 'Admin';
+}
+
+export function canAdvanceSubOrderStage(
+  role: FactoryRole,
+  fromStage: SubOrderStage,
+  toStage: SubOrderStage
+): boolean {
+  if (role === 'Admin') return true;
+  if (role === 'Marketing' || role === 'Office') return false;
+  if (role === 'Production') {
+    return (
+      (fromStage === 'Awaiting' && toStage === 'Assembly') ||
+      (fromStage === 'Assembly' && toStage === 'Polish')
+    );
+  }
+  if (role === 'Polish') {
+    return (
+      fromStage === 'Polish' &&
+      (toStage === 'Polish' || toStage === 'Cushion' || toStage === 'Completed')
+    );
+  }
+  if (role === 'Cushion') {
+    return fromStage === 'Cushion' && (toStage === 'Cushion' || toStage === 'Completed');
+  }
+  if (role === 'Dispatch') {
+    return fromStage === 'Completed' && toStage === 'Delivered';
+  }
+  return false;
+}
+
+export function isPhotoRequiredForTransition(
+  fromStage: SubOrderStage,
+  toStage: SubOrderStage
+): boolean {
+  // Accept actions do not require a mandatory photo
+  if (fromStage === 'Awaiting' && toStage === 'Assembly') return false;
+  if (fromStage === toStage) return false;
+  // Every forward, completion, and dispatch transition strictly requires a photo
+  return true;
+}
+
+export function formatTodayDate(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatTimestampShort(d: Date = new Date()): string {
+  const date = formatTodayDate(d);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${date} ${hh}:${mm}`;
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatExactDateTime(date: Date = new Date()): string {
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mon = MONTH_NAMES[date.getMonth()] || 'Jan';
+  const yyyy = date.getFullYear();
+  let hours = date.getHours();
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  if (hours === 0) hours = 12;
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${dd} ${mon} ${yyyy}, ${hh}:${mm} ${ampm}`;
+}

@@ -1,0 +1,630 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isMainWorkspace(workspaceId) {
+      return workspaceId == 'swaraj-main';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'harshadw5515@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() >= 8 && d.size() <= 20 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidHistoryList(listVal) {
+      return listVal is list
+        && listVal.size() >= 1
+        && listVal.size() <= 20
+        && listVal[0] is string
+        && listVal[0].size() >= 1
+        && listVal[0].size() <= 240
+        && listVal[listVal.size() - 1] is string
+        && listVal[listVal.size() - 1].size() >= 1
+        && listVal[listVal.size() - 1].size() <= 240;
+    }
+
+    function isValidStageTransition(fromStage, toStage) {
+      return (fromStage == 'Awaiting' && toStage == 'Assembly')
+        || (fromStage == 'Assembly' && toStage == 'Polish')
+        || (fromStage == 'Polish' && (toStage == 'Polish' || toStage == 'Cushion' || toStage == 'Completed'))
+        || (fromStage == 'Cushion' && (toStage == 'Cushion' || toStage == 'Completed'))
+        || (fromStage == 'Completed' && toStage == 'Delivered');
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSession(data, userId) {
+      return data.keys().hasAll(['uid', 'lastFactoryEmail', 'lastFactoryRole', 'rememberMe', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'lastFactoryEmail', 'lastFactoryRole', 'rememberMe', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.lastFactoryEmail is string && data.lastFactoryEmail.size() <= 120
+        && data.lastFactoryRole is string
+        && data.lastFactoryRole in ['Admin', 'Office', 'Production', 'Polish', 'Cushion', 'Dispatch', 'Marketing', '']
+        && data.rememberMe is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMachine(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'type', 'description', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'type', 'description', 'division', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.type is string && data.type in ['Machine', 'Operator']
+        && data.description is string && data.description.size() <= 300
+        && (!('division' in data) || (data.division is string && data.division in ['Particle', 'Solidwood']))
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMachineNote(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'machineId', 'date', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'machineId', 'date', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.machineId)
+        && isValidDateStr(data.date)
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 500
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorker(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'roleNote', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'roleNote', 'division', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.roleNote is string && data.roleNote.size() <= 200
+        && (!('division' in data) || (data.division is string && data.division in ['Particle', 'Solidwood', 'Cushion']))
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssemblyLog(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.workerId)
+        && isValidDateStr(data.date)
+        && data.units is int && data.units >= 0 && data.units <= 100000
+        && data.itemBreakdown is string && data.itemBreakdown.size() >= 1 && data.itemBreakdown.size() <= 300
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'quantity', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'quantity', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.quantity is int && data.quantity >= 0 && data.quantity <= 1000000
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockLog(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'stockItemId', 'itemName', 'action', 'changeAmount', 'previousQty', 'newQty', 'note', 'actorEmail', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'stockItemId', 'itemName', 'action', 'changeAmount', 'previousQty', 'newQty', 'note', 'actorEmail', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.stockItemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.action is string && data.action in ['add', 'dispatch']
+        && data.changeAmount is int && data.changeAmount >= 1 && data.changeAmount <= 1000000
+        && data.previousQty is int && data.previousQty >= 0 && data.previousQty <= 1000000
+        && data.newQty is int && data.newQty >= 0 && data.newQty <= 1000000
+        && data.note is string && data.note.size() <= 300
+        && data.actorEmail is string && data.actorEmail.size() >= 1 && data.actorEmail.size() <= 120
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'orderNo', 'customerName', 'targetDate', 'status', 'itemCount', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'orderNo', 'customerName', 'targetDate', 'status', 'itemCount', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && isValidDateStr(data.targetDate)
+        && data.status is string && data.status in ['Active', 'Completed', 'Delivered']
+        && data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 500
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubOrder(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'itemName', 'quantity', 'stage', 'history', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'itemName', 'quantity', 'stage', 'history', 'polishSpec', 'cushionSpec', 'specialNote', 'referencePhoto', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.orderId)
+        && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.subOrderCode is string && data.subOrderCode.size() >= 1 && data.subOrderCode.size() <= 50
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 100000
+        && data.stage is string && data.stage in ['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered']
+        && isValidHistoryList(data.history)
+        && (!('polishSpec' in data) || (data.polishSpec is string && data.polishSpec.size() <= 200))
+        && (!('cushionSpec' in data) || (data.cushionSpec is string && data.cushionSpec.size() <= 200))
+        && (!('specialNote' in data) || (data.specialNote is string && data.specialNote.size() <= 600))
+        && (!('referencePhoto' in data) || (data.referencePhoto is string && data.referencePhoto.size() <= 200000))
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimelineEvent(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'orderId', 'subOrderId', 'subOrderCode', 'stage', 'eventTitle', 'timestampText', 'actorName', 'actorEmail', 'actorRole', 'note', 'handoverPhoto', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'orderId', 'subOrderId', 'subOrderCode', 'stage', 'eventTitle', 'timestampText', 'actorName', 'actorEmail', 'actorRole', 'note', 'handoverPhoto', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.orderId)
+        && isValidId(data.subOrderId)
+        && data.subOrderCode is string && data.subOrderCode.size() >= 1 && data.subOrderCode.size() <= 50
+        && data.stage is string && data.stage in ['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered']
+        && data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 120
+        && data.timestampText is string && data.timestampText.size() >= 1 && data.timestampText.size() <= 60
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.actorEmail is string && data.actorEmail.size() >= 1 && data.actorEmail.size() <= 120
+        && data.actorRole is string && data.actorRole in ['Admin', 'Office', 'Production', 'Polish', 'Cushion', 'Dispatch', 'Marketing']
+        && data.note is string && data.note.size() <= 600
+        && data.handoverPhoto is string && data.handoverPhoto.size() <= 200000
+        && (
+          data.stage in ['Awaiting', 'Assembly']
+          || data.eventTitle.matches('^Accepted.*')
+          || data.handoverPhoto.size() >= 20
+        )
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterialTemplate(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'itemName', 'category', 'standardSize', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'itemName', 'category', 'standardSize', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.category is string && data.category.size() <= 60
+        && data.standardSize is string && data.standardSize.size() >= 1 && data.standardSize.size() <= 120
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterialPart(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && isValidId(data.templateId)
+        && data.partName is string && data.partName.size() >= 1 && data.partName.size() <= 100
+        && data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 120
+        && data.sizeSpec is string && data.sizeSpec.size() <= 120
+        && (data.qtyPerUnit is int || data.qtyPerUnit is float) && data.qtyPerUnit > 0 && data.qtyPerUnit <= 100000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Connection Check ---
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+    }
+
+    // --- Admin Registry (read-only for verified users checking own admin status, write never via client) ---
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && request.auth.uid == adminUid;
+    }
+
+    // --- Private User Sessions (PII Isolation) ---
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerified() && resource.data.uid == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserSession(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserSession(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastFactoryEmail', 'lastFactoryRole', 'rememberMe', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- Master Factory Workspace ---
+    match /workspaces/{workspaceId} {
+      allow get: if isVerified() && isValidId(workspaceId) && isMainWorkspace(workspaceId);
+      allow create: if isVerified()
+        && isValidId(workspaceId)
+        && isMainWorkspace(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(workspaceId)
+        && isMainWorkspace(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+        );
+
+      // --- Machines & Operators ---
+      match /machines/{machineId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(machineId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(machineId)
+          && isMainWorkspace(workspaceId)
+          && isValidMachine(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(machineId)
+          && isMainWorkspace(workspaceId)
+          && isValidMachine(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'description', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(machineId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Machine / Operator Date-Wise Notes ---
+      match /machineNotes/{noteId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(noteId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(noteId)
+          && isMainWorkspace(workspaceId)
+          && isValidMachineNote(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/machines/$(incoming().machineId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(noteId)
+          && isMainWorkspace(workspaceId)
+          && isValidMachineNote(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().machineId == existing().machineId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(noteId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Assembly Workers ---
+      match /workers/{workerId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(workerId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(workerId)
+          && isMainWorkspace(workspaceId)
+          && isValidWorker(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(workerId)
+          && isMainWorkspace(workspaceId)
+          && isValidWorker(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'roleNote', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(workerId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Assembly Worker Date-Wise Logs ---
+      match /assemblyLogs/{logId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isMainWorkspace(workspaceId)
+          && isValidAssemblyLog(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/workers/$(incoming().workerId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isMainWorkspace(workspaceId)
+          && isValidAssemblyLog(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().workerId == existing().workerId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Stock Inventory ---
+      match /stockItems/{itemId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(itemId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && isMainWorkspace(workspaceId)
+          && isValidStockItem(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && isMainWorkspace(workspaceId)
+          && isValidStockItem(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(itemId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Stock Inventory History Logs ---
+      match /stockLogs/{logId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isMainWorkspace(workspaceId)
+          && isValidStockLog(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/stockItems/$(incoming().stockItemId));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Main Orders ---
+      match /orders/{orderId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(orderId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(orderId)
+          && isMainWorkspace(workspaceId)
+          && isValidOrder(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(orderId)
+          && isMainWorkspace(workspaceId)
+          && isValidOrder(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              existing().status != 'Delivered' &&
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'itemCount', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['itemCount', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['orderNo', 'customerName', 'targetDate', 'updatedAt'])
+              )
+            )
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(orderId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Sub-Orders (Stage Workflow & Handover) ---
+      match /subOrders/{subOrderId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(subOrderId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(subOrderId)
+          && isMainWorkspace(workspaceId)
+          && isValidSubOrder(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/orders/$(incoming().orderId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(subOrderId)
+          && isMainWorkspace(workspaceId)
+          && isValidSubOrder(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().orderId == existing().orderId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              existing().stage != 'Delivered' &&
+              isValidStageTransition(existing().stage, incoming().stage) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'history', 'updatedAt'])
+            ) ||
+            (
+              existing().stage != 'Delivered' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'quantity', 'subOrderCode', 'polishSpec', 'cushionSpec', 'specialNote', 'referencePhoto', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(subOrderId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Chronological Order / Sub-Order Timeline Events ---
+      match /timelineEvents/{eventId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(eventId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(eventId)
+          && isMainWorkspace(workspaceId)
+          && isValidTimelineEvent(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/subOrders/$(incoming().subOrderId));
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(eventId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Material Calculator Templates (Admin Module) ---
+      match /materialTemplates/{templateId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(templateId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(templateId)
+          && isMainWorkspace(workspaceId)
+          && isValidMaterialTemplate(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(templateId)
+          && isMainWorkspace(workspaceId)
+          && isValidMaterialTemplate(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'category', 'standardSize', 'notes', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(templateId) && isMainWorkspace(workspaceId);
+      }
+
+      // --- Material Calculator Per-Unit Parts ---
+      match /materialParts/{partId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(partId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(partId)
+          && isMainWorkspace(workspaceId)
+          && isValidMaterialPart(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/materialTemplates/$(incoming().templateId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(partId)
+          && isMainWorkspace(workspaceId)
+          && isValidMaterialPart(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().templateId == existing().templateId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(partId) && isMainWorkspace(workspaceId);
+      }
+    }
+  }
+}

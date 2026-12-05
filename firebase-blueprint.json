@@ -1,0 +1,754 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared Swaraj Factory workspace root document for live multi-device sync.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "name", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Per-device Google user private session preference for Swaraj Factory role login.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "lastFactoryEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "lastFactoryRole": {
+          "type": "string",
+          "enum": ["Admin", "Office", "Production", "Polish", "Cushion", "Dispatch", "Marketing", ""]
+        },
+        "rememberMe": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "lastFactoryEmail", "lastFactoryRole", "rememberMe", "createdAt", "updatedAt"]
+    },
+    "Machine": {
+      "title": "Machine",
+      "description": "Machine or Operator entry in the Production module.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Machine", "Operator"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "division": {
+          "type": "string",
+          "enum": ["Particle", "Solidwood"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "name", "type", "description", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MachineNote": {
+      "title": "MachineNote",
+      "description": "Date-wise note attached to a Machine or Operator.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "machineId", "date", "note", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Worker": {
+      "title": "Worker",
+      "description": "Assembly worker profile in the Production module.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roleNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "division": {
+          "type": "string",
+          "enum": ["Particle", "Solidwood", "Cushion"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "name", "roleNote", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AssemblyLog": {
+      "title": "AssemblyLog",
+      "description": "Date-wise production output log for an Assembly worker.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "units": {
+          "type": "integer"
+        },
+        "itemBreakdown": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "workerId", "date", "units", "itemBreakdown", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Stock inventory category and unit quantity record.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "name", "quantity", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StockLog": {
+      "title": "StockLog",
+      "description": "History log entry recording stock additions and dispatches for a stock category.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stockItemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "action": {
+          "type": "string",
+          "enum": ["add", "dispatch"]
+        },
+        "changeAmount": {
+          "type": "integer"
+        },
+        "previousQty": {
+          "type": "integer"
+        },
+        "newQty": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "stockItemId",
+        "itemName",
+        "action",
+        "changeAmount",
+        "previousQty",
+        "newQty",
+        "note",
+        "actorEmail",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Main factory customer order container.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "targetDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Completed", "Delivered"]
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "orderNo", "customerName", "targetDate", "status", "itemCount", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SubOrder": {
+      "title": "SubOrder",
+      "description": "Individual furniture item sub-order moving through factory stages.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subOrderCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["Awaiting", "Assembly", "Polish", "Cushion", "Completed", "Delivered"]
+        },
+        "history": {
+          "type": "array"
+        },
+        "polishSpec": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cushionSpec": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "specialNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "referencePhoto": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "orderId", "orderNo", "customerName", "subOrderCode", "itemName", "quantity", "stage", "history", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "TimelineEvent": {
+      "title": "TimelineEvent",
+      "description": "Chronological audit timeline event for every order/sub-order stage transition.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subOrderCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["Awaiting", "Assembly", "Polish", "Cushion", "Completed", "Delivered"]
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "timestampText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["Admin", "Office", "Production", "Polish", "Cushion", "Dispatch", "Marketing"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "handoverPhoto": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "orderId",
+        "subOrderId",
+        "subOrderCode",
+        "stage",
+        "eventTitle",
+        "timestampText",
+        "actorName",
+        "actorEmail",
+        "actorRole",
+        "note",
+        "handoverPhoto",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialTemplate": {
+      "title": "MaterialTemplate",
+      "description": "Saved regular furniture item template with standard dimensions for the Admin-only Material Calculator.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "standardSize": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "itemName",
+        "category",
+        "standardSize",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialPart": {
+      "title": "MaterialPart",
+      "description": "Per-unit part-wise material entry linked to a MaterialTemplate.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "materialName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sizeSpec": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "qtyPerUnit": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "templateId",
+        "partName",
+        "materialName",
+        "sizeSpec",
+        "qtyPerUnit",
+        "unit",
+        "sortOrder",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Master factory workspace root document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Private per-user session state and role preferences."
+    },
+    "/workspaces/{workspaceId}/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/Machine" },
+      "description": "Machines and Operators under the factory workspace."
+    },
+    "/workspaces/{workspaceId}/machineNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/MachineNote" },
+      "description": "Date-wise notes linked to machines/operators."
+    },
+    "/workspaces/{workspaceId}/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/Worker" },
+      "description": "Assembly workers under the factory workspace."
+    },
+    "/workspaces/{workspaceId}/assemblyLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AssemblyLog" },
+      "description": "Date-wise output logs for assembly workers."
+    },
+    "/workspaces/{workspaceId}/stockItems/{itemId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Stock inventory categories and quantities."
+    },
+    "/workspaces/{workspaceId}/stockLogs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLog" },
+      "description": "Stock addition and dispatch history logs linked to stock categories."
+    },
+    "/workspaces/{workspaceId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Main furniture orders."
+    },
+    "/workspaces/{workspaceId}/subOrders/{subOrderId}": {
+      "schema": { "$ref": "#/entities/SubOrder" },
+      "description": "Sub-orders tracking individual item production and handover stages."
+    },
+    "/workspaces/{workspaceId}/timelineEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/TimelineEvent" },
+      "description": "Chronological timeline events for order creation, stage transitions, handover notes, and photos."
+    },
+    "/workspaces/{workspaceId}/materialTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/MaterialTemplate" },
+      "description": "Saved regular furniture templates for Admin-only Material Calculator."
+    },
+    "/workspaces/{workspaceId}/materialParts/{partId}": {
+      "schema": { "$ref": "#/entities/MaterialPart" },
+      "description": "Per-unit part-wise materials belonging to a MaterialTemplate."
+    }
+  }
+}

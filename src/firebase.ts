@@ -1,0 +1,1277 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  enableNetwork,
+  getDoc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  onSnapshot,
+  persistentLocalCache,
+  persistentSingleTabManager,
+  query,
+  serverTimestamp,
+  setDoc,
+  setLogLevel,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import firebaseConfig from '../firebase-applet-config.json';
+import {
+  canModifyExistingOrder,
+  isPhotoRequiredForTransition,
+  type AssemblyLog,
+  type FactoryRole,
+  type FactorySession,
+  type MachineDivision,
+  type MachineItem,
+  type MachineNote,
+  type MachineType,
+  type MaterialPart,
+  type MaterialTemplate,
+  type OrderItem,
+  type OrderStatus,
+  type ProductionDivision,
+  type StockItem,
+  type StockLog,
+  type StockLogAction,
+  type SubOrderItem,
+  type SubOrderStage,
+  type TimelineEvent,
+  type WorkerItem,
+} from './types';
+
+export const WORKSPACE_ID = 'swaraj-main';
+
+// Silence Firestore SDK's internal transient offline/reconnect console.error chatter;
+// real permission, validation, and write errors are still caught and surfaced via handleFirestoreError.
+setLogLevel('silent');
+
+const app = initializeApp(firebaseConfig);
+function createFirestoreInstance() {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentSingleTabManager({ forceOwnership: true }),
+        }),
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 20 },
+        ignoreUndefinedProperties: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          localCache: memoryLocalCache(),
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: { timeoutSeconds: 20 },
+          ignoreUndefinedProperties: true,
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
+  }
+}
+export const db = createFirestoreInstance();
+export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function isOfflineOrUnavailableError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code).toLowerCase()
+      : '';
+  return (
+    code === 'unavailable' ||
+    msg.includes('client is offline') ||
+    msg.includes('network-request-failed') ||
+    msg.includes('failed to get document because the client is offline')
+  );
+}
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void enableNetwork(db).catch(() => {
+      // Ignore transient reconnect errors while network stabilizes
+    });
+  });
+}
+
+async function testConnection() {
+  try {
+    // Wait until Firebase Auth settles so Firestore opens a single authenticated stream
+    await auth.authStateReady();
+  } catch {
+    // Proceed cleanly if authStateReady is unavailable
+  }
+  if (!auth.currentUser) {
+    return;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      // Retry once after a brief delay for scale-to-zero / mobile network wake-up
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+      try {
+        await enableNetwork(db);
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (retryError) {
+        if (isOfflineOrUnavailableError(retryError)) {
+          console.warn(
+            'Cloud Firestore is temporarily unreachable; operating with local cache until connection recovers.'
+          );
+        }
+      }
+    }
+  }
+}
+void testConnection();
+
+export async function signInWithGoogleDevice(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutGoogleDevice(): Promise<void> {
+  await signOut(auth);
+}
+
+function makeDocId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function parseTimestamp(val: unknown): Date {
+  if (val instanceof Timestamp) return val.toDate();
+  if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: unknown }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate();
+  }
+  return new Date();
+}
+
+function clampString(val: string, maxLen: number): string {
+  return val.trim().slice(0, maxLen);
+}
+
+function sanitizeDate(val: string): string {
+  const trimmed = val.trim();
+  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(trimmed)) return trimmed;
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export async function ensureWorkspaceExists(uid: string): Promise<void> {
+  const wsPath = `workspaces/${WORKSPACE_ID}`;
+  const wsRef = doc(db, 'workspaces', WORKSPACE_ID);
+  try {
+    const snap = await getDoc(wsRef);
+    if (!snap.exists()) {
+      await setDoc(wsRef, {
+        workspaceId: WORKSPACE_ID,
+        name: 'Swaraj Factory',
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      console.warn('Firestore momentarily offline during workspace check; live listeners will sync automatically.');
+      return;
+    }
+    handleFirestoreError(error, OperationType.WRITE, wsPath);
+  }
+}
+
+export async function saveUserSessionPreference(
+  uid: string,
+  lastFactoryEmail: string,
+  lastFactoryRole: FactoryRole | '',
+  rememberMe: boolean
+): Promise<void> {
+  const userPath = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  try {
+    const existing = await getDoc(userRef);
+    if (!existing.exists()) {
+      await setDoc(userRef, {
+        uid,
+        lastFactoryEmail: clampString(lastFactoryEmail, 120),
+        lastFactoryRole,
+        rememberMe,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        lastFactoryEmail: clampString(lastFactoryEmail, 120),
+        lastFactoryRole,
+        rememberMe,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      console.warn('Firestore momentarily offline while saving session preference.');
+      return;
+    }
+    handleFirestoreError(error, OperationType.WRITE, userPath);
+  }
+}
+
+export async function loadUserSessionPreference(
+  uid: string
+): Promise<{ lastFactoryEmail: string; lastFactoryRole: FactoryRole | ''; rememberMe: boolean } | null> {
+  const userPath = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      lastFactoryEmail: typeof d.lastFactoryEmail === 'string' ? d.lastFactoryEmail : '',
+      lastFactoryRole: (typeof d.lastFactoryRole === 'string' ? d.lastFactoryRole : '') as FactoryRole | '',
+      rememberMe: Boolean(d.rememberMe),
+    };
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      console.warn('Firestore momentarily offline while loading session preference.');
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, userPath);
+  }
+}
+
+// --- Real-Time Listeners ---
+
+export interface FactoryCollectionsCallbacks {
+  onMachines: (items: MachineItem[]) => void;
+  onMachineNotes: (items: MachineNote[]) => void;
+  onWorkers: (items: WorkerItem[]) => void;
+  onAssemblyLogs: (items: AssemblyLog[]) => void;
+  onStockItems: (items: StockItem[]) => void;
+  onStockLogs: (items: StockLog[]) => void;
+  onOrders: (items: OrderItem[]) => void;
+  onSubOrders: (items: SubOrderItem[]) => void;
+  onTimelineEvents: (items: TimelineEvent[]) => void;
+  onMaterialTemplates: (items: MaterialTemplate[]) => void;
+  onMaterialParts: (items: MaterialPart[]) => void;
+  onError: (err: Error) => void;
+}
+
+export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscribe {
+  const unsubs: Unsubscribe[] = [];
+
+  const attach = <T>(
+    colName: string,
+    mapper: (id: string, d: Record<string, unknown>) => T,
+    onData: (items: T[]) => void
+  ) => {
+    const path = `workspaces/${WORKSPACE_ID}/${colName}`;
+    const q = query(
+      collection(db, 'workspaces', WORKSPACE_ID, colName),
+      where('workspaceId', '==', WORKSPACE_ID)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const rows = snap.docs.map((docSnap) => mapper(docSnap.id, docSnap.data()));
+        onData(rows);
+      },
+      (error) => {
+        if (isOfflineOrUnavailableError(error)) {
+          console.warn(`Firestore listener momentarily offline on ${path}; reconnecting...`);
+          return;
+        }
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          cb.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+    unsubs.push(unsub);
+  };
+
+  attach<MachineItem>(
+    'machines',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      division: (d.division === 'Solidwood' ? 'Solidwood' : 'Particle') as MachineDivision,
+      name: String(d.name ?? ''),
+      type: d.type === 'Operator' ? 'Operator' : 'Machine',
+      description: String(d.description ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onMachines(items.sort((a, b) => a.name.localeCompare(b.name)))
+  );
+
+  attach<MachineNote>(
+    'machineNotes',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      machineId: String(d.machineId ?? ''),
+      date: String(d.date ?? ''),
+      note: String(d.note ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onMachineNotes(items.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime()))
+  );
+
+  attach<WorkerItem>(
+    'workers',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      division: (d.division === 'Solidwood' || d.division === 'Cushion'
+        ? d.division
+        : 'Particle') as ProductionDivision,
+      name: String(d.name ?? ''),
+      roleNote: String(d.roleNote ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onWorkers(items.sort((a, b) => a.name.localeCompare(b.name)))
+  );
+
+  attach<AssemblyLog>(
+    'assemblyLogs',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      workerId: String(d.workerId ?? ''),
+      date: String(d.date ?? ''),
+      units: typeof d.units === 'number' ? d.units : 0,
+      itemBreakdown: String(d.itemBreakdown ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onAssemblyLogs(items.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime()))
+  );
+
+  attach<StockItem>(
+    'stockItems',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      name: String(d.name ?? ''),
+      quantity: typeof d.quantity === 'number' ? d.quantity : 0,
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onStockItems(items.sort((a, b) => a.name.localeCompare(b.name)))
+  );
+
+  attach<StockLog>(
+    'stockLogs',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      stockItemId: String(d.stockItemId ?? ''),
+      itemName: String(d.itemName ?? ''),
+      action: d.action === 'dispatch' ? 'dispatch' : 'add',
+      changeAmount: typeof d.changeAmount === 'number' ? d.changeAmount : 0,
+      previousQty: typeof d.previousQty === 'number' ? d.previousQty : 0,
+      newQty: typeof d.newQty === 'number' ? d.newQty : 0,
+      note: String(d.note ?? ''),
+      actorEmail: String(d.actorEmail ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onStockLogs(items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()))
+  );
+
+  attach<OrderItem>(
+    'orders',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      orderNo: String(d.orderNo ?? ''),
+      customerName: String(d.customerName ?? ''),
+      targetDate: String(d.targetDate ?? ''),
+      status: (d.status === 'Completed' || d.status === 'Delivered' ? d.status : 'Active') as OrderStatus,
+      itemCount: typeof d.itemCount === 'number' ? d.itemCount : 0,
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onOrders(items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()))
+  );
+
+  attach<SubOrderItem>(
+    'subOrders',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      orderId: String(d.orderId ?? ''),
+      orderNo: String(d.orderNo ?? ''),
+      customerName: String(d.customerName ?? ''),
+      subOrderCode: String(d.subOrderCode ?? ''),
+      itemName: String(d.itemName ?? ''),
+      quantity: typeof d.quantity === 'number' ? d.quantity : 1,
+      stage: (['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered'].includes(String(d.stage))
+        ? String(d.stage)
+        : 'Awaiting') as SubOrderStage,
+      history: Array.isArray(d.history) ? d.history.map((h) => String(h)) : [],
+      polishSpec: typeof d.polishSpec === 'string' ? d.polishSpec : '',
+      cushionSpec: typeof d.cushionSpec === 'string' ? d.cushionSpec : '',
+      specialNote: typeof d.specialNote === 'string' ? d.specialNote : '',
+      referencePhoto: typeof d.referencePhoto === 'string' ? d.referencePhoto : '',
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onSubOrders(items.sort((a, b) => a.subOrderCode.localeCompare(b.subOrderCode)))
+  );
+
+  attach<TimelineEvent>(
+    'timelineEvents',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      orderId: String(d.orderId ?? ''),
+      subOrderId: String(d.subOrderId ?? ''),
+      subOrderCode: String(d.subOrderCode ?? ''),
+      stage: (['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered'].includes(String(d.stage))
+        ? String(d.stage)
+        : 'Awaiting') as SubOrderStage,
+      eventTitle: String(d.eventTitle ?? ''),
+      timestampText: String(d.timestampText ?? ''),
+      actorName: String(d.actorName ?? ''),
+      actorEmail: String(d.actorEmail ?? ''),
+      actorRole: (['Admin', 'Office', 'Production', 'Polish', 'Cushion', 'Dispatch', 'Marketing'].includes(String(d.actorRole))
+        ? String(d.actorRole)
+        : 'Admin') as FactoryRole,
+      note: typeof d.note === 'string' ? d.note : '',
+      handoverPhoto: typeof d.handoverPhoto === 'string' ? d.handoverPhoto : '',
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) =>
+      cb.onTimelineEvents(
+        items.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      )
+  );
+
+  attach<MaterialTemplate>(
+    'materialTemplates',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      itemName: String(d.itemName ?? ''),
+      category: String(d.category ?? ''),
+      standardSize: String(d.standardSize ?? ''),
+      notes: String(d.notes ?? ''),
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) => cb.onMaterialTemplates(items.sort((a, b) => a.itemName.localeCompare(b.itemName)))
+  );
+
+  attach<MaterialPart>(
+    'materialParts',
+    (id, d) => ({
+      id,
+      workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+      templateId: String(d.templateId ?? ''),
+      partName: String(d.partName ?? ''),
+      materialName: String(d.materialName ?? ''),
+      sizeSpec: String(d.sizeSpec ?? ''),
+      qtyPerUnit: typeof d.qtyPerUnit === 'number' ? d.qtyPerUnit : 1,
+      unit: String(d.unit ?? 'pcs'),
+      sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : 0,
+      createdByUid: String(d.createdByUid ?? ''),
+      createdAt: parseTimestamp(d.createdAt),
+      updatedAt: parseTimestamp(d.updatedAt),
+    }),
+    (items) =>
+      cb.onMaterialParts(
+        items.sort((a, b) => a.sortOrder - b.sortOrder || a.partName.localeCompare(b.partName))
+      )
+  );
+
+  return () => {
+    unsubs.forEach((fn) => fn());
+  };
+}
+
+// --- CRUD Mutations ---
+
+export async function addMachine(
+  uid: string,
+  name: string,
+  type: MachineType,
+  description: string,
+  division: MachineDivision = 'Particle'
+): Promise<void> {
+  const id = makeDocId('mach');
+  const path = `workspaces/${WORKSPACE_ID}/machines/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machines', id), {
+      workspaceId: WORKSPACE_ID,
+      division,
+      name: clampString(name, 100),
+      type,
+      description: clampString(description, 300),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteMachineWithNotes(machineId: string, noteIds: string[]): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/machines/${machineId}`;
+  try {
+    const batch = writeBatch(db);
+    noteIds.forEach((nid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', nid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'machines', machineId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addMachineNote(uid: string, machineId: string, date: string, note: string): Promise<void> {
+  const id = makeDocId('mnote');
+  const path = `workspaces/${WORKSPACE_ID}/machineNotes/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', id), {
+      workspaceId: WORKSPACE_ID,
+      machineId,
+      date: sanitizeDate(date),
+      note: clampString(note, 500),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateMachineNote(noteId: string, date: string, note: string): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/machineNotes/${noteId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId), {
+      date: sanitizeDate(date),
+      note: clampString(note, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMachineNote(noteId: string): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/machineNotes/${noteId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addWorker(
+  uid: string,
+  name: string,
+  roleNote = '',
+  division: ProductionDivision = 'Particle'
+): Promise<void> {
+  const id = makeDocId('wrk');
+  const path = `workspaces/${WORKSPACE_ID}/workers/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'workers', id), {
+      workspaceId: WORKSPACE_ID,
+      division,
+      name: clampString(name, 100),
+      roleNote: clampString(roleNote, 200),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteWorkerWithLogs(workerId: string, logIds: string[]): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/workers/${workerId}`;
+  try {
+    const batch = writeBatch(db);
+    logIds.forEach((lid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', lid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'workers', workerId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addAssemblyLog(
+  uid: string,
+  workerId: string,
+  date: string,
+  units: number,
+  itemBreakdown: string
+): Promise<void> {
+  const id = makeDocId('alog');
+  const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', id), {
+      workspaceId: WORKSPACE_ID,
+      workerId,
+      date: sanitizeDate(date),
+      units: Math.max(0, Math.min(100000, Math.floor(units))),
+      itemBreakdown: clampString(itemBreakdown, 300),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteAssemblyLog(logId: string): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', logId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addStockCategory(uid: string, name: string, quantity: number): Promise<void> {
+  const id = makeDocId('stk');
+  const path = `workspaces/${WORKSPACE_ID}/stockItems/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', id), {
+      workspaceId: WORKSPACE_ID,
+      name: clampString(name, 100),
+      quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStockItem(itemId: string, name: string, quantity: number): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/stockItems/${itemId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', itemId), {
+      name: clampString(name, 100),
+      quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adjustStockWithLog(
+  uid: string,
+  item: StockItem,
+  action: StockLogAction,
+  amount: number,
+  note: string,
+  actorEmail: string
+): Promise<number> {
+  const cleanAmount = Math.max(1, Math.min(1000000, Math.floor(amount)));
+  const previousQty = Math.max(0, Math.floor(item.quantity));
+  const nextQty =
+    action === 'add'
+      ? Math.min(1000000, previousQty + cleanAmount)
+      : Math.max(0, previousQty - cleanAmount);
+
+  const actualDelta = action === 'add' ? nextQty - previousQty : previousQty - nextQty;
+  if (actualDelta < 1) {
+    return previousQty;
+  }
+
+  const logId = makeDocId('slog');
+  const path = `workspaces/${WORKSPACE_ID}/stockLogs/${logId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', item.id), {
+      quantity: nextQty,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', logId), {
+      workspaceId: WORKSPACE_ID,
+      stockItemId: item.id,
+      itemName: clampString(item.name, 100),
+      action,
+      changeAmount: actualDelta,
+      previousQty,
+      newQty: nextQty,
+      note: clampString(note, 300),
+      actorEmail: clampString(actorEmail, 120),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return nextQty;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStockItemWithLogs(itemId: string, logIds: string[]): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/stockItems/${itemId}`;
+  try {
+    const batch = writeBatch(db);
+    logIds.forEach((lid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', lid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', itemId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteStockLog(logId: string): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/stockLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', logId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface NewSubOrderDraft {
+  itemName: string;
+  quantity: number;
+  polishSpec: string;
+  cushionSpec: string;
+  specialNote: string;
+  referencePhoto: string;
+}
+
+export function deriveOrderStatus(stages: SubOrderStage[]): OrderStatus {
+  if (stages.length === 0) return 'Active';
+  if (stages.every((s) => s === 'Delivered')) return 'Delivered';
+  if (stages.every((s) => s === 'Completed' || s === 'Delivered')) return 'Completed';
+  return 'Active';
+}
+
+export async function createOrderWithSubOrders(
+  uid: string,
+  orderNo: string,
+  customerName: string,
+  targetDate: string,
+  items: NewSubOrderDraft[],
+  session: FactorySession,
+  timestampLabel: string,
+  exactTimestampText: string
+): Promise<string> {
+  const orderId = makeDocId('ord');
+  const path = `workspaces/${WORKSPACE_ID}/orders/${orderId}`;
+  const cleanOrderNo = clampString(orderNo, 40);
+  const cleanCustomer = clampString(customerName, 120);
+  const cleanDate = sanitizeDate(targetDate);
+  const validItems = items.filter((i) => i.itemName.trim().length > 0);
+  const cleanActorName = clampString(session.label || session.email, 100);
+  const cleanActorEmail = clampString(session.email, 120);
+  const cleanTimestamp = clampString(exactTimestampText, 60);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'orders', orderId), {
+      workspaceId: WORKSPACE_ID,
+      orderNo: cleanOrderNo,
+      customerName: cleanCustomer,
+      targetDate: cleanDate,
+      status: 'Active',
+      itemCount: validItems.length,
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    validItems.forEach((item, idx) => {
+      const subId = makeDocId(`sub${idx}`);
+      const evtId = makeDocId(`evt${idx}`);
+      const suffix = String.fromCharCode(65 + (idx % 26)) + (idx >= 26 ? String(Math.floor(idx / 26)) : '');
+      const subCode = clampString(`${cleanOrderNo}-${suffix}`, 50);
+      const historyEntry = clampString(`${timestampLabel} | ${cleanActorEmail} | Order Created (Awaiting)`, 240);
+      const cleanNote = clampString(item.specialNote || '', 600);
+      const cleanPhoto = (item.referencePhoto || '').slice(0, 200000);
+
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subId), {
+        workspaceId: WORKSPACE_ID,
+        orderId,
+        orderNo: cleanOrderNo,
+        customerName: cleanCustomer,
+        subOrderCode: subCode,
+        itemName: clampString(item.itemName, 120),
+        quantity: Math.max(1, Math.min(100000, Math.floor(item.quantity))),
+        stage: 'Awaiting',
+        history: [historyEntry],
+        polishSpec: clampString(item.polishSpec || '', 200),
+        cushionSpec: clampString(item.cushionSpec || '', 200),
+        specialNote: cleanNote,
+        referencePhoto: cleanPhoto,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'timelineEvents', evtId), {
+        workspaceId: WORKSPACE_ID,
+        orderId,
+        subOrderId: subId,
+        subOrderCode: subCode,
+        stage: 'Awaiting',
+        eventTitle: 'Order Created',
+        timestampText: cleanTimestamp,
+        actorName: cleanActorName,
+        actorEmail: cleanActorEmail,
+        actorRole: session.role,
+        note: cleanNote,
+        handoverPhoto: cleanPhoto,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    await batch.commit();
+    return orderId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function addSubOrderToExistingOrder(
+  uid: string,
+  order: OrderItem,
+  existingSubOrders: SubOrderItem[],
+  draft: NewSubOrderDraft,
+  session: FactorySession,
+  timestampLabel: string,
+  exactTimestampText: string
+): Promise<void> {
+  if (!canModifyExistingOrder(session.role)) {
+    throw new Error(
+      `Order Locked: Existing order details and items cannot be edited or added by ${session.role} accounts.`
+    );
+  }
+  const subId = makeDocId('sub');
+  const evtId = makeDocId('evt');
+  const path = `workspaces/${WORKSPACE_ID}/subOrders/${subId}`;
+  const idx = existingSubOrders.length;
+  const suffix = String.fromCharCode(65 + (idx % 26)) + (idx >= 26 ? String(Math.floor(idx / 26)) : '');
+  const subCode = clampString(`${order.orderNo}-${suffix}`, 50);
+  const cleanActorName = clampString(session.label || session.email, 100);
+  const cleanActorEmail = clampString(session.email, 120);
+  const cleanTimestamp = clampString(exactTimestampText, 60);
+  const historyEntry = clampString(`${timestampLabel} | ${cleanActorEmail} | Order Created (Awaiting)`, 240);
+  const cleanNote = clampString(draft.specialNote || '', 600);
+  const cleanPhoto = (draft.referencePhoto || '').slice(0, 200000);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subId), {
+      workspaceId: WORKSPACE_ID,
+      orderId: order.id,
+      orderNo: clampString(order.orderNo, 40),
+      customerName: clampString(order.customerName, 120),
+      subOrderCode: subCode,
+      itemName: clampString(draft.itemName, 120),
+      quantity: Math.max(1, Math.min(100000, Math.floor(draft.quantity))),
+      stage: 'Awaiting',
+      history: [historyEntry],
+      polishSpec: clampString(draft.polishSpec || '', 200),
+      cushionSpec: clampString(draft.cushionSpec || '', 200),
+      specialNote: cleanNote,
+      referencePhoto: cleanPhoto,
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'timelineEvents', evtId), {
+      workspaceId: WORKSPACE_ID,
+      orderId: order.id,
+      subOrderId: subId,
+      subOrderCode: subCode,
+      stage: 'Awaiting',
+      eventTitle: 'Order Created',
+      timestampText: cleanTimestamp,
+      actorName: cleanActorName,
+      actorEmail: cleanActorEmail,
+      actorRole: session.role,
+      note: cleanNote,
+      handoverPhoto: cleanPhoto,
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const nextStages: SubOrderStage[] = [...existingSubOrders.map((s) => s.stage), 'Awaiting'];
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'orders', order.id), {
+      status: deriveOrderStatus(nextStages),
+      itemCount: existingSubOrders.length + 1,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function transitionSubOrderStage(
+  uid: string,
+  subOrder: SubOrderItem,
+  allSiblingSubOrders: SubOrderItem[],
+  nextStage: SubOrderStage,
+  session: FactorySession,
+  eventTitle: string,
+  timestampLabel: string,
+  exactTimestampText: string,
+  note = '',
+  handoverPhoto = ''
+): Promise<void> {
+  const evtId = makeDocId('evt');
+  const path = `workspaces/${WORKSPACE_ID}/subOrders/${subOrder.id}`;
+  const cleanTitle = clampString(eventTitle, 120);
+  const cleanActorName = clampString(session.label || session.email, 100);
+  const cleanActorEmail = clampString(session.email, 120);
+  const cleanTimestamp = clampString(exactTimestampText, 60);
+  const cleanNote = clampString(note, 600);
+  const cleanPhoto = handoverPhoto.trim().slice(0, 200000);
+  if (isPhotoRequiredForTransition(subOrder.stage, nextStage) && cleanPhoto.length < 20) {
+    throw new Error(
+      'A camera photo is required for all forward, completion, and dispatch actions.'
+    );
+  }
+  const entry = clampString(`${timestampLabel} | ${cleanActorEmail} | ${cleanTitle} -> ${nextStage}`, 240);
+  const nextHistory = [...subOrder.history, entry].slice(-20);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subOrder.id), {
+      stage: nextStage,
+      history: nextHistory,
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'timelineEvents', evtId), {
+      workspaceId: WORKSPACE_ID,
+      orderId: subOrder.orderId,
+      subOrderId: subOrder.id,
+      subOrderCode: clampString(subOrder.subOrderCode, 50),
+      stage: nextStage,
+      eventTitle: cleanTitle,
+      timestampText: cleanTimestamp,
+      actorName: cleanActorName,
+      actorEmail: cleanActorEmail,
+      actorRole: session.role,
+      note: cleanNote,
+      handoverPhoto: cleanPhoto,
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const nextStages: SubOrderStage[] = allSiblingSubOrders.map((s) =>
+      s.id === subOrder.id ? nextStage : s.stage
+    );
+    const nextOrderStatus = deriveOrderStatus(nextStages);
+
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'orders', subOrder.orderId), {
+      status: nextOrderStatus,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteOrderAndSubOrders(
+  orderId: string,
+  subOrderIds: string[],
+  timelineEventIds: string[] = []
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/orders/${orderId}`;
+  try {
+    const batch = writeBatch(db);
+    timelineEventIds.forEach((eid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'timelineEvents', eid));
+    });
+    subOrderIds.forEach((sid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', sid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'orders', orderId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteSingleSubOrder(
+  subOrder: SubOrderItem,
+  remainingSiblings: SubOrderItem[],
+  timelineEventIds: string[] = []
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/subOrders/${subOrder.id}`;
+  try {
+    const batch = writeBatch(db);
+    timelineEventIds.forEach((eid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'timelineEvents', eid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subOrder.id));
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'orders', subOrder.orderId), {
+      status: deriveOrderStatus(remainingSiblings.map((s) => s.stage)),
+      itemCount: remainingSiblings.length,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface MaterialPartDraft {
+  id?: string;
+  partName: string;
+  materialName: string;
+  sizeSpec: string;
+  qtyPerUnit: number;
+  unit: string;
+}
+
+export interface MaterialTemplateDraft {
+  itemName: string;
+  category: string;
+  standardSize: string;
+  notes: string;
+  parts: MaterialPartDraft[];
+}
+
+function sanitizePositiveNumber(val: number): number {
+  const num = Number.isFinite(val) ? val : 1;
+  const clamped = Math.max(0.01, Math.min(100000, num));
+  return Math.round(clamped * 1000) / 1000;
+}
+
+export async function saveMaterialTemplateWithParts(
+  uid: string,
+  draft: MaterialTemplateDraft,
+  existingTemplateId?: string,
+  existingPartIds: string[] = []
+): Promise<string> {
+  const templateId = existingTemplateId || makeDocId('mtpl');
+  const path = `workspaces/${WORKSPACE_ID}/materialTemplates/${templateId}`;
+  const cleanItemName = clampString(draft.itemName, 120);
+  const cleanCategory = clampString(draft.category, 60);
+  const cleanSize = clampString(draft.standardSize, 120);
+  const cleanNotes = clampString(draft.notes, 400);
+  const validParts = draft.parts
+    .filter((p) => p.partName.trim().length > 0 && p.materialName.trim().length > 0)
+    .slice(0, 50);
+
+  if (!cleanItemName || !cleanSize || validParts.length === 0) {
+    throw new Error('Item name, standard size, and at least one part material are required.');
+  }
+
+  try {
+    const batch = writeBatch(db);
+    const tplRef = doc(db, 'workspaces', WORKSPACE_ID, 'materialTemplates', templateId);
+
+    if (existingTemplateId) {
+      batch.update(tplRef, {
+        itemName: cleanItemName,
+        category: cleanCategory,
+        standardSize: cleanSize,
+        notes: cleanNotes,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(tplRef, {
+        workspaceId: WORKSPACE_ID,
+        itemName: cleanItemName,
+        category: cleanCategory,
+        standardSize: cleanSize,
+        notes: cleanNotes,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const keptIds = new Set<string>();
+    const existingSet = new Set(existingPartIds);
+
+    validParts.forEach((part, idx) => {
+      const cleanPartName = clampString(part.partName, 100);
+      const cleanMaterialName = clampString(part.materialName, 120);
+      const cleanSizeSpec = clampString(part.sizeSpec || '', 120);
+      const cleanQty = sanitizePositiveNumber(part.qtyPerUnit);
+      const cleanUnit = clampString(part.unit || 'pcs', 24) || 'pcs';
+      const sortOrder = Math.max(0, Math.min(100, idx));
+
+      if (part.id && existingSet.has(part.id)) {
+        keptIds.add(part.id);
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', part.id), {
+          partName: cleanPartName,
+          materialName: cleanMaterialName,
+          sizeSpec: cleanSizeSpec,
+          qtyPerUnit: cleanQty,
+          unit: cleanUnit,
+          sortOrder,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const partId = makeDocId(`mprt${idx}`);
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', partId), {
+          workspaceId: WORKSPACE_ID,
+          templateId,
+          partName: cleanPartName,
+          materialName: cleanMaterialName,
+          sizeSpec: cleanSizeSpec,
+          qtyPerUnit: cleanQty,
+          unit: cleanUnit,
+          sortOrder,
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    existingPartIds.forEach((pid) => {
+      if (!keptIds.has(pid)) {
+        batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', pid));
+      }
+    });
+
+    await batch.commit();
+    return templateId;
+  } catch (error) {
+    handleFirestoreError(error, existingTemplateId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteMaterialTemplateWithParts(
+  templateId: string,
+  partIds: string[]
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/materialTemplates/${templateId}`;
+  try {
+    const batch = writeBatch(db);
+    partIds.forEach((pid) => {
+      batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', pid));
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'materialTemplates', templateId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

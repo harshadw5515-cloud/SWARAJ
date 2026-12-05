@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, ui-serif, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-espresso: #1a1613;
+  --color-espresso-soft: #2a241f;
+  --color-walnut: #b47b44;
+  --color-walnut-dark: #966332;
+  --color-walnut-tint: #f5ece2;
+  --color-stone-bg: #f6f3ee;
+  --color-stone-border: #e6dfd5;
+  --color-stone-muted: #6b6259;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #f6f3ee;
+    color: #1a1613;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  h3, h4 {
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  body.swaraj-sticker-modal-open {
+    background: #ffffff !important;
+  }
+
+  body.swaraj-sticker-modal-open * {
+    visibility: hidden !important;
+  }
+
+  body.swaraj-sticker-modal-open #swaraj-sticker-print-root,
+  body.swaraj-sticker-modal-open #swaraj-sticker-print-root * {
+    visibility: visible !important;
+  }
+
+  body.swaraj-sticker-modal-open #swaraj-sticker-print-root {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.swaraj-sticker-modal-open #swaraj-sticker-print-root .print\:hidden {
+    display: none !important;
+  }
+
+  .print-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+}
+
+

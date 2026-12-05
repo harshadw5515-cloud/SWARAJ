@@ -1,0 +1,6 @@
+{
+  "name": "Swaraj Factory",
+  "description": "Furniture Factory Management System with live multi-device cloud sync, 11 role-based accounts, production logs, stock inventory, order tracking and handover, and analytics.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
