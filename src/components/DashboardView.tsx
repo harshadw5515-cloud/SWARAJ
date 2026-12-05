@@ -14,6 +14,8 @@ import {
   Flame,
   Calculator,
   Cloud,
+  ShieldCheck,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   canOpenScreen,
@@ -78,6 +80,7 @@ export function DashboardView({
   );
 
   const totalStockUnits = stockItems.reduce((sum, s) => sum + s.quantity, 0);
+  const outOfStockCount = stockItems.filter((s) => s.quantity === 0).length;
   const activeOrdersCount = orders.filter((o) => o.status === 'Active').length;
   const completedOrdersCount = orders.filter((o) => o.status === 'Completed').length;
   const deliveredOrdersCount = orders.filter((o) => o.status === 'Delivered').length;
@@ -92,12 +95,12 @@ export function DashboardView({
     metricValue: string;
     metricLabel: string;
     secondaryMeta: string;
+    statusText: string;
+    statusTone: string;
     icon: React.ReactNode;
-    accentBg: string;
-    accentText: string;
-    accentBorder: string;
-    metricTint: string;
-    cardTint: string;
+    iconBoxClass: string;
+    metricClass: string;
+    topGlowClass: string;
   }[] = [
     {
       id: 'production',
@@ -106,26 +109,29 @@ export function DashboardView({
       metricValue: `${machines.length + workers.length}`,
       metricLabel: 'Units & Staff',
       secondaryMeta: `${machines.length} Machines/Ops · ${workers.length} Assembly Workers`,
+      statusText: machines.length + workers.length > 0 ? 'Floor Active' : 'No Units Yet',
+      statusTone: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
       icon: <Factory className="w-5 h-5" />,
-      accentBg: 'bg-[#F7EBDC]',
-      accentText: 'text-[#8C5B2E]',
-      accentBorder: 'border-[#E8D2B8]',
-      metricTint: 'text-[#8C5B2E]',
-      cardTint: 'from-white via-white to-[#FCF8F2]',
+      iconBoxClass: 'bg-indigo-50 text-indigo-600 border-indigo-200/80',
+      metricClass: 'text-slate-950',
+      topGlowClass: 'group-hover:border-indigo-300',
     },
     {
       id: 'stock',
       title: 'Stock Inventory',
       subtitle: 'Categories, unit counts, and live stock availability',
       metricValue: `${totalStockUnits}`,
-      metricLabel: 'Total Items',
-      secondaryMeta: `${stockItems.length} Categories · ${stockItems.filter((s) => s.quantity === 0).length} Out of Stock`,
+      metricLabel: 'Total Units',
+      secondaryMeta: `${stockItems.length} Categories · ${outOfStockCount} Out of Stock`,
+      statusText: outOfStockCount > 0 ? `${outOfStockCount} Out of Stock` : 'Stock Healthy',
+      statusTone:
+        outOfStockCount > 0
+          ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
       icon: <Package className="w-5 h-5" />,
-      accentBg: 'bg-[#E7F4EC]',
-      accentText: 'text-[#1A6542]',
-      accentBorder: 'border-[#C6E4D2]',
-      metricTint: 'text-[#1A6542]',
-      cardTint: 'from-white via-white to-[#F4FAF6]',
+      iconBoxClass: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
+      metricClass: 'text-emerald-700',
+      topGlowClass: 'group-hover:border-emerald-300',
     },
     {
       id: 'orders',
@@ -134,12 +140,15 @@ export function DashboardView({
       metricValue: `${activeOrdersCount}`,
       metricLabel: 'Active Orders',
       secondaryMeta: `${completedOrdersCount} Completed · ${deliveredOrdersCount} Delivered · ${subOrders.length} Sub-Orders`,
+      statusText: activeOrdersCount > 0 ? `${activeOrdersCount} In Pipeline` : 'Queue Clear',
+      statusTone:
+        activeOrdersCount > 0
+          ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+          : 'bg-slate-100 text-slate-600 border-slate-200',
       icon: <ClipboardList className="w-5 h-5" />,
-      accentBg: 'bg-[#FDF3DC]',
-      accentText: 'text-[#9A5B06]',
-      accentBorder: 'border-[#F0D9A3]',
-      metricTint: 'text-[#9A5B06]',
-      cardTint: 'from-white via-white to-[#FFFBF2]',
+      iconBoxClass: 'bg-amber-50 text-amber-600 border-amber-200/80',
+      metricClass: 'text-amber-700',
+      topGlowClass: 'group-hover:border-amber-300',
     },
     {
       id: 'analytics',
@@ -148,57 +157,72 @@ export function DashboardView({
       metricValue: `${completionRate}%`,
       metricLabel: 'Completion Rate',
       secondaryMeta: `${orders.length} Total Orders · ${finishedOrdersCount} Finished`,
+      statusText: completionRate >= 70 ? 'On Target' : 'Live Insights',
+      statusTone:
+        completionRate >= 70
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+          : 'bg-sky-50 text-sky-700 border-sky-200/80',
       icon: <BarChart3 className="w-5 h-5" />,
-      accentBg: 'bg-[#EFE9E2]',
-      accentText: 'text-[#3E2F25]',
-      accentBorder: 'border-[#DDD2C6]',
-      metricTint: 'text-[#1A1613]',
-      cardTint: 'from-white via-white to-[#F8F5F0]',
+      iconBoxClass: 'bg-sky-50 text-sky-600 border-sky-200/80',
+      metricClass: 'text-slate-950',
+      topGlowClass: 'group-hover:border-sky-300',
     },
   ];
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      {/* Charcoal-Espresso Architectural Welcome Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#211B16] via-[#1A1613] to-[#130F0C] text-[#F6F3EE] border border-[#352C25] ring-1 ring-inset ring-white/5 rounded-2xl p-6 sm:p-7 shadow-lg shadow-[#1A1613]/15 mb-7">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      {/* Executive Control Panel Top Welcome & Status Bar (Single Clean Logout) */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1120] via-[#111827] to-[#1E293B] border border-slate-800 ring-1 ring-inset ring-white/10 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.45)] p-5 sm:p-7 mb-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#B47B44]/12 blur-3xl"
+          className="pointer-events-none absolute -top-24 -right-20 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"
         />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-sky-500/10 blur-3xl"
+        />
+
         <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#D4A373] tracking-wide">Welcome back,</p>
-            <div className="flex flex-wrap items-center gap-2.5 mt-1">
-              <h1 className="font-display text-2xl sm:text-[28px] font-semibold text-white tracking-tight truncate">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-sans text-xl sm:text-2xl font-bold text-white tracking-tight truncate">
                 {session.email}
               </h1>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#B47B44] text-white text-xs font-bold shadow-xs whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/35 text-indigo-200 text-xs font-semibold whitespace-nowrap">
+                <ShieldCheck className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                 {session.role}
               </span>
             </div>
-            <p className="text-xs text-[#B3A99E] mt-2.5 flex items-center gap-1.5 truncate">
-              <Cloud className="w-3.5 h-3.5 text-[#D4A373] shrink-0" />
-              <span className="truncate">
-                Swaraj Furniture Dashboard · Cloud Sync: {googleEmail}
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
+                <span>Cloud Sync Connected</span>
               </span>
-            </p>
+              <span className="text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-slate-400 truncate max-w-[260px] sm:max-w-none">
+                {googleEmail}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={onLogout}
               aria-label="Logout"
-              className="min-h-[44px] px-4.5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-semibold flex items-center gap-2 shadow-sm shadow-black/25 transition-all cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-4 h-4 text-slate-300" />
               <span>Logout</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Main Module Cards — All 4 ALWAYS Visible; Restricted Roles Get Denied on Click */}
+      {/* Main Module Control Tiles — All 4 ALWAYS Visible; Restricted Roles Get Denied on Click */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         {cards.map((card) => {
           const allowed = canOpenScreen(session.role, card.id);
@@ -207,49 +231,61 @@ export function DashboardView({
               key={card.id}
               type="button"
               onClick={() => onNavigate(card.id)}
-              className={`group text-left bg-gradient-to-br ${card.cardTint} border border-[#E4DBD0] hover:border-[#C59563] rounded-2xl p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(26,22,19,0.08)] hover:shadow-[0_12px_26px_-10px_rgba(26,22,19,0.16)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[184px]`}
+              className={`group text-left bg-white border border-slate-200/90 ${card.topGlowClass} rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-10px_rgba(15,23,42,0.08)] hover:shadow-[0_14px_28px_-14px_rgba(15,23,42,0.16)] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[188px]`}
             >
-              <div className="flex items-start justify-between gap-4 w-full">
+              <div className="flex items-start justify-between gap-3 w-full">
                 <div className="flex items-start gap-3.5 min-w-0">
                   <div
-                    className={`w-12 h-12 rounded-xl border ${card.accentBg} ${card.accentText} ${card.accentBorder} shadow-xs flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.03]`}
+                    className={`w-11 h-11 rounded-xl border ${card.iconBoxClass} flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-[1.03]`}
                   >
                     {card.icon}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="font-display text-lg sm:text-[19px] font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                      <h2 className="font-sans text-base sm:text-lg font-bold text-slate-950 group-hover:text-indigo-700 transition-colors tracking-tight">
                         {card.title}
                       </h2>
                       {!allowed && (
                         <Lock
-                          className="w-3.5 h-3.5 text-[#9A8F83] shrink-0"
+                          className="w-3.5 h-3.5 text-slate-400 shrink-0"
                           aria-label="Restricted role access"
                         />
                       )}
                     </div>
-                    <p className="text-xs sm:text-sm text-[#6B6259] mt-1 leading-snug">
+                    <p className="text-xs sm:text-[13px] text-slate-500 mt-1 leading-snug">
                       {card.subtitle}
                     </p>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-lg bg-[#F6F2EC] group-hover:bg-[#F5ECE2] flex items-center justify-center shrink-0 mt-0.5 transition-colors">
-                  <ChevronRight className="w-4 h-4 text-[#8E8377] group-hover:text-[#966332] group-hover:translate-x-0.5 transition-all" />
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap ${
+                      allowed
+                        ? card.statusTone
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {allowed ? card.statusText : 'Restricted'}
+                  </span>
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 group-hover:bg-slate-900 group-hover:border-slate-900 flex items-center justify-center shrink-0 transition-colors">
+                    <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors" />
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-5 pt-4 border-t border-[#ECE4D9] flex flex-col sm:flex-row sm:items-end justify-between gap-2 w-full">
-                <div className="flex items-baseline gap-2">
+              <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-2 w-full">
+                <div className="flex items-baseline gap-2.5">
                   <span
-                    className={`text-3xl font-bold font-mono tabular-nums leading-none tracking-tight ${card.metricTint}`}
+                    className={`text-3xl font-bold font-mono tabular-nums leading-none tracking-tight ${card.metricClass}`}
                   >
                     {card.metricValue}
                   </span>
-                  <span className="text-xs font-semibold text-[#5C534A]">
+                  <span className="text-xs font-semibold text-slate-500">
                     {card.metricLabel}
                   </span>
                 </div>
-                <span className="text-xs text-[#7D7368] sm:text-right truncate font-medium">
+                <span className="text-xs text-slate-500 sm:text-right truncate font-medium">
                   {card.secondaryMeta}
                 </span>
               </div>
@@ -264,30 +300,32 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('materials')}
-            className="group w-full text-left bg-gradient-to-br from-white via-white to-[#FBF6F0] border border-[#E4DBD0] hover:border-[#C59563] rounded-2xl p-4.5 sm:p-5 shadow-[0_2px_10px_-3px_rgba(26,22,19,0.08)] hover:shadow-[0_12px_26px_-10px_rgba(26,22,19,0.16)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex items-center justify-between gap-4"
+            className="group w-full text-left bg-white border border-slate-200/90 hover:border-violet-300 rounded-2xl p-4.5 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-10px_rgba(15,23,42,0.08)] hover:shadow-[0_14px_28px_-14px_rgba(15,23,42,0.16)] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer flex items-center justify-between gap-4"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-xl bg-[#F6EBE3] text-[#7D4B26] border border-[#E5CEBC] shadow-xs flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+              <div className="w-11 h-11 rounded-xl bg-violet-50 text-violet-600 border border-violet-200/80 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-[1.03]">
                 <Calculator className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-semibold text-[#1A1613] group-hover:text-[#966332] transition-colors">
+                  <h2 className="font-sans text-base sm:text-lg font-bold text-slate-950 group-hover:text-violet-700 transition-colors tracking-tight">
                     Material Calculator
                   </h2>
-                  <span className="text-xs font-semibold text-[#8C5B2E]">· Admin Only</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200/80 text-violet-700 text-[11px] font-semibold whitespace-nowrap">
+                    Admin Only
+                  </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#6B6259] mt-0.5 truncate">
+                <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 truncate">
                   Standard furniture sizes, per-unit part materials &amp; quantity multiplier ·{' '}
-                  <span className="font-mono font-bold text-[#1A1613] tabular-nums">
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">
                     {materialTemplatesCount}
                   </span>{' '}
                   saved item{materialTemplatesCount === 1 ? '' : 's'}
                 </p>
               </div>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#F6F2EC] group-hover:bg-[#F5ECE2] flex items-center justify-center shrink-0 transition-colors">
-              <ChevronRight className="w-4 h-4 text-[#8E8377] group-hover:text-[#966332] group-hover:translate-x-0.5 transition-all" />
+            <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 group-hover:bg-slate-900 group-hover:border-slate-900 flex items-center justify-center shrink-0 transition-colors">
+              <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors" />
             </div>
           </button>
         </div>
@@ -299,32 +337,32 @@ export function DashboardView({
           type="button"
           onClick={() => setShowWorkloadPanel((prev) => !prev)}
           aria-expanded={showWorkloadPanel}
-          className="w-full min-h-[54px] px-4 sm:px-5 py-3 rounded-2xl bg-white border border-[#E4DBD0] hover:border-[#C59563] shadow-[0_2px_10px_-3px_rgba(26,22,19,0.07)] transition-all flex items-center justify-between gap-3 cursor-pointer text-left"
+          className="w-full min-h-[54px] px-4 sm:px-5 py-3 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 shadow-[0_1px_3px_rgba(15,23,42,0.05)] transition-all flex items-center justify-between gap-3 cursor-pointer text-left"
         >
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#F7EBDC] text-[#966332] border border-[#E8D2B8] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0">
               <Flame className="w-4 h-4" />
             </div>
-            <span className="font-display text-sm sm:text-base font-semibold text-[#1A1613]">
+            <span className="font-sans text-sm sm:text-base font-bold text-slate-950 tracking-tight">
               Stage Workload &amp; Bottlenecks
             </span>
             {workload.bottleneckStage && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FDF0EE] border border-[#F3CBC6] text-[#B42318] text-[11px] font-bold whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold whitespace-nowrap">
                 {workload.bottleneckStage.shortLabel}: {workload.bottleneckStage.pendingCount}
               </span>
             )}
             {workload.delayedItems.length > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF7E6] border border-[#F3D8A0] text-[#9A5B06] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
                 <AlertTriangle className="w-3 h-3 shrink-0" />
                 {workload.delayedItems.length} delayed
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6B6259] shrink-0">
-            <span className="hidden sm:inline">{showWorkloadPanel ? 'Hide' : 'View'}</span>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
+            <span className="hidden sm:inline">{showWorkloadPanel ? 'Hide' : 'Inspect'}</span>
             <ChevronDown
-              className={`w-4 h-4 text-[#8E8377] transition-transform duration-200 ${
+              className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
                 showWorkloadPanel ? 'rotate-180' : ''
               }`}
             />
@@ -332,15 +370,15 @@ export function DashboardView({
         </button>
 
         {showWorkloadPanel && (
-          <div className="mt-2.5 bg-white border border-[#E6DFD5] rounded-2xl p-5 sm:p-6 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EFEAE2]">
+          <div className="mt-2.5 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-[0_4px_18px_-8px_rgba(15,23,42,0.08)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-base sm:text-lg font-semibold text-[#1A1613]">
+                  <h2 className="font-sans text-base sm:text-lg font-bold text-slate-950 tracking-tight">
                     Department Pending &amp; Delays
                   </h2>
                   {workload.bottleneckStage && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FDF0EE] border border-[#F3CBC6] text-[#B42318] text-xs font-bold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                       <Flame className="w-3.5 h-3.5 shrink-0" />
                       Bottleneck: {workload.bottleneckStage.shortLabel} (
                       {workload.bottleneckStage.pendingCount} pending
@@ -351,7 +389,7 @@ export function DashboardView({
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#6B6259] mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   {workload.totalPendingItems} active item
                   {workload.totalPendingItems === 1 ? '' : 's'} across departments ·{' '}
                   {workload.delayedItems.length} exceeding {agingThresholdHours}h threshold
@@ -361,16 +399,16 @@ export function DashboardView({
               <div className="flex items-center gap-2 shrink-0">
                 <label
                   htmlFor="dashboard-aging-threshold"
-                  className="text-xs font-semibold text-[#6B6259] whitespace-nowrap flex items-center gap-1"
+                  className="text-xs font-semibold text-slate-600 whitespace-nowrap flex items-center gap-1"
                 >
-                  <Clock className="w-3.5 h-3.5 text-[#966332]" />
+                  <Clock className="w-3.5 h-3.5 text-indigo-600" />
                   Delay alert:
                 </label>
                 <select
                   id="dashboard-aging-threshold"
                   value={agingThresholdHours}
                   onChange={(e) => onChangeAgingThreshold(Number(e.target.value))}
-                  className="h-9 px-2.5 rounded-lg border border-[#DFD7CC] bg-[#FAF8F5] text-xs font-mono font-bold text-[#1A1613] focus:outline-none focus:border-[#B47B44] cursor-pointer"
+                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
                   {AGING_THRESHOLD_PRESETS.map((hrs) => (
                     <option key={hrs} value={hrs}>
@@ -386,29 +424,31 @@ export function DashboardView({
               {workload.stageStats.map((st) => (
                 <div
                   key={st.stage}
-                  className={`rounded-xl p-3 text-center transition-all relative ${
+                  className={`rounded-xl p-3.5 text-center transition-all relative border ${
                     st.isBottleneck
-                      ? 'bg-[#FDF5F4] border-2 border-[#B42318] text-[#1A1613] shadow-xs'
-                      : `${st.tone} border border-transparent`
+                      ? 'bg-rose-50/70 border-rose-400 text-slate-950 shadow-xs'
+                      : 'bg-slate-50/80 border-slate-200/80 text-slate-900'
                   }`}
                 >
                   {st.isBottleneck && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#B42318] text-white text-[10px] font-bold uppercase tracking-wide mb-1.5">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold tracking-wide mb-1.5">
                       <AlertTriangle className="w-2.5 h-2.5" />
                       Bottleneck
                     </span>
                   )}
                   <p
                     className={`text-2xl font-bold font-mono tabular-nums leading-none ${
-                      st.isBottleneck ? 'text-[#B42318]' : ''
+                      st.isBottleneck ? 'text-rose-700' : 'text-slate-950'
                     }`}
                   >
                     {st.pendingCount}
                   </p>
-                  <p className="text-xs font-bold mt-1 truncate">{st.shortLabel}</p>
+                  <p className="text-xs font-semibold mt-1.5 truncate text-slate-700">
+                    {st.shortLabel}
+                  </p>
                   <p
-                    className={`text-[10px] font-mono tabular-nums mt-1 ${
-                      st.delayedCount > 0 ? 'text-[#B42318] font-bold' : 'text-[#7D7368]'
+                    className={`text-[11px] font-mono tabular-nums mt-1 ${
+                      st.delayedCount > 0 ? 'text-rose-600 font-bold' : 'text-slate-500'
                     }`}
                   >
                     {st.delayedCount > 0
@@ -422,9 +462,9 @@ export function DashboardView({
             </div>
 
             {/* Aging / Delayed Items Alert List */}
-            <div className="mt-4 pt-4 border-t border-[#EFEAE2]">
+            <div className="mt-4 pt-4 border-t border-slate-100">
               {workload.delayedItems.length === 0 ? (
-                <div className="flex items-center gap-2 text-xs font-medium text-[#1F6E4A] bg-[#F2F9F5] border border-[#CFE6D8] rounded-xl px-3.5 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3.5 py-2.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     No delayed items — all active items have stayed under the {agingThresholdHours}
@@ -434,37 +474,37 @@ export function DashboardView({
               ) : (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#B42318] flex items-center gap-1.5">
+                    <p className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       Aging / Delayed Items (&gt; {agingThresholdHours}h in stage)
                     </p>
-                    <span className="text-[11px] font-mono font-semibold text-[#6B6259] tabular-nums">
+                    <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
                       {workload.delayedItems.length} item
                       {workload.delayedItems.length === 1 ? '' : 's'}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-[#EFEAE2] border border-[#F3CBC6] rounded-xl overflow-hidden bg-[#FFFDFC]">
+                  <div className="divide-y divide-slate-100 border border-rose-200/80 rounded-xl overflow-hidden bg-white">
                     {workload.delayedItems.slice(0, 6).map((item) => (
                       <button
                         key={item.subOrder.id}
                         type="button"
                         onClick={() => onOpenOrderItem(item.subOrder.orderId, item.subOrder.id)}
-                        className="w-full px-3.5 py-2.5 hover:bg-[#FDF5F4] transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                        className="w-full px-3.5 py-2.5 hover:bg-rose-50/60 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-[#966332] tabular-nums">
+                            <span className="font-mono text-xs font-bold text-indigo-700 tabular-nums">
                               {item.subOrder.subOrderCode}
                             </span>
-                            <span className="text-xs sm:text-sm font-bold text-[#1A1613] truncate">
+                            <span className="text-xs sm:text-sm font-semibold text-slate-950 truncate">
                               {item.subOrder.itemName}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#6B6259] truncate mt-0.5">
+                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
                             {item.subOrder.customerName} · {item.subOrder.quantity} unit
                             {item.subOrder.quantity === 1 ? '' : 's'} · Stage:{' '}
-                            <strong className="text-[#1A1613]">
+                            <strong className="text-slate-800">
                               {item.subOrder.stage === 'Completed'
                                 ? 'Ready / Dispatch'
                                 : item.subOrder.stage}
@@ -473,11 +513,11 @@ export function DashboardView({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#FDF0EE] border border-[#F3CBC6] text-[#B42318] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
                             {item.durationLabel}
                           </span>
-                          <ChevronRight className="w-4 h-4 text-[#A89F95]" />
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
                         </div>
                       </button>
                     ))}
@@ -487,7 +527,7 @@ export function DashboardView({
                     <button
                       type="button"
                       onClick={() => onNavigate('orders')}
-                      className="text-xs font-bold text-[#966332] hover:text-[#B47B44] cursor-pointer"
+                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
                     >
                       View all {workload.delayedItems.length} delayed items in Order Tracking &rarr;
                     </button>
@@ -499,17 +539,80 @@ export function DashboardView({
         )}
       </section>
 
-      {/* Subtle Role Context Strip */}
-      <div className="mt-6 px-4 sm:px-5 py-3.5 rounded-2xl bg-white border border-[#E4DBD0] shadow-[0_1px_6px_-2px_rgba(26,22,19,0.06)] text-xs text-[#6B6259] flex flex-wrap items-center justify-between gap-2">
+      {/* Compact Executive Live Snapshot Ribbon (Bottom Summary Metrics) */}
+      <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] divide-y lg:divide-y-0 divide-x divide-slate-100 overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4">
+          <p className="text-xs font-medium text-slate-500">Active Pipeline</p>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-950">
+              {activeOrdersCount}
+            </span>
+            <span className="text-xs font-mono tabular-nums text-amber-600 font-semibold">
+              {subOrders.length} items
+            </span>
+          </div>
+        </div>
+
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4">
+          <p className="text-xs font-medium text-slate-500">Order Completion</p>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl font-bold font-mono tabular-nums text-emerald-700">
+              {completionRate}%
+            </span>
+            <span className="text-xs font-mono tabular-nums text-slate-500">
+              {finishedOrdersCount}/{orders.length} done
+            </span>
+          </div>
+        </div>
+
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4">
+          <p className="text-xs font-medium text-slate-500">Live Stock Units</p>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-950">
+              {totalStockUnits}
+            </span>
+            <span
+              className={`text-xs font-mono tabular-nums font-semibold ${
+                outOfStockCount > 0 ? 'text-amber-600' : 'text-emerald-600'
+              }`}
+            >
+              {outOfStockCount > 0 ? `${outOfStockCount} empty` : `${stockItems.length} SKUs`}
+            </span>
+          </div>
+        </div>
+
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4">
+          <p className="text-xs font-medium text-slate-500">Stage Delays (&gt;{agingThresholdHours}h)</p>
+          <div className="flex items-baseline gap-2 mt-1">
+            <span
+              className={`text-2xl font-bold font-mono tabular-nums ${
+                workload.delayedItems.length > 0 ? 'text-rose-600' : 'text-slate-950'
+              }`}
+            >
+              {workload.delayedItems.length}
+            </span>
+            <span
+              className={`text-xs font-semibold ${
+                workload.delayedItems.length > 0 ? 'text-rose-600' : 'text-emerald-600'
+              }`}
+            >
+              {workload.delayedItems.length > 0 ? 'Needs review' : 'On schedule'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Clean Executive Role Context Footer */}
+      <div className="mt-5 px-4 sm:px-5 py-3.5 rounded-xl bg-white border border-slate-200/90 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span>
-          Signed in as <strong className="text-[#1A1613]">{session.role}</strong>
+          Signed in as <strong className="text-slate-900">{session.role}</strong>
           {session.role === 'Marketing' && ' — Read-Only access to Stock Inventory and Orders'}
           {session.role === 'Office' && ' — Order creation & order viewing enabled'}
           {['Production', 'Polish', 'Cushion', 'Dispatch'].includes(session.role) &&
             ' — Order stage handover actions enabled'}
           {session.role === 'Admin' && ' — Full administrative access across all modules'}
         </span>
-        <span className="text-[#966332] font-semibold">Swaraj Furniture Workshop</span>
+        <span className="text-slate-900 font-semibold tracking-tight">SWARAJ FURNITURE</span>
       </div>
     </div>
   );

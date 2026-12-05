@@ -337,8 +337,16 @@ function SwarajFactoryApp() {
     );
   }
 
+  const isExecutiveScreen = screen === 'dashboard' || screen === 'analytics';
+
   return (
-    <div className="min-h-screen bg-[#F6F3EE] text-[#1A1613] flex flex-col">
+    <div
+      className={`min-h-screen flex flex-col ${
+        isExecutiveScreen
+          ? 'bg-[#F4F6F9] text-slate-900'
+          : 'bg-[#F6F3EE] text-[#1A1613]'
+      }`}
+    >
       <AlertOverlay alert={alertBanner} onClose={() => setAlertBanner(null)} />
       <ConfirmDialog
         dialog={confirmDialog}
@@ -346,19 +354,31 @@ function SwarajFactoryApp() {
         onClose={() => !confirmBusy && setConfirmDialog(null)}
       />
 
-      {/* Deep Charcoal-Espresso Architectural Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#1A1613]/96 backdrop-blur-md border-b border-[#2E2722]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
+      {/* Sleek High-Contrast Executive Top Bar */}
+      <header
+        className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors ${
+          isExecutiveScreen
+            ? 'bg-[#0B1120]/96 border-slate-800/90'
+            : 'bg-[#1A1613]/96 border-[#2E2722]'
+        }`}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => setScreen('dashboard')}
-            className="flex items-center gap-2.5 text-lg font-display font-semibold tracking-tight text-[#F6F3EE] whitespace-nowrap shrink-0 cursor-pointer"
+            className={`flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer ${
+              isExecutiveScreen ? 'font-sans' : 'font-display font-semibold text-[#F6F3EE]'
+            }`}
           >
-            <BrandMark className="w-7 h-7 text-[#F6F3EE]" />
+            <BrandMark className="w-7 h-7 text-white" />
             <span>SWARAJ FURNITURE</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#BFB5A9]">
+          <nav
+            className={`hidden md:flex items-center gap-7 text-sm font-medium ${
+              isExecutiveScreen ? 'text-slate-400' : 'text-[#BFB5A9]'
+            }`}
+          >
             {(
               [
                 { id: 'dashboard', label: 'Dashboard' },
@@ -377,7 +397,9 @@ function SwarajFactoryApp() {
                 onClick={() => handleNavigate(nav.id)}
                 className={`py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   screen === nav.id
-                    ? 'text-white font-semibold border-b-2 border-[#B47B44]'
+                    ? isExecutiveScreen
+                      ? 'text-white font-semibold border-b-2 border-indigo-400'
+                      : 'text-white font-semibold border-b-2 border-[#B47B44]'
                     : 'hover:text-white'
                 }`}
               >
@@ -387,18 +409,38 @@ function SwarajFactoryApp() {
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline-block text-xs font-semibold text-[#D4A373] whitespace-nowrap">
-              {session.role}
-            </span>
-            <button
-              type="button"
-              onClick={handleFactoryLogout}
-              aria-label="Logout"
-              className="px-3.5 py-2 rounded-lg bg-[#2A231E] hover:bg-[#3A312A] border border-[#433830] text-[#F6F3EE] text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5 text-[#D4A373]" />
-              <span>Logout</span>
-            </button>
+            {screen === 'dashboard' ? (
+              <span className="text-xs font-semibold text-slate-300 whitespace-nowrap">
+                {session.role}
+              </span>
+            ) : (
+              <>
+                <span
+                  className={`hidden sm:inline-block text-xs font-semibold whitespace-nowrap ${
+                    isExecutiveScreen ? 'text-indigo-300' : 'text-[#D4A373]'
+                  }`}
+                >
+                  {session.role}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleFactoryLogout}
+                  aria-label="Logout"
+                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    isExecutiveScreen
+                      ? 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'
+                      : 'bg-[#2A231E] hover:bg-[#3A312A] border border-[#433830] text-[#F6F3EE]'
+                  }`}
+                >
+                  <LogOut
+                    className={`w-3.5 h-3.5 ${
+                      isExecutiveScreen ? 'text-indigo-300' : 'text-[#D4A373]'
+                    }`}
+                  />
+                  <span>Logout</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -474,6 +516,7 @@ function SwarajFactoryApp() {
           <AnalyticsView
             orders={orders}
             subOrders={subOrders}
+            stockItems={stockItems}
             stockLogs={stockLogs}
             machines={machines}
             machineNotes={machineNotes}
