@@ -101,7 +101,6 @@ function SwarajFactoryApp() {
   // Global alerts & confirm dialog
   const [alertBanner, setAlertBanner] = useState<AlertBannerState | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
-  const [confirmBusy, setConfirmBusy] = useState(false);
   const [fatalError, setFatalError] = useState<Error | null>(null);
   const alertTimerRef = useRef<number | null>(null);
 
@@ -226,6 +225,7 @@ function SwarajFactoryApp() {
   };
 
   const handleGoogleSignOut = async () => {
+    setConfirmDialog(null);
     await signOutGoogleDevice();
     setSession(null);
     setScreen('dashboard');
@@ -255,6 +255,7 @@ function SwarajFactoryApp() {
   };
 
   const handleFactoryLogout = async () => {
+    setConfirmDialog(null);
     setSession(null);
     setScreen('dashboard');
     localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -269,6 +270,7 @@ function SwarajFactoryApp() {
 
   const handleNavigate = (target: AppScreen) => {
     if (!session) return;
+    setConfirmDialog(null);
     if (!canOpenScreen(session.role, target)) {
       const moduleNames: Record<AppScreen, string> = {
         dashboard: 'Dashboard',
@@ -295,6 +297,7 @@ function SwarajFactoryApp() {
   const handleOpenOrderFromDashboard = useCallback(
     (orderId: string, subOrderId?: string) => {
       if (!session) return;
+      setConfirmDialog(null);
       if (!canOpenScreen(session.role, 'orders')) {
         showDenied(
           `Denied: ${session.role} role does not have permission to open Order Tracking & Handover.`
@@ -307,19 +310,24 @@ function SwarajFactoryApp() {
     [session, showDenied]
   );
 
-  const handleConfirmExecute = async () => {
+  const handleConfirmExecute = useCallback(() => {
     if (!confirmDialog) return;
-    setConfirmBusy(true);
-    try {
-      await confirmDialog.onConfirm();
-      setConfirmDialog(null);
-    } catch (err) {
-      setConfirmDialog(null);
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
-    } finally {
-      setConfirmBusy(false);
-    }
-  };
+    const action = confirmDialog.onConfirm;
+    // Close modal immediately & synchronously before running async Firestore work
+    setConfirmDialog(null);
+    void Promise.resolve()
+      .then(() => action())
+      .catch((err) => {
+        showAlert(
+          {
+            type: 'error',
+            title: 'Action Failed',
+            message: err instanceof Error ? err.message : 'Unable to complete action. Please try again.',
+          },
+          5000
+        );
+      });
+  }, [confirmDialog, showAlert]);
 
   // Show Login View if Google device sync isn't connected OR factory role account isn't signed in
   if (!firebaseUser || !session) {
@@ -350,8 +358,8 @@ function SwarajFactoryApp() {
       <AlertOverlay alert={alertBanner} onClose={() => setAlertBanner(null)} />
       <ConfirmDialog
         dialog={confirmDialog}
-        busy={confirmBusy}
-        onClose={() => !confirmBusy && setConfirmDialog(null)}
+        onClose={() => setConfirmDialog(null)}
+        onConfirm={handleConfirmExecute}
       />
 
       {/* Sleek High-Contrast Executive Top Bar */}
@@ -365,7 +373,10 @@ function SwarajFactoryApp() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setScreen('dashboard')}
+            onClick={() => {
+              setConfirmDialog(null);
+              setScreen('dashboard');
+            }}
             className={`flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer ${
               isExecutiveScreen ? 'font-sans' : 'font-display font-semibold text-[#F6F3EE]'
             }`}

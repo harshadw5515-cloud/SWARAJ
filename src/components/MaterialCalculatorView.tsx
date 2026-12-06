@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calculator,
@@ -196,6 +196,21 @@ export function MaterialCalculatorView({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MaterialTemplateDraft>(createEmptyTemplateDraft());
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setShowEditorModal(false);
+    setEditingTemplateId(null);
+  }, [mode]);
+
+  useEffect(() => {
+    if (selectedTemplateId && !templates.some((t) => t.id === selectedTemplateId)) {
+      setSelectedTemplateId(null);
+    }
+    if (editingTemplateId && !templates.some((t) => t.id === editingTemplateId)) {
+      setShowEditorModal(false);
+      setEditingTemplateId(null);
+    }
+  }, [templates, selectedTemplateId, editingTemplateId]);
 
   const partsByTemplateId = useMemo(() => {
     const map = new Map<string, MaterialPart[]>();
@@ -426,7 +441,10 @@ export function MaterialCalculatorView({
       confirmLabel: 'Delete Item',
       destructive: true,
       onConfirm: async () => {
-        await deleteMaterialTemplateWithParts(tpl.id, relatedPartIds);
+        if (editingTemplateId === tpl.id) {
+          setShowEditorModal(false);
+          setEditingTemplateId(null);
+        }
         if (selectedTemplateId === tpl.id) {
           setSelectedTemplateId(null);
         }
@@ -435,6 +453,7 @@ export function MaterialCalculatorView({
           delete next[tpl.id];
           return next;
         });
+        await deleteMaterialTemplateWithParts(tpl.id, relatedPartIds);
         onSuccess(`Deleted "${tpl.itemName}".`);
       },
     });

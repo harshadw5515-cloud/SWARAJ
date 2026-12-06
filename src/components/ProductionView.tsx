@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Cog,
@@ -110,6 +110,28 @@ export function ProductionView({
   const [saving, setSaving] = useState(false);
 
   const canEdit = canManageProduction(session.role);
+
+  useEffect(() => {
+    setShowAddMachine(false);
+    setShowNoteModal(false);
+    setEditingNote(null);
+    setShowAddWorker(false);
+    setShowLogModal(false);
+  }, [activeDivision, subView]);
+
+  useEffect(() => {
+    if (selectedMachineId && !machines.some((m) => m.id === selectedMachineId)) {
+      setSelectedMachineId(null);
+      if (subView === 'machine-notes') setSubView('machines');
+    }
+  }, [machines, selectedMachineId, subView]);
+
+  useEffect(() => {
+    if (selectedWorkerId && !workers.some((w) => w.id === selectedWorkerId)) {
+      setSelectedWorkerId(null);
+      if (subView === 'worker-logs') setSubView('assembly');
+    }
+  }, [workers, selectedWorkerId, subView]);
 
   // Division-level summary metrics for the 3 main division cards
   const divisionStats = useMemo(() => {
@@ -246,11 +268,13 @@ export function ProductionView({
       confirmLabel: 'Delete',
       destructive: true,
       onConfirm: async () => {
-        await deleteMachineWithNotes(m.id, relatedNoteIds);
+        setShowNoteModal(false);
+        setEditingNote(null);
         if (selectedMachineId === m.id) {
           setSelectedMachineId(null);
           setSubView('machines');
         }
+        await deleteMachineWithNotes(m.id, relatedNoteIds);
         onSuccess(`${m.name} deleted.`);
       },
     });
@@ -330,11 +354,12 @@ export function ProductionView({
       confirmLabel: 'Delete',
       destructive: true,
       onConfirm: async () => {
-        await deleteWorkerWithLogs(w.id, relatedLogIds);
+        setShowLogModal(false);
         if (selectedWorkerId === w.id) {
           setSelectedWorkerId(null);
           setSubView('assembly');
         }
+        await deleteWorkerWithLogs(w.id, relatedLogIds);
         onSuccess(`${w.name} deleted.`);
       },
     });

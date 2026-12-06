@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Plus,
@@ -86,6 +86,18 @@ export function StockInventoryView({
     [stockItems, selectedItemId]
   );
 
+  useEffect(() => {
+    setAdjustAction(null);
+    setAdjustError('');
+    setShowRenameModal(false);
+  }, [selectedItemId]);
+
+  useEffect(() => {
+    if (selectedItemId && !stockItems.some((item) => item.id === selectedItemId)) {
+      setSelectedItemId(null);
+    }
+  }, [stockItems, selectedItemId]);
+
   const selectedItemLogs = useMemo(
     () => stockLogs.filter((log) => log.stockItemId === selectedItemId),
     [stockLogs, selectedItemId]
@@ -168,24 +180,30 @@ export function StockInventoryView({
       return;
     }
 
-    setSaving(true);
+    const targetItem = selectedItem;
+    const actionToRun = adjustAction;
+    const noteToSave = adjustNote;
+
+    // Close adjust modal immediately before background Firestore sync
+    setAdjustAction(null);
+    setAdjustAmount('1');
+    setAdjustNote('');
     setAdjustError('');
+
+    setSaving(true);
     try {
       const nextQty = await adjustStockWithLog(
         uid,
-        selectedItem,
-        adjustAction,
+        targetItem,
+        actionToRun,
         parsed,
-        adjustNote,
+        noteToSave,
         session.email
       );
-      setAdjustAction(null);
-      setAdjustAmount('1');
-      setAdjustNote('');
       onSuccess(
-        adjustAction === 'add'
-          ? `Added ${parsed} units to ${selectedItem.name} (Now ${nextQty} units).`
-          : `Dispatched ${parsed} units from ${selectedItem.name} (Now ${nextQty} units).`
+        actionToRun === 'add'
+          ? `Added ${parsed} units to ${targetItem.name} (Now ${nextQty} units).`
+          : `Dispatched ${parsed} units from ${targetItem.name} (Now ${nextQty} units).`
       );
     } finally {
       setSaving(false);
@@ -205,10 +223,13 @@ export function StockInventoryView({
   const handleSaveRename = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !selectedItem || !renameText.trim()) return;
+    const itemId = selectedItem.id;
+    const itemQty = selectedItem.quantity;
+    const nextName = renameText;
+    setShowRenameModal(false);
     setSaving(true);
     try {
-      await updateStockItem(selectedItem.id, renameText, selectedItem.quantity);
-      setShowRenameModal(false);
+      await updateStockItem(itemId, nextName, itemQty);
       onSuccess('Category name updated.');
     } finally {
       setSaving(false);
@@ -229,10 +250,12 @@ export function StockInventoryView({
       confirmLabel: 'Delete',
       destructive: true,
       onConfirm: async () => {
-        await deleteStockItemWithLogs(item.id, relatedLogIds);
+        setAdjustAction(null);
+        setShowRenameModal(false);
         if (selectedItemId === item.id) {
           setSelectedItemId(null);
         }
+        await deleteStockItemWithLogs(item.id, relatedLogIds);
         onSuccess(`${item.name} deleted.`);
       },
     });

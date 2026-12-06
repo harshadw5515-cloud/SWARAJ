@@ -71,13 +71,35 @@ export interface ConfirmDialogState {
 export function ConfirmDialog({
   dialog,
   onClose,
-  busy,
+  onConfirm,
 }: {
   dialog: ConfirmDialogState | null;
   onClose: () => void;
+  onConfirm?: () => void;
   busy?: boolean;
 }) {
+  React.useEffect(() => {
+    if (!dialog) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [dialog, onClose]);
+
   if (!dialog) return null;
+
+  const handleConfirmClick = () => {
+    if (onConfirm) {
+      onConfirm();
+      return;
+    }
+    const action = dialog.onConfirm;
+    onClose();
+    void Promise.resolve(action());
+  };
 
   return (
     <div
@@ -85,6 +107,8 @@ export function ConfirmDialog({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="w-full max-w-sm bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -93,7 +117,6 @@ export function ConfirmDialog({
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
             type="button"
-            disabled={busy}
             onClick={onClose}
             className="min-h-[42px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] hover:bg-[#F6F3EE] transition-colors cursor-pointer whitespace-nowrap"
           >
@@ -101,15 +124,14 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={dialog.onConfirm}
-            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+            onClick={handleConfirmClick}
+            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer whitespace-nowrap ${
               dialog.destructive
                 ? 'bg-[#B42318] hover:bg-[#911B12]'
                 : 'bg-[#B47B44] hover:bg-[#966332]'
             }`}
           >
-            {busy ? 'Processing...' : dialog.confirmLabel || 'Confirm'}
+            {dialog.confirmLabel || 'Confirm'}
           </button>
         </div>
       </div>

@@ -387,6 +387,37 @@ export function OrderTrackingView({
     return () => window.clearTimeout(timer);
   }, [highlightedSubId, selectedOrderId]);
 
+  // Clean up any open modals whenever switching tabs or order view
+  useEffect(() => {
+    setPendingTransition(null);
+    setHandoverNote('');
+    setHandoverPhoto('');
+    setHandoverPhotoError('');
+    setHistorySubOrder(null);
+    setPhotoLightbox(null);
+    setShowAddSubModal(false);
+    setStickerPreview(null);
+  }, [activeTab, selectedOrderId]);
+
+  // Clean up stale detail/modal state if an order or sub-order is deleted
+  useEffect(() => {
+    if (selectedOrderId && !orders.some((o) => o.id === selectedOrderId)) {
+      setSelectedOrderId(null);
+    }
+  }, [orders, selectedOrderId]);
+
+  useEffect(() => {
+    if (historySubOrder && !subOrders.some((s) => s.id === historySubOrder.id)) {
+      setHistorySubOrder(null);
+    }
+    if (pendingTransition && !subOrders.some((s) => s.id === pendingTransition.sub.id)) {
+      setPendingTransition(null);
+      setHandoverNote('');
+      setHandoverPhoto('');
+      setHandoverPhotoError('');
+    }
+  }, [subOrders, historySubOrder, pendingTransition]);
+
   const handleScanCodeMatch = useCallback(
     (rawCode: string): { ok: boolean; error?: string } => {
       const normalized = rawCode.trim().replace(/^#/, '').toUpperCase();
@@ -679,6 +710,15 @@ export function OrderTrackingView({
       return;
     }
 
+    const noteToSave = handoverNote;
+    const photoToSave = handoverPhoto;
+
+    // Close handover modal immediately & synchronously before async Firestore sync
+    setPendingTransition(null);
+    setHandoverNote('');
+    setHandoverPhoto('');
+    setHandoverPhotoError('');
+
     setBusyId(sub.id);
     try {
       const now = new Date();
@@ -692,12 +732,9 @@ export function OrderTrackingView({
         eventTitle,
         formatTimestampShort(now),
         formatExactDateTime(now),
-        handoverNote,
-        handoverPhoto
+        noteToSave,
+        photoToSave
       );
-      setPendingTransition(null);
-      setHandoverNote('');
-      setHandoverPhoto('');
       onSuccess(`${sub.subOrderCode} · ${eventTitle} logged.`);
     } finally {
       setBusyId(null);
@@ -717,10 +754,16 @@ export function OrderTrackingView({
       confirmLabel: 'Delete Order & All Items',
       destructive: true,
       onConfirm: async () => {
-        await deleteOrderAndSubOrders(order.id, relatedSubIds, relatedEventIds);
+        // Immediately clear any open order detail / modal state before background cloud delete
+        setPendingTransition(null);
+        setHistorySubOrder(null);
+        setPhotoLightbox(null);
+        setShowAddSubModal(false);
+        setStickerPreview(null);
         if (selectedOrderId === order.id) {
           setSelectedOrderId(null);
         }
+        await deleteOrderAndSubOrders(order.id, relatedSubIds, relatedEventIds);
         onSuccess(`Order ${order.orderNo} deleted.`);
       },
     });
@@ -739,6 +782,12 @@ export function OrderTrackingView({
       confirmLabel: 'Delete Item',
       destructive: true,
       onConfirm: async () => {
+        if (historySubOrder?.id === sub.id) {
+          setHistorySubOrder(null);
+        }
+        if (pendingTransition?.sub.id === sub.id) {
+          setPendingTransition(null);
+        }
         await deleteSingleSubOrder(sub, remaining, relatedEventIds);
         onSuccess(`${sub.subOrderCode} deleted.`);
       },
@@ -1251,7 +1300,7 @@ export function OrderTrackingView({
         {pendingTransition && (
           <div
             className="fixed inset-0 z-50 bg-[#1A1613]/65 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => !busyId && setPendingTransition(null)}
+            onClick={() => setPendingTransition(null)}
           >
             <form
               onSubmit={handleConfirmStageTransition}
@@ -1272,7 +1321,6 @@ export function OrderTrackingView({
                 </div>
                 <button
                   type="button"
-                  disabled={Boolean(busyId)}
                   onClick={() => setPendingTransition(null)}
                   aria-label="Close handover modal"
                   className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer shrink-0"
@@ -1402,7 +1450,6 @@ export function OrderTrackingView({
               <div className="px-5 py-4 border-t border-[#EFEAE2] bg-[#FCFBF9] flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  disabled={Boolean(busyId)}
                   onClick={() => setPendingTransition(null)}
                   className="min-h-[44px] px-4 rounded-xl border border-[#E6DFD5] bg-white hover:bg-[#F6F3EE] text-sm font-semibold text-[#4A423B] cursor-pointer"
                 >
@@ -1411,21 +1458,18 @@ export function OrderTrackingView({
                 <button
                   type="submit"
                   disabled={
-                    Boolean(busyId) ||
                     handoverPhotoBusy ||
                     (pendingTransition.requiresPhoto && !handoverPhoto.trim())
                   }
                   className="min-h-[44px] px-5 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
                 >
-                  {busyId
-                    ? 'Saving...'
-                    : !pendingTransition.requiresPhoto
-                      ? 'Confirm Accept'
-                      : pendingTransition.nextStage === 'Delivered'
-                        ? 'Confirm Dispatch'
-                        : pendingTransition.nextStage === 'Completed'
-                          ? 'Confirm Complete'
-                          : 'Confirm Forward'}
+                  {!pendingTransition.requiresPhoto
+                    ? 'Confirm Accept'
+                    : pendingTransition.nextStage === 'Delivered'
+                      ? 'Confirm Dispatch'
+                      : pendingTransition.nextStage === 'Completed'
+                        ? 'Confirm Complete'
+                        : 'Confirm Forward'}
                 </button>
               </div>
             </form>
