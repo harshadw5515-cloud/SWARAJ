@@ -342,8 +342,8 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
                 aria-hidden="true"
                 className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${
                   nextIsPending
-                    ? 'border-l-2 border-dashed border-[#D6CBBC] bg-transparent'
-                    : 'bg-[#1F6E4A]/35'
+                    ? 'border-l-2 border-dashed border-[#CBD5E1] bg-transparent'
+                    : 'bg-[#15803D]/35'
                 }`}
               />
             )}
@@ -351,11 +351,11 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
             {/* Timeline Node Dot */}
             <div className="relative z-10 mt-0.5 shrink-0">
               {isCurrentActive ? (
-                <div className="w-6 h-6 rounded-full bg-[#B47B44] text-white flex items-center justify-center ring-4 ring-[#F5ECE2]">
+                <div className="w-6 h-6 rounded-full bg-[#3730A3] text-white flex items-center justify-center ring-4 ring-[#E0E7FF]">
                   <Clock className="w-3.5 h-3.5" />
                 </div>
               ) : (
-                <div className="w-6 h-6 rounded-full bg-[#1F6E4A] text-white flex items-center justify-center ring-4 ring-[#EAF4EE]">
+                <div className="w-6 h-6 rounded-full bg-[#15803D] text-white flex items-center justify-center ring-4 ring-[#DCFCE7]">
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                 </div>
               )}
@@ -366,14 +366,14 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs sm:text-sm font-bold text-[#1A1613]">
+                    <span className="text-xs sm:text-sm font-bold text-[#0F172A]">
                       {entry.eventTitle}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide whitespace-nowrap ${
                         isCurrentActive
-                          ? 'bg-[#F5ECE2] text-[#8C5B2E]'
-                          : 'bg-[#EAF4EE] text-[#1F6E4A]'
+                          ? 'bg-[#E0E7FF] text-[#3730A3]'
+                          : 'bg-[#DCFCE7] text-[#15803D]'
                       }`}
                     >
                       {isCurrentActive ? 'Latest' : 'Completed'}
@@ -381,17 +381,17 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
                   </div>
 
                   {/* Actor Name & Role */}
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B6259]">
-                    <User className="w-3 h-3 text-[#9A8F83] shrink-0" />
-                    <span className="font-semibold text-[#3A322C]">{entry.actorName}</span>
-                    <span className="text-[#CBBBA6]">·</span>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+                    <User className="w-3 h-3 text-[#94A3B8] shrink-0" />
+                    <span className="font-semibold text-[#334155]">{entry.actorName}</span>
+                    <span className="text-[#CBD5E1]">·</span>
                     <span>{entry.actorRole}</span>
                   </div>
                 </div>
 
                 {/* Exact Date & Time on the Right */}
-                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-[#4A423B] tabular-nums whitespace-nowrap shrink-0 pt-0.5">
-                  <Clock className="w-3 h-3 text-[#9A8F83] shrink-0" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-[#334155] tabular-nums whitespace-nowrap shrink-0 pt-0.5">
+                  <Clock className="w-3 h-3 text-[#94A3B8] shrink-0" />
                   {entry.timestampText}
                 </span>
               </div>
@@ -410,7 +410,7 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
                         )
                       }
                       aria-label={`View handover photo for ${entry.eventTitle}`}
-                      className="group relative w-20 h-16 rounded-lg overflow-hidden border border-[#E6DFD5] bg-[#FAF8F5] shrink-0 cursor-pointer"
+                      className="group relative w-20 h-16 rounded-lg overflow-hidden border border-[#CBD5E1] bg-[#F8FAFC] shrink-0 cursor-pointer"
                     >
                       <img
                         src={entry.handoverPhoto}
@@ -418,18 +418,18 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
-                      <div className="absolute inset-0 bg-[#1A1613]/0 group-hover:bg-[#1A1613]/40 transition-colors flex items-center justify-center">
+                      <div className="absolute inset-0 bg-[#0F172A]/0 group-hover:bg-[#0F172A]/45 transition-colors flex items-center justify-center">
                         <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
-                      <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded bg-[#1A1613]/70 text-white text-[9px] font-semibold flex items-center gap-0.5">
+                      <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded bg-[#0F172A]/75 text-white text-[9px] font-semibold flex items-center gap-0.5">
                         <Camera className="w-2.5 h-2.5" />
                       </span>
                     </button>
                   )}
 
                   {entry.note && (
-                    <div className="flex-1 min-w-0 rounded-lg bg-[#FAF8F5] border border-[#EFEAE2] px-2.5 py-2 text-xs text-[#3A322C] leading-relaxed">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8E8377] uppercase tracking-wider mr-1.5">
+                    <div className="flex-1 min-w-0 rounded-lg bg-white border border-[#CBD5E1] px-2.5 py-2 text-xs text-[#334155] leading-relaxed">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#64748B] uppercase tracking-wider mr-1.5">
                         <FileText className="w-2.5 h-2.5" />
                         Note:
                       </span>
@@ -452,7 +452,7 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
             {!isLastUpcoming && (
               <div
                 aria-hidden="true"
-                className="absolute left-[11px] top-6 bottom-0 border-l-2 border-dashed border-[#DFD7CC]"
+                className="absolute left-[11px] top-6 bottom-0 border-l-2 border-dashed border-[#CBD5E1]"
               />
             )}
 
@@ -460,8 +460,8 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
               <div
                 className={`w-6 h-6 rounded-full border-2 border-dashed flex items-center justify-center bg-white ${
                   upcoming.isNext
-                    ? 'border-[#B47B44] text-[#B47B44]'
-                    : 'border-[#D3C6B4] text-[#B8ADA0]'
+                    ? 'border-[#3730A3] text-[#3730A3]'
+                    : 'border-[#CBD5E1] text-[#94A3B8]'
                 }`}
               >
                 <Circle className="w-2.5 h-2.5" />
@@ -472,7 +472,7 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
               <div className="flex items-center justify-between gap-2">
                 <span
                   className={`text-xs sm:text-sm font-semibold ${
-                    upcoming.isNext ? 'text-[#4A423B]' : 'text-[#8E8377]'
+                    upcoming.isNext ? 'text-[#0F172A]' : 'text-[#64748B]'
                   }`}
                 >
                   {upcoming.title}
@@ -480,14 +480,14 @@ export function OrderTimeline({ subOrder, events, onViewPhoto }: OrderTimelinePr
                 <span
                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 ${
                     upcoming.isNext
-                      ? 'bg-[#FBF5EE] text-[#966332] border border-[#E8D5BF]'
-                      : 'bg-[#F2EDE6] text-[#8E8377]'
+                      ? 'bg-[#E0E7FF] text-[#3730A3] border border-[#C7D2FE]'
+                      : 'bg-[#F1F5F9] text-[#64748B]'
                   }`}
                 >
                   {upcoming.isNext ? 'Next Step' : 'Pending'}
                 </span>
               </div>
-              <p className="text-[11px] text-[#9A8F83] mt-0.5">{upcoming.subtitle}</p>
+              <p className="text-[11px] text-[#64748B] mt-0.5">{upcoming.subtitle}</p>
             </div>
           </div>
         );

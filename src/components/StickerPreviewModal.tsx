@@ -347,20 +347,20 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
   return (
     <div
       id="swaraj-sticker-print-root"
-      className="fixed inset-0 z-[70] bg-[#1A1613]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-[70] bg-[#0F172A]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 print:static print:inset-auto print:bg-white print:p-0 print:block"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-[#F6F3EE] border border-[#E6DFD5] rounded-2xl shadow-2xl overflow-hidden print:max-w-none print:max-h-none print:bg-white print:border-0 print:rounded-none print:shadow-none print:block"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-[#EEF2F6] border border-[#CBD5E1] rounded-2xl shadow-2xl overflow-hidden print:max-w-none print:max-h-none print:bg-white print:border-0 print:rounded-none print:shadow-none print:block"
       >
         {/* Screen-Only Modal Toolbar */}
-        <div className="px-4 sm:px-5 py-3.5 bg-[#1A1613] text-[#F6F3EE] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+        <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#131C26] to-[#1E2D3D] text-[#F8FAFC] border-b border-[#2A3B4D] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Tag className="w-4 h-4 text-[#D4A373] shrink-0" />
+            <Tag className="w-4 h-4 text-[#E08A3C] shrink-0" />
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-bold truncate">{titleLabel}</h3>
-              <p className="text-[11px] text-[#BFB5A9] truncate">
+              <p className="text-[11px] text-[#94A3B8] truncate">
                 Factory sticker preview with QR code &amp; linear barcode
               </p>
             </div>
@@ -371,7 +371,7 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
               type="button"
               onClick={handleDownloadStickerPng}
               disabled={items.length === 0 || downloading}
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#B47B44] hover:bg-[#966332] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               {downloading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -384,16 +384,16 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
               type="button"
               onClick={handlePrint}
               disabled={items.length === 0}
-              className="min-h-[38px] px-3 rounded-xl bg-[#2A231E] hover:bg-[#3A312A] disabled:opacity-60 border border-[#3E352E] text-[#F6F3EE] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[38px] px-3 rounded-xl bg-[#243447] hover:bg-[#2F435B] disabled:opacity-60 border border-[#384D65] text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <Printer className="w-3.5 h-3.5 text-[#D4A373]" />
+              <Printer className="w-3.5 h-3.5 text-[#E08A3C]" />
               <span>Print</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close sticker preview"
-              className="w-9 h-9 rounded-xl bg-[#2A231E] hover:bg-[#3A312A] text-[#F6F3EE] flex items-center justify-center cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-xl bg-[#243447] hover:bg-[#2F435B] text-[#F8FAFC] flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -401,7 +401,7 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
         </div>
 
         {statusMsg && (
-          <div className="px-4 sm:px-5 py-2 bg-[#EEF5EE] text-[#1F5E34] border-b border-[#CFE3D0] text-xs font-semibold flex items-center gap-1.5 shrink-0 print:hidden">
+          <div className="px-4 sm:px-5 py-2 bg-[#DCFCE7] text-[#15803D] border-b border-[#BBF7D0] text-xs font-semibold flex items-center gap-1.5 shrink-0 print:hidden">
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{statusMsg}</span>
           </div>
@@ -410,7 +410,7 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
         {/* Sticker Preview Body */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 print:p-0 print:overflow-visible">
           {items.length === 0 ? (
-            <div className="bg-white rounded-xl border border-[#E6DFD5] p-8 text-center text-sm text-[#6B6259]">
+            <div className="bg-white rounded-xl border border-[#CBD5E1] p-8 text-center text-sm text-[#475569]">
               No items available in Order #{order.orderNo}.
             </div>
           ) : (
@@ -418,15 +418,15 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
               {items.map((sub, idx) => (
                 <article
                   key={sub.id}
-                  className={`w-full max-w-[390px] bg-white border-2 border-[#1A1613] rounded-xl p-4 text-[#1A1613] shadow-sm print:shadow-none print:rounded-md print:mx-auto ${
+                  className={`w-full max-w-[390px] bg-white border-2 border-[#0F172A] rounded-xl p-4 text-[#0F172A] shadow-sm print:shadow-none print:rounded-md print:mx-auto ${
                     idx < items.length - 1 ? 'print-page-break' : ''
                   }`}
                 >
                   {/* Sticker Top Band: SWARAJ FURNITURE + Order No */}
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#1A1613]">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#0F172A]">
                     <div className="flex items-center gap-1.5">
-                      <BrandMark className="w-4 h-4 text-[#1A1613]" />
-                      <span className="font-display text-xs font-bold uppercase tracking-wider">
+                      <BrandMark className="w-4 h-4 text-[#0F172A]" />
+                      <span className="text-xs font-bold uppercase tracking-wider">
                         SWARAJ FURNITURE
                       </span>
                     </div>
@@ -438,28 +438,28 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
                   {/* Sticker Body: Item ID, Product, Customer, Qty, Target Date + QR Code */}
                   <div className="flex items-start justify-between gap-3 py-2.5">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-mono text-xl font-extrabold tracking-tight text-[#1A1613] tabular-nums leading-none">
+                      <p className="font-mono text-xl font-extrabold tracking-tight text-[#0F172A] tabular-nums leading-none">
                         {sub.subOrderCode}
                       </p>
-                      <p className="text-sm font-bold text-[#1A1613] leading-snug break-words">
+                      <p className="text-sm font-bold text-[#0F172A] leading-snug break-words">
                         {sub.itemName}
                       </p>
-                      <p className="text-xs font-semibold text-[#4A423B] truncate">
-                        Customer: <span className="text-[#1A1613]">{order.customerName}</span>
+                      <p className="text-xs font-semibold text-[#475569] truncate">
+                        Customer: <span className="text-[#0F172A]">{order.customerName}</span>
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono font-semibold text-[#4A423B] tabular-nums pt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono font-semibold text-[#475569] tabular-nums pt-0.5">
                         <span>Qty: {sub.quantity}</span>
                         <span>Target: {order.targetDate}</span>
                       </div>
                     </div>
 
-                    <div className="border border-[#E6DFD5] rounded-lg p-1 bg-white shrink-0">
+                    <div className="border border-[#CBD5E1] rounded-lg p-1 bg-white shrink-0">
                       <QrCodeImage value={sub.subOrderCode} size={82} />
                     </div>
                   </div>
 
                   {/* Sticker Scannable Linear Barcode Footer */}
-                  <div className="pt-2 border-t border-dashed border-[#CBBBA6] flex justify-center">
+                  <div className="pt-2 border-t border-dashed border-[#CBD5E1] flex justify-center">
                     <Code128Barcode value={sub.subOrderCode} height={36} className="w-full" />
                   </div>
                 </article>

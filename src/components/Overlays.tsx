@@ -28,17 +28,17 @@ export function AlertOverlay({
       <div
         className={`rounded-xl border px-4 py-3.5 shadow-xl flex items-start gap-3 ${
           isDenied
-            ? 'bg-[#B42318] text-white border-[#911B12]'
+            ? 'bg-[#DC2626] text-white border-[#B91C1C]'
             : isSuccess
-            ? 'bg-[#1A1613] text-[#F6F3EE] border-[#332B25]'
-            : 'bg-[#A16207] text-white border-[#854D0E]'
+            ? 'bg-gradient-to-r from-[#131C26] to-[#1E2D3D] text-[#F8FAFC] border-[#2A3B4D]'
+            : 'bg-[#B45309] text-white border-[#92400E]'
         }`}
       >
         <div className="shrink-0 mt-0.5">
           {isDenied ? (
             <ShieldAlert className="w-5 h-5" />
           ) : isSuccess ? (
-            <CheckCircle2 className="w-5 h-5 text-[#E2B485]" />
+            <CheckCircle2 className="w-5 h-5 text-[#E08A3C]" />
           ) : (
             <AlertTriangle className="w-5 h-5" />
           )}
@@ -103,32 +103,38 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1A1613]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-sm bg-white border border-[#E6DFD5] rounded-2xl p-6 shadow-2xl"
+        className={`w-full max-w-sm bg-white border border-[#CBD5E1] border-l-4 ${
+          dialog.destructive ? 'border-l-[#DC2626]' : 'border-l-[#D97706]'
+        } rounded-2xl overflow-hidden shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="font-display text-lg font-semibold text-[#1A1613]">{dialog.title}</h3>
-        <p className="text-sm text-[#6B6259] mt-2 leading-relaxed">{dialog.message}</p>
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="px-6 pt-5 pb-4 bg-[#F8FAFC] border-b border-[#E2E8F0]">
+          <h3 className="text-lg font-bold text-[#0F172A] tracking-tight">{dialog.title}</h3>
+        </div>
+        <div className="px-6 py-4">
+          <p className="text-sm text-[#475569] leading-relaxed">{dialog.message}</p>
+        </div>
+        <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 rounded-xl border border-[#E6DFD5] text-sm font-semibold text-[#4A423B] hover:bg-[#F6F3EE] transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white text-sm font-semibold text-[#334155] hover:bg-[#F1F5F9] transition-colors cursor-pointer whitespace-nowrap"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleConfirmClick}
-            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shadow-xs ${
               dialog.destructive
-                ? 'bg-[#B42318] hover:bg-[#911B12]'
-                : 'bg-[#B47B44] hover:bg-[#966332]'
+                ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                : 'bg-[#D97706] hover:bg-[#B45309]'
             }`}
           >
             {dialog.confirmLabel || 'Confirm'}

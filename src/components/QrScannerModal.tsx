@@ -165,7 +165,7 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1A1613]/75 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#0F172A]/75 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={() => {
         stopCamera();
         onClose();
@@ -173,19 +173,19 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white border border-[#E6DFD5] rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#EFEAE2] bg-[#FCFBF9] flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#F5ECE2] text-[#8C5B2E] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E0E7FF] border border-[#C7D2FE] text-[#3730A3] flex items-center justify-center shrink-0">
               <QrCode className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#1A1613]">
+              <h3 className="text-lg font-bold text-[#0F172A]">
                 Scan Order QR
               </h3>
-              <p className="text-xs text-[#6B6259]">
+              <p className="text-xs text-[#475569]">
                 Scan an Order QR code to open it immediately
               </p>
             </div>
@@ -197,7 +197,7 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
               onClose();
             }}
             aria-label="Close scanner"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8377] hover:bg-[#F6F3EE] cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -205,7 +205,7 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
 
         <div className="p-5 space-y-4">
           {/* Live Camera Viewfinder */}
-          <div className="relative rounded-xl overflow-hidden bg-[#1A1613] aspect-[4/3] flex items-center justify-center border border-[#2E2722]">
+          <div className="relative rounded-xl overflow-hidden bg-[#131C26] aspect-[4/3] flex items-center justify-center border border-[#2A3B4D]">
             <video
               ref={videoRef}
               playsInline
@@ -217,9 +217,9 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
 
             {cameraState === 'unavailable' && (
               <div className="px-6 text-center space-y-2">
-                <Camera className="w-9 h-9 text-[#B47B44] mx-auto opacity-80" />
-                <p className="text-xs font-semibold text-[#F6F3EE]">Camera Preview Unavailable</p>
-                <p className="text-[11px] text-[#BFB5A9] leading-relaxed">
+                <Camera className="w-9 h-9 text-[#E08A3C] mx-auto opacity-85" />
+                <p className="text-xs font-semibold text-[#F8FAFC]">Camera Preview Unavailable</p>
+                <p className="text-[11px] text-[#94A3B8] leading-relaxed">
                   Type or paste the Sub-order ID or Order No below to jump directly to the order.
                 </p>
               </div>
@@ -229,40 +229,40 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
             {(cameraState === 'scanning' || cameraState === 'no-detector') && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="w-48 h-48 relative">
-                  <span className="absolute top-0 left-0 w-6 h-6 border-t-3 border-l-3 border-[#D4A373] rounded-tl-md" />
-                  <span className="absolute top-0 right-0 w-6 h-6 border-t-3 border-r-3 border-[#D4A373] rounded-tr-md" />
-                  <span className="absolute bottom-0 left-0 w-6 h-6 border-b-3 border-l-3 border-[#D4A373] rounded-bl-md" />
-                  <span className="absolute bottom-0 right-0 w-6 h-6 border-b-3 border-r-3 border-[#D4A373] rounded-br-md" />
+                  <span className="absolute top-0 left-0 w-6 h-6 border-t-3 border-l-3 border-[#E08A3C] rounded-tl-md" />
+                  <span className="absolute top-0 right-0 w-6 h-6 border-t-3 border-r-3 border-[#E08A3C] rounded-tr-md" />
+                  <span className="absolute bottom-0 left-0 w-6 h-6 border-b-3 border-l-3 border-[#E08A3C] rounded-bl-md" />
+                  <span className="absolute bottom-0 right-0 w-6 h-6 border-b-3 border-r-3 border-[#E08A3C] rounded-br-md" />
                 </div>
               </div>
             )}
           </div>
 
           {/* Scanner Status Strip */}
-          <div className="rounded-xl bg-[#FAF8F5] border border-[#EFEAE2] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#4A423B]">
+          <div className="rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#334155]">
             {cameraState === 'scanning' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#1F6E4A] shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-[#B47B44] shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
             )}
             <p className="leading-snug">{statusMessage}</p>
           </div>
 
           {scanError && (
-            <div className="rounded-xl bg-[#FDF0EE] border border-[#F3CBC6] px-3.5 py-2.5 flex items-start gap-2 text-xs font-semibold text-[#B42318]">
+            <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 flex items-start gap-2 text-xs font-semibold text-[#B91C1C]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p>{scanError}</p>
             </div>
           )}
 
           {/* Manual Code Input Fallback */}
-          <form onSubmit={handleManualSubmit} className="space-y-2 pt-1 border-t border-[#EFEAE2]">
-            <label className="block text-[11px] font-bold text-[#4A423B]">
+          <form onSubmit={handleManualSubmit} className="space-y-2 pt-3 border-t border-[#E2E8F0]">
+            <label className="block text-[11px] font-bold text-[#334155]">
               MANUAL CODE ENTRY (SUB-ORDER ID OR ORDER NO)
             </label>
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[#8E8377] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={manualCode}
@@ -271,12 +271,12 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
                     if (scanError) setScanError('');
                   }}
                   placeholder="e.g. 001-A or 001"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] focus:bg-white text-sm font-mono font-semibold text-[#1A1613] placeholder:text-[#9A8F83] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#B47B44]"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] focus:bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#3730A3]"
                 />
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] px-4 rounded-xl bg-[#B47B44] hover:bg-[#966332] text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
               >
                 Open
               </button>

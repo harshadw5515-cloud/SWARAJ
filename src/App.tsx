@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LogOut } from 'lucide-react';
 import { BrandMark } from './components/BrandMark';
+import { FurnitureBackdropMotif } from './components/FurnitureBackdropMotif';
 import {
   auth,
   ensureWorkspaceExists,
@@ -345,16 +346,9 @@ function SwarajFactoryApp() {
     );
   }
 
-  const isExecutiveScreen = screen === 'dashboard' || screen === 'analytics';
-
   return (
-    <div
-      className={`min-h-screen flex flex-col ${
-        isExecutiveScreen
-          ? 'bg-[#F4F6F9] text-slate-900'
-          : 'bg-[#F6F3EE] text-[#1A1613]'
-      }`}
-    >
+    <div className="swaraj-app-shell relative min-h-screen bg-[#EEF2F6] text-[#0F172A] flex flex-col">
+      <FurnitureBackdropMotif />
       <AlertOverlay alert={alertBanner} onClose={() => setAlertBanner(null)} />
       <ConfirmDialog
         dialog={confirmDialog}
@@ -362,34 +356,22 @@ function SwarajFactoryApp() {
         onConfirm={handleConfirmExecute}
       />
 
-      {/* Sleek High-Contrast Executive Top Bar */}
-      <header
-        className={`sticky top-0 z-30 backdrop-blur-md border-b transition-colors ${
-          isExecutiveScreen
-            ? 'bg-[#0B1120]/96 border-slate-800/90'
-            : 'bg-[#1A1613]/96 border-[#2E2722]'
-        }`}
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
+      {/* Deep Charcoal-Indigo to Slate-Teal Top Navigation Bar */}
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#131C26] via-[#182534] to-[#1E2D3D] backdrop-blur-md border-b border-[#2A3B4D] shadow-[0_6px_20px_-10px_rgba(15,23,42,0.55)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-6 sm:gap-8">
           <button
             type="button"
             onClick={() => {
               setConfirmDialog(null);
               setScreen('dashboard');
             }}
-            className={`flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer ${
-              isExecutiveScreen ? 'font-sans' : 'font-display font-semibold text-[#F6F3EE]'
-            }`}
+            className="flex items-center gap-2.5 text-base sm:text-[17px] font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BrandMark className="w-7 h-7 text-white" />
+            <BrandMark className="w-7 h-7 text-[#E08A3C]" />
             <span>SWARAJ FURNITURE</span>
           </button>
 
-          <nav
-            className={`hidden md:flex items-center gap-7 text-sm font-medium ${
-              isExecutiveScreen ? 'text-slate-400' : 'text-[#BFB5A9]'
-            }`}
-          >
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#94A3B8]">
             {(
               [
                 { id: 'dashboard', label: 'Dashboard' },
@@ -408,9 +390,7 @@ function SwarajFactoryApp() {
                 onClick={() => handleNavigate(nav.id)}
                 className={`py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   screen === nav.id
-                    ? isExecutiveScreen
-                      ? 'text-white font-semibold border-b-2 border-indigo-400'
-                      : 'text-white font-semibold border-b-2 border-[#B47B44]'
+                    ? 'text-white font-semibold border-b-2 border-[#E08A3C]'
                     : 'hover:text-white'
                 }`}
               >
@@ -419,44 +399,24 @@ function SwarajFactoryApp() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
-            {screen === 'dashboard' ? (
-              <span className="text-xs font-semibold text-slate-300 whitespace-nowrap">
-                {session.role}
-              </span>
-            ) : (
-              <>
-                <span
-                  className={`hidden sm:inline-block text-xs font-semibold whitespace-nowrap ${
-                    isExecutiveScreen ? 'text-indigo-300' : 'text-[#D4A373]'
-                  }`}
-                >
-                  {session.role}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleFactoryLogout}
-                  aria-label="Logout"
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    isExecutiveScreen
-                      ? 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'
-                      : 'bg-[#2A231E] hover:bg-[#3A312A] border border-[#433830] text-[#F6F3EE]'
-                  }`}
-                >
-                  <LogOut
-                    className={`w-3.5 h-3.5 ${
-                      isExecutiveScreen ? 'text-indigo-300' : 'text-[#D4A373]'
-                    }`}
-                  />
-                  <span>Logout</span>
-                </button>
-              </>
-            )}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md bg-[#E08A3C]/15 border border-[#E08A3C]/40 text-xs font-semibold text-[#F4B476] whitespace-nowrap">
+              {session.role}
+            </span>
+            <button
+              type="button"
+              onClick={handleFactoryLogout}
+              aria-label="Logout"
+              className="px-3.5 py-2 rounded-lg bg-[#243447] hover:bg-[#2F435B] border border-[#384D65] text-[#F8FAFC] text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5 text-[#E08A3C]" />
+              <span>Logout</span>
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 pb-10">
+      <main className="relative z-10 flex-1 pb-12">
         {screen === 'dashboard' && (
           <DashboardView
             session={session}

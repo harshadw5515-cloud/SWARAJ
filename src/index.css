@@ -3,6 +3,7 @@
 @theme {
   --font-display: "Fraunces", Georgia, ui-serif, serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-espresso: #1a1613;
@@ -34,6 +35,42 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Post-login Cool Slate / Midnight Mist enterprise UI system (Login screen remains untouched) */
+.swaraj-app-shell {
+  font-family: var(--font-ui);
+  background: linear-gradient(180deg, #eef2f6 0%, #e6ecf2 100%);
+  color: #0f172a;
+}
+
+.swaraj-app-shell h1,
+.swaraj-app-shell h2,
+.swaraj-app-shell h3,
+.swaraj-app-shell h4,
+.swaraj-app-shell .font-display {
+  font-family: var(--font-ui);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.swaraj-app-shell .font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.swaraj-card {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 10px 24px -14px rgba(15, 23, 42, 0.12);
+}
+
+.swaraj-hero {
+  background: linear-gradient(135deg, #131c26 0%, #182534 52%, #1e2d3d 100%);
+  border: 1px solid #2a3b4d;
 }
 
 @media print {
