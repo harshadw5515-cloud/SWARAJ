@@ -429,10 +429,22 @@
           "minLength": 1,
           "maxLength": 50
         },
+        "productId": {
+          "type": "string",
+          "maxLength": 60
+        },
         "itemName": {
           "type": "string",
           "minLength": 1,
           "maxLength": 120
+        },
+        "size": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "woodType": {
+          "type": "string",
+          "maxLength": 80
         },
         "quantity": {
           "type": "integer"
@@ -451,6 +463,22 @@
         "cushionSpec": {
           "type": "string",
           "maxLength": 200
+        },
+        "fabricBody": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fabricSeat": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fabricPillow": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fabricLoad": {
+          "type": "string",
+          "maxLength": 120
         },
         "specialNote": {
           "type": "string",

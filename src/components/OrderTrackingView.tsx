@@ -27,6 +27,14 @@ import {
   Tag,
   QrCode,
   Lock,
+  Pencil,
+  Ruler,
+  Trees,
+  Hash,
+  MessageSquare,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import {
   addSubOrderToExistingOrder,
@@ -34,9 +42,11 @@ import {
   deleteOrderAndSubOrders,
   deleteSingleSubOrder,
   transitionSubOrderStage,
+  updateSubOrderSpecs,
   type NewSubOrderDraft,
 } from '../firebase';
 import {
+  buildFabricSummary,
   canAdvanceSubOrderStage,
   canCreateOrder,
   canDeleteOrder,
@@ -44,7 +54,10 @@ import {
   formatExactDateTime,
   formatTimestampShort,
   formatTodayDate,
+  hasActiveFabricSpec,
+  isFabricNA,
   isPhotoRequiredForTransition,
+  normalizeFabricValue,
   type FactorySession,
   type OrderItem,
   type OrderStatus,
@@ -84,15 +97,99 @@ const STAGE_COLORS: Record<SubOrderStage, string> = {
   Delivered: 'bg-[#131C26] text-[#F8FAFC]',
 };
 
+const SIZE_QUICK_OPTIONS = ['REGULAR', '3x2 FT', '6x4 FT', 'KING', 'QUEEN'];
+const WOOD_QUICK_OPTIONS = ['BEECHWOOD', 'TEAK', 'PLYWOOD', 'MDF', 'N/A'];
+
 function createEmptyDraft(): NewSubOrderDraft {
   return {
+    productId: '',
     itemName: '',
+    size: 'REGULAR',
+    woodType: '',
     quantity: 1,
     polishSpec: '',
-    cushionSpec: '',
+    fabricBody: '',
+    fabricSeat: '',
+    fabricPillow: '',
+    fabricLoad: '',
     specialNote: '',
     referencePhoto: '',
   };
+}
+
+function subOrderToDraft(sub: SubOrderItem): NewSubOrderDraft {
+  const hasStructuredFabric = Boolean(
+    sub.fabricBody || sub.fabricSeat || sub.fabricPillow || sub.fabricLoad
+  );
+  return {
+    productId: sub.productId || '',
+    itemName: sub.itemName || '',
+    size: sub.size || '',
+    woodType: sub.woodType || '',
+    quantity: Math.max(1, sub.quantity || 1),
+    polishSpec: sub.polishSpec || '',
+    fabricBody: hasStructuredFabric ? sub.fabricBody || 'N/A' : sub.cushionSpec || '',
+    fabricSeat: hasStructuredFabric ? sub.fabricSeat || 'N/A' : '',
+    fabricPillow: hasStructuredFabric ? sub.fabricPillow || 'N/A' : '',
+    fabricLoad: hasStructuredFabric ? sub.fabricLoad || 'N/A' : '',
+    cushionSpec: sub.cushionSpec || '',
+    specialNote: sub.specialNote || '',
+    referencePhoto: sub.referencePhoto || '',
+  };
+}
+
+function buildWhatsAppOrderSummary(order: OrderItem, subs: SubOrderItem[]): string {
+  const totalQty = subs.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0);
+  const lines: string[] = [
+    `*SWARAJ FURNITURE — ORDER ALERT*`,
+    `*Order No:* #${order.orderNo}`,
+    `*Customer:* ${order.customerName}`,
+    `*Target Date:* ${order.targetDate}`,
+    `*Status:* ${order.status} | *Items:* ${subs.length} | *Total Qty:* ${totalQty}`,
+  ];
+
+  if (subs.length === 0) {
+    lines.push('', '_No sub-order items listed._');
+  } else {
+    subs.forEach((sub, idx) => {
+      const idPrefix = sub.productId.trim() ? `[${sub.productId.trim()}] ` : '';
+      lines.push('');
+      lines.push(`*${idx + 1}. ${sub.subOrderCode} · ${idPrefix}${sub.itemName}* (Qty: ${sub.quantity})`);
+      if (sub.productId.trim()) lines.push(`• Product ID: ${sub.productId.trim()}`);
+      if (sub.size.trim()) lines.push(`• Size: ${sub.size.trim()}`);
+      if (sub.woodType.trim()) lines.push(`• Type of Wood: ${sub.woodType.trim()}`);
+      if (sub.polishSpec.trim()) lines.push(`• Polish: ${sub.polishSpec.trim()}`);
+
+      const hasStructuredFabric = Boolean(
+        sub.fabricBody || sub.fabricSeat || sub.fabricPillow || sub.fabricLoad
+      );
+      if (hasStructuredFabric) {
+        const allNa =
+          isFabricNA(sub.fabricBody) &&
+          isFabricNA(sub.fabricSeat) &&
+          isFabricNA(sub.fabricPillow) &&
+          isFabricNA(sub.fabricLoad);
+        if (allNa) {
+          lines.push(`• Cushion / Fabric: All N/A`);
+        } else {
+          lines.push(
+            `• Fabric — Body: ${normalizeFabricValue(sub.fabricBody)} | Seat: ${normalizeFabricValue(sub.fabricSeat)} | Pillow: ${normalizeFabricValue(sub.fabricPillow)} | Load: ${normalizeFabricValue(sub.fabricLoad)}`
+          );
+        }
+      } else if (sub.cushionSpec.trim()) {
+        lines.push(`• Cushion / Fabric: ${sub.cushionSpec.trim()}`);
+      } else {
+        lines.push(`• Cushion / Fabric: N/A`);
+      }
+
+      if (sub.specialNote.trim()) {
+        lines.push(`• Note: ${sub.specialNote.trim()}`);
+      }
+      lines.push(`• Stage: ${sub.stage}`);
+    });
+  }
+
+  return lines.join('\n');
 }
 
 function getSubOrderSuffix(idx: number): string {
@@ -117,6 +214,42 @@ function SubOrderDraftCard({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
 
+  const isFieldNA = (val: string) => val.trim().toUpperCase() === 'N/A';
+  const allFabricsAreNA =
+    isFieldNA(draft.fabricBody) &&
+    isFieldNA(draft.fabricSeat) &&
+    isFieldNA(draft.fabricPillow) &&
+    isFieldNA(draft.fabricLoad);
+
+  const toggleAllFabricNA = () => {
+    if (allFabricsAreNA) {
+      onChange({
+        ...draft,
+        fabricBody: '',
+        fabricSeat: '',
+        fabricPillow: '',
+        fabricLoad: '',
+      });
+    } else {
+      onChange({
+        ...draft,
+        fabricBody: 'N/A',
+        fabricSeat: 'N/A',
+        fabricPillow: 'N/A',
+        fabricLoad: 'N/A',
+      });
+    }
+  };
+
+  const toggleSingleFabricNA = (
+    field: 'fabricBody' | 'fabricSeat' | 'fabricPillow' | 'fabricLoad'
+  ) => {
+    onChange({
+      ...draft,
+      [field]: isFieldNA(draft[field]) ? '' : 'N/A',
+    });
+  };
+
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -134,6 +267,17 @@ function SubOrderDraftCard({
     }
   };
 
+  const fabricFields: {
+    key: 'fabricBody' | 'fabricSeat' | 'fabricPillow' | 'fabricLoad';
+    label: string;
+    placeholder: string;
+  }[] = [
+    { key: 'fabricBody', label: 'Fabric - Body', placeholder: 'e.g., Cream Velvet or N/A' },
+    { key: 'fabricSeat', label: 'Fabric - Seat', placeholder: 'e.g., DOVE-02 or N/A' },
+    { key: 'fabricPillow', label: 'Fabric - Pillow', placeholder: 'e.g., Cushion Print or N/A' },
+    { key: 'fabricLoad', label: 'Fabric - Load', placeholder: 'e.g., Bolster Fabric or N/A' },
+  ];
+
   return (
     <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl p-4 space-y-3.5">
       {/* Sub-Card Header */}
@@ -142,7 +286,7 @@ function SubOrderDraftCard({
           <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#E0E7FF] text-[#3730A3] tabular-nums">
             {codeLabel}
           </span>
-          <span className="text-xs font-semibold text-[#475569]">Item Specification</span>
+          <span className="text-xs font-semibold text-[#475569]">Production Sheet Spec</span>
         </div>
         {canRemove && onRemove && (
           <button
@@ -157,9 +301,22 @@ function SubOrderDraftCard({
         )}
       </div>
 
-      {/* 1. Product Name & Quantity */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      {/* 1. Product ID, Product Name & Qty. */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
         <div className="sm:col-span-3">
+          <label className="block text-[11px] font-bold text-[#334155] mb-1">
+            PRODUCT ID
+          </label>
+          <input
+            type="text"
+            maxLength={60}
+            value={draft.productId}
+            onChange={(e) => onChange({ ...draft, productId: e.target.value })}
+            placeholder="e.g., CH-31"
+            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+          />
+        </div>
+        <div className="sm:col-span-7">
           <label className="block text-[11px] font-bold text-[#334155] mb-1">
             PRODUCT NAME *
           </label>
@@ -169,13 +326,13 @@ function SubOrderDraftCard({
             maxLength={120}
             value={draft.itemName}
             onChange={(e) => onChange({ ...draft, itemName: e.target.value })}
-            placeholder="e.g., Sofa Royal"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            placeholder="e.g., DUSTER CHAIR"
+            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
-        <div className="sm:col-span-1">
+        <div className="sm:col-span-2">
           <label className="block text-[11px] font-bold text-[#334155] mb-1">
-            QUANTITY *
+            QTY. *
           </label>
           <input
             type="number"
@@ -189,40 +346,158 @@ function SubOrderDraftCard({
                 quantity: Math.max(1, parseInt(e.target.value, 10) || 1),
               })
             }
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-semibold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
       </div>
 
-      {/* 2. Polish Specifications & 3. Cushion / Fabric Specifications */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* 2. Size, Type of Wood & Polish */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label className="block text-[11px] font-bold text-[#334155] mb-1">
-            POLISH SPECIFICATIONS
+            SIZE
+          </label>
+          <input
+            type="text"
+            maxLength={120}
+            value={draft.size}
+            onChange={(e) => onChange({ ...draft, size: e.target.value })}
+            placeholder="e.g., REGULAR or 6x4 FT"
+            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+          />
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {SIZE_QUICK_OPTIONS.map((opt) => {
+              const active = draft.size.trim().toUpperCase() === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onChange({ ...draft, size: opt })}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#3730A3] text-white border-[#3730A3]'
+                      : 'bg-white text-[#475569] border-[#CBD5E1] hover:border-[#3730A3] hover:text-[#3730A3]'
+                  }`}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-[#334155] mb-1">
+            TYPE OF WOOD
+          </label>
+          <input
+            type="text"
+            maxLength={80}
+            value={draft.woodType}
+            onChange={(e) => onChange({ ...draft, woodType: e.target.value })}
+            placeholder="e.g., BEECHWOOD"
+            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+          />
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {WOOD_QUICK_OPTIONS.map((opt) => {
+              const active = draft.woodType.trim().toUpperCase() === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onChange({ ...draft, woodType: opt })}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#D97706] text-white border-[#D97706]'
+                      : 'bg-white text-[#475569] border-[#CBD5E1] hover:border-[#D97706] hover:text-[#B45309]'
+                  }`}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-[#334155] mb-1">
+            POLISH
           </label>
           <input
             type="text"
             maxLength={200}
             value={draft.polishSpec}
             onChange={(e) => onChange({ ...draft, polishSpec: e.target.value })}
-            placeholder="e.g., Walnut Finish, Matte PU"
+            placeholder="e.g., WALNUT"
             className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
+        </div>
+      </div>
+
+      {/* 3. Dedicated Cushion / Fabric Specifications Sub-Box */}
+      <div className="rounded-xl bg-white border border-[#CBD5E1] p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+          <div className="flex items-center gap-1.5">
+            <Sofa className="w-3.5 h-3.5 text-[#3730A3] shrink-0" />
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[#0F172A]">
+              Cushion / Fabric Specifications
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleAllFabricNA}
+            className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+              allFabricsAreNA
+                ? 'bg-[#131C26] text-white border-[#131C26]'
+                : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#3730A3] hover:text-[#3730A3]'
+            }`}
+          >
+            {allFabricsAreNA ? 'All Fabric: N/A ✓' : 'All Fabric N/A'}
+          </button>
         </div>
 
-        <div>
-          <label className="block text-[11px] font-bold text-[#334155] mb-1">
-            CUSHION / FABRIC SPECIFICATIONS
-          </label>
-          <input
-            type="text"
-            maxLength={200}
-            value={draft.cushionSpec}
-            onChange={(e) => onChange({ ...draft, cushionSpec: e.target.value })}
-            placeholder="e.g., Royal Blue Velvet, High-Density Foam"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {fabricFields.map(({ key, label, placeholder }) => {
+            const naActive = isFieldNA(draft[key]);
+            return (
+              <div key={key}>
+                <label className="block text-[11px] font-bold text-[#334155] mb-1 uppercase">
+                  {label}
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={draft[key]}
+                    onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
+                    placeholder={placeholder}
+                    className={`flex-1 min-w-0 h-9 px-3 rounded-lg border text-xs sm:text-sm focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15 ${
+                      naActive
+                        ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#64748B] font-mono font-semibold'
+                        : 'border-[#CBD5E1] bg-white text-[#0F172A] placeholder:text-[#94A3B8]'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => toggleSingleFabricNA(key)}
+                    aria-label={`Toggle N/A for ${label}`}
+                    className={`h-9 px-2.5 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer shrink-0 ${
+                      naActive
+                        ? 'bg-[#3730A3] text-white border-[#3730A3]'
+                        : 'bg-[#F8FAFC] text-[#475569] border-[#CBD5E1] hover:border-[#3730A3] hover:text-[#3730A3]'
+                    }`}
+                  >
+                    N/A
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
+
+        <p className="text-[11px] text-[#64748B]">
+          Tap <span className="font-mono font-bold text-[#334155]">N/A</span> beside any unused fabric part or leave blank — empty fabric fields automatically save as <span className="font-mono font-bold text-[#334155]">N/A</span>.
+        </p>
       </div>
 
       {/* 4. Special / Customization Note */}
@@ -356,6 +631,17 @@ export function OrderTrackingView({
   const [showAddSubModal, setShowAddSubModal] = useState(false);
   const [newSubDraft, setNewSubDraft] = useState<NewSubOrderDraft>(createEmptyDraft());
 
+  // Edit Sub-Order Modal (Admin-only inside Order Detail)
+  const [editingSubOrder, setEditingSubOrder] = useState<SubOrderItem | null>(null);
+  const [editSubDraft, setEditSubDraft] = useState<NewSubOrderDraft>(createEmptyDraft());
+
+  // WhatsApp Order Alert Modal (Copy or open via wa.me link)
+  const [whatsappPreview, setWhatsappPreview] = useState<{
+    order: OrderItem;
+    items: SubOrderItem[];
+  } | null>(null);
+  const [whatsappCopied, setWhatsappCopied] = useState(false);
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -396,7 +682,10 @@ export function OrderTrackingView({
     setHistorySubOrder(null);
     setPhotoLightbox(null);
     setShowAddSubModal(false);
+    setEditingSubOrder(null);
     setStickerPreview(null);
+    setWhatsappPreview(null);
+    setWhatsappCopied(false);
   }, [activeTab, selectedOrderId]);
 
   // Clean up stale detail/modal state if an order or sub-order is deleted
@@ -404,11 +693,17 @@ export function OrderTrackingView({
     if (selectedOrderId && !orders.some((o) => o.id === selectedOrderId)) {
       setSelectedOrderId(null);
     }
-  }, [orders, selectedOrderId]);
+    if (whatsappPreview && !orders.some((o) => o.id === whatsappPreview.order.id)) {
+      setWhatsappPreview(null);
+    }
+  }, [orders, selectedOrderId, whatsappPreview]);
 
   useEffect(() => {
     if (historySubOrder && !subOrders.some((s) => s.id === historySubOrder.id)) {
       setHistorySubOrder(null);
+    }
+    if (editingSubOrder && !subOrders.some((s) => s.id === editingSubOrder.id)) {
+      setEditingSubOrder(null);
     }
     if (pendingTransition && !subOrders.some((s) => s.id === pendingTransition.sub.id)) {
       setPendingTransition(null);
@@ -416,49 +711,75 @@ export function OrderTrackingView({
       setHandoverPhoto('');
       setHandoverPhotoError('');
     }
-  }, [subOrders, historySubOrder, pendingTransition]);
+  }, [subOrders, historySubOrder, editingSubOrder, pendingTransition]);
 
   const handleScanCodeMatch = useCallback(
     (rawCode: string): { ok: boolean; error?: string } => {
-      const normalized = rawCode.trim().replace(/^#/, '').toUpperCase();
+      const normalized = rawCode
+        .trim()
+        .replace(/^(ORDER\s*)?#?\s*/i, '')
+        .trim()
+        .toUpperCase();
       if (!normalized) {
         return { ok: false, error: 'Empty code scanned.' };
       }
 
       // 1. Exact Sub-Order ID match (e.g. "001-A")
-      let matchedSub = subOrders.find(
+      const exactSub = subOrders.find(
         (s) => s.subOrderCode.trim().toUpperCase() === normalized
       );
-
-      // 2. Fallback: sub-order code contained inside a prefixed QR string
-      if (!matchedSub) {
-        matchedSub = subOrders.find((s) =>
-          normalized.includes(s.subOrderCode.trim().toUpperCase())
-        );
-      }
-
-      if (matchedSub) {
-        const parentOrder = orders.find((o) => o.id === matchedSub!.orderId);
+      if (exactSub) {
+        const parentOrder = orders.find((o) => o.id === exactSub.orderId);
         if (parentOrder) {
           setShowScanner(false);
           setActiveTab(parentOrder.status);
           setSelectedOrderId(parentOrder.id);
-          setHighlightedSubId(matchedSub.id);
-          onSuccess(`Opened ${matchedSub.subOrderCode} · ${matchedSub.itemName}`);
+          setHighlightedSubId(exactSub.id);
+          onSuccess(`Opened ${exactSub.subOrderCode} · ${exactSub.itemName}`);
           return { ok: true };
         }
       }
 
-      // 3. Exact Main Order No match (e.g. "001")
-      const matchedOrder = orders.find(
+      // 2. Exact Main Order No match (e.g. "001" or "#001" from consolidated sticker QR/barcode)
+      const exactOrder = orders.find(
         (o) => o.orderNo.trim().replace(/^#/, '').toUpperCase() === normalized
       );
-      if (matchedOrder) {
+      if (exactOrder) {
         setShowScanner(false);
-        setActiveTab(matchedOrder.status);
-        setSelectedOrderId(matchedOrder.id);
+        setActiveTab(exactOrder.status);
+        setSelectedOrderId(exactOrder.id);
         setHighlightedSubId(null);
-        onSuccess(`Opened Order #${matchedOrder.orderNo} · ${matchedOrder.customerName}`);
+        onSuccess(`Opened Order #${exactOrder.orderNo} · ${exactOrder.customerName}`);
+        return { ok: true };
+      }
+
+      // 3. Fallback: sub-order code contained inside a prefixed QR string
+      const fallbackSub = subOrders.find((s) =>
+        normalized.includes(s.subOrderCode.trim().toUpperCase())
+      );
+      if (fallbackSub) {
+        const parentOrder = orders.find((o) => o.id === fallbackSub.orderId);
+        if (parentOrder) {
+          setShowScanner(false);
+          setActiveTab(parentOrder.status);
+          setSelectedOrderId(parentOrder.id);
+          setHighlightedSubId(fallbackSub.id);
+          onSuccess(`Opened ${fallbackSub.subOrderCode} · ${fallbackSub.itemName}`);
+          return { ok: true };
+        }
+      }
+
+      // 4. Fallback: main order number contained inside a prefixed string
+      const fallbackOrder = orders.find((o) => {
+        const code = o.orderNo.trim().replace(/^#/, '').toUpperCase();
+        return code.length > 0 && normalized.includes(code);
+      });
+      if (fallbackOrder) {
+        setShowScanner(false);
+        setActiveTab(fallbackOrder.status);
+        setSelectedOrderId(fallbackOrder.id);
+        setHighlightedSubId(null);
+        onSuccess(`Opened Order #${fallbackOrder.orderNo} · ${fallbackOrder.customerName}`);
         return { ok: true };
       }
 
@@ -558,8 +879,15 @@ export function OrderTrackingView({
         (s) =>
           s.orderId === o.id &&
           (s.itemName.toLowerCase().includes(q) ||
+            s.productId.toLowerCase().includes(q) ||
+            s.size.toLowerCase().includes(q) ||
+            s.woodType.toLowerCase().includes(q) ||
             s.polishSpec.toLowerCase().includes(q) ||
-            s.cushionSpec.toLowerCase().includes(q))
+            s.cushionSpec.toLowerCase().includes(q) ||
+            s.fabricBody.toLowerCase().includes(q) ||
+            s.fabricSeat.toLowerCase().includes(q) ||
+            s.fabricPillow.toLowerCase().includes(q) ||
+            s.fabricLoad.toLowerCase().includes(q))
       );
       return (
         o.orderNo.toLowerCase().includes(q) ||
@@ -646,6 +974,54 @@ export function OrderTrackingView({
       onSuccess('Sub-order added.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleOpenEditSubOrder = (sub: SubOrderItem) => {
+    if (!canModifyExistingOrder(session.role)) {
+      onDenied(
+        `Order Locked: Existing order details and items cannot be edited by ${session.role} accounts.`
+      );
+      return;
+    }
+    setEditSubDraft(subOrderToDraft(sub));
+    setEditingSubOrder(sub);
+  };
+
+  const handleSaveEditSubOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSubOrder) return;
+    if (!canModifyExistingOrder(session.role)) {
+      setEditingSubOrder(null);
+      onDenied(
+        `Order Locked: Existing order details and items cannot be edited by ${session.role} accounts.`
+      );
+      return;
+    }
+    if (!editSubDraft.itemName.trim()) return;
+
+    const targetSub = editingSubOrder;
+    const draftToSave = editSubDraft;
+    // Close modal immediately & synchronously before background Firestore sync
+    setEditingSubOrder(null);
+    setSaving(true);
+    try {
+      await updateSubOrderSpecs(targetSub, draftToSave, session);
+      onSuccess(`${targetSub.subOrderCode} specifications updated.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCopyWhatsAppSummary = async (order: OrderItem, items: SubOrderItem[]) => {
+    const text = buildWhatsAppOrderSummary(order, items);
+    try {
+      await navigator.clipboard.writeText(text);
+      setWhatsappCopied(true);
+      onSuccess(`WhatsApp summary copied for Order #${order.orderNo}.`);
+      window.setTimeout(() => setWhatsappCopied(false), 2500);
+    } catch {
+      onDenied('Unable to copy automatically. Select and copy the summary text below.');
     }
   };
 
@@ -759,7 +1135,9 @@ export function OrderTrackingView({
         setHistorySubOrder(null);
         setPhotoLightbox(null);
         setShowAddSubModal(false);
+        setEditingSubOrder(null);
         setStickerPreview(null);
+        setWhatsappPreview(null);
         if (selectedOrderId === order.id) {
           setSelectedOrderId(null);
         }
@@ -785,6 +1163,9 @@ export function OrderTrackingView({
         if (historySubOrder?.id === sub.id) {
           setHistorySubOrder(null);
         }
+        if (editingSubOrder?.id === sub.id) {
+          setEditingSubOrder(null);
+        }
         if (pendingTransition?.sub.id === sub.id) {
           setPendingTransition(null);
         }
@@ -801,38 +1182,73 @@ export function OrderTrackingView({
       'Target Date',
       'Order Status',
       'Sub-Order Code',
-      'Item Name',
-      'Units',
+      'Product ID',
+      'Product Name',
+      'Size',
+      'Type of Wood',
+      'Polish',
+      'Qty.',
+      'Fabric - Body',
+      'Fabric - Seat',
+      'Fabric - Pillow',
+      'Fabric - Load',
       'Stage',
-      'Polish Specifications',
-      'Cushion / Fabric Specifications',
       'Special / Customization Note',
     ];
     const rows: string[][] = [];
     orders.forEach((o) => {
       const subs = subOrders.filter((s) => s.orderId === o.id);
       if (subs.length === 0) {
-        rows.push([o.orderNo, o.customerName, o.targetDate, o.status, '-', '-', '0', '-', '', '', '']);
+        rows.push([
+          o.orderNo,
+          o.customerName,
+          o.targetDate,
+          o.status,
+          '-',
+          '',
+          '-',
+          '',
+          '',
+          '',
+          '0',
+          'N/A',
+          'N/A',
+          'N/A',
+          'N/A',
+          '-',
+          '',
+        ]);
       } else {
         subs.forEach((s) => {
+          const hasStructuredFabric = Boolean(
+            s.fabricBody || s.fabricSeat || s.fabricPillow || s.fabricLoad
+          );
           rows.push([
             o.orderNo,
             o.customerName,
             o.targetDate,
             o.status,
             s.subOrderCode,
+            s.productId || '',
             s.itemName,
+            s.size || '',
+            s.woodType || '',
+            s.polishSpec || '',
             String(s.quantity),
+            hasStructuredFabric
+              ? normalizeFabricValue(s.fabricBody)
+              : s.cushionSpec.trim() || 'N/A',
+            hasStructuredFabric ? normalizeFabricValue(s.fabricSeat) : 'N/A',
+            hasStructuredFabric ? normalizeFabricValue(s.fabricPillow) : 'N/A',
+            hasStructuredFabric ? normalizeFabricValue(s.fabricLoad) : 'N/A',
             s.stage,
-            s.polishSpec,
-            s.cushionSpec,
-            s.specialNote,
+            s.specialNote || '',
           ]);
         });
       }
     });
     const escapeCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const csv = [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -842,7 +1258,7 @@ export function OrderTrackingView({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    onSuccess('Orders exported to CSV.');
+    onSuccess('Orders exported to CSV / Excel.');
   };
 
   // --- SUB-ORDER DETAIL VIEW ---
@@ -900,7 +1316,22 @@ export function OrderTrackingView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setWhatsappCopied(false);
+                setWhatsappPreview({
+                  order: selectedOrder,
+                  items: selectedOrderSubs,
+                });
+              }}
+              className="min-h-[44px] px-3.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">WhatsApp</span>
+            </button>
+
             <button
               type="button"
               onClick={() =>
@@ -968,8 +1399,24 @@ export function OrderTrackingView({
           ) : (
             selectedOrderSubs.map((sub) => {
               const isBusy = busyId === sub.id;
+              const hasStructuredFabric = Boolean(
+                sub.fabricBody || sub.fabricSeat || sub.fabricPillow || sub.fabricLoad
+              );
+              const allFabricNA =
+                hasStructuredFabric &&
+                isFabricNA(sub.fabricBody) &&
+                isFabricNA(sub.fabricSeat) &&
+                isFabricNA(sub.fabricPillow) &&
+                isFabricNA(sub.fabricLoad);
               const hasSpecs = Boolean(
-                sub.polishSpec || sub.cushionSpec || sub.specialNote || sub.referencePhoto
+                sub.productId ||
+                  sub.size ||
+                  sub.woodType ||
+                  sub.polishSpec ||
+                  sub.cushionSpec ||
+                  hasStructuredFabric ||
+                  sub.specialNote ||
+                  sub.referencePhoto
               );
               const subEvents = timelineEventsBySubId.get(sub.id) || [];
               const stageAccepted = isCurrentStageAccepted(sub, subEvents);
@@ -988,20 +1435,25 @@ export function OrderTrackingView({
                         : 'border border-[#CBD5E1] border-l-[#3730A3]'
                   }`}
                 >
-                  {/* Top Row: Code, Product Name, Units, Stage & Print/History/Delete Controls */}
+                  {/* Top Row: Code, Product ID, Product Name, Units, Stage & Edit/Sticker/History/Delete Controls */}
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-sm font-bold text-[#3730A3] tabular-nums">
                           {sub.subOrderCode}
                         </span>
+                        {sub.productId && (
+                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#CBD5E1] text-[#0F172A] tabular-nums">
+                            {sub.productId}
+                          </span>
+                        )}
                         <span className="text-base font-bold text-[#0F172A] break-words">
                           {sub.itemName}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-[#475569]">
                         <span className="font-mono font-semibold tabular-nums">
-                          {sub.quantity} units
+                          Qty: {sub.quantity}
                         </span>
                         <span className="text-[#CBD5E1]">·</span>
                         <span
@@ -1029,12 +1481,22 @@ export function OrderTrackingView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {canModifyExistingOrder(session.role) && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditSubOrder(sub)}
+                          className="min-h-[38px] px-2.5 rounded-xl border border-[#CBD5E1] hover:bg-[#EEF2FF] hover:border-[#3730A3] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-[#3730A3]" />
+                          Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
                           setStickerPreview({
                             order: selectedOrder,
-                            items: [sub],
+                            items: selectedOrderSubs,
                           })
                         }
                         className="min-h-[38px] px-2.5 rounded-xl border border-[#CBD5E1] hover:bg-[#F8FAFC] hover:border-[#3730A3] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
@@ -1091,31 +1553,115 @@ export function OrderTrackingView({
                       )}
 
                       <div className="flex-1 min-w-0 space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {sub.polishSpec && (
-                            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
-                              <p className="text-[11px] font-bold text-[#B45309] flex items-center gap-1.5">
-                                <Paintbrush className="w-3 h-3 shrink-0" />
-                                Polish Specifications
-                              </p>
-                              <p className="text-xs sm:text-sm font-medium text-[#0F172A] mt-0.5 break-words">
-                                {sub.polishSpec}
-                              </p>
-                            </div>
-                          )}
+                        {/* Primary Spec Tiles: Product ID, Size, Type of Wood, Polish */}
+                        {(sub.productId || sub.size || sub.woodType || sub.polishSpec) && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {sub.productId && (
+                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
+                                  <Hash className="w-3 h-3 text-[#3730A3] shrink-0" />
+                                  Product ID
+                                </p>
+                                <p className="font-mono text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words tabular-nums">
+                                  {sub.productId}
+                                </p>
+                              </div>
+                            )}
 
-                          {sub.cushionSpec && (
-                            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
-                              <p className="text-[11px] font-bold text-[#3730A3] flex items-center gap-1.5">
-                                <Sofa className="w-3 h-3 shrink-0" />
-                                Cushion / Fabric
+                            {sub.size && (
+                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
+                                  <Ruler className="w-3 h-3 text-[#3730A3] shrink-0" />
+                                  Size
+                                </p>
+                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
+                                  {sub.size}
+                                </p>
+                              </div>
+                            )}
+
+                            {sub.woodType && (
+                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] flex items-center gap-1">
+                                  <Trees className="w-3 h-3 shrink-0" />
+                                  Type of Wood
+                                </p>
+                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
+                                  {sub.woodType}
+                                </p>
+                              </div>
+                            )}
+
+                            {sub.polishSpec && (
+                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] flex items-center gap-1">
+                                  <Paintbrush className="w-3 h-3 shrink-0" />
+                                  Polish
+                                </p>
+                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
+                                  {sub.polishSpec}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Cushion / Fabric Specifications Box */}
+                        {(hasStructuredFabric || sub.cushionSpec) && (
+                          <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2.5">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-[#3730A3] flex items-center gap-1.5">
+                                <Sofa className="w-3.5 h-3.5 shrink-0" />
+                                Cushion / Fabric Specifications
                               </p>
-                              <p className="text-xs sm:text-sm font-medium text-[#0F172A] mt-0.5 break-words">
+                              {allFabricNA && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#E2E8F0] text-[#475569] font-mono text-[10px] font-bold">
+                                  ALL N/A
+                                </span>
+                              )}
+                            </div>
+
+                            {hasStructuredFabric ? (
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {[
+                                  { label: 'Body', value: normalizeFabricValue(sub.fabricBody) },
+                                  { label: 'Seat', value: normalizeFabricValue(sub.fabricSeat) },
+                                  { label: 'Pillow', value: normalizeFabricValue(sub.fabricPillow) },
+                                  { label: 'Load', value: normalizeFabricValue(sub.fabricLoad) },
+                                ].map((f) => {
+                                  const isNa = isFabricNA(f.value);
+                                  return (
+                                    <div
+                                      key={f.label}
+                                      className={`rounded-lg px-2.5 py-1.5 border ${
+                                        isNa
+                                          ? 'bg-white/70 border-[#E2E8F0]'
+                                          : 'bg-[#EEF2FF]/60 border-[#C7D2FE]'
+                                      }`}
+                                    >
+                                      <p className="text-[10px] font-bold uppercase text-[#64748B]">
+                                        Fabric - {f.label}
+                                      </p>
+                                      <p
+                                        className={`text-xs font-bold mt-0.5 break-words ${
+                                          isNa
+                                            ? 'font-mono text-[#94A3B8]'
+                                            : 'text-[#0F172A]'
+                                        }`}
+                                      >
+                                        {f.value}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-xs sm:text-sm font-medium text-[#0F172A] break-words">
                                 {sub.cushionSpec}
                               </p>
-                            </div>
-                          )}
-                        </div>
+                            )}
+                          </div>
+                        )}
 
                         {sub.specialNote && (
                           <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
@@ -1341,6 +1887,38 @@ export function OrderTrackingView({
                     {formatExactDateTime()}
                   </span>
                 </div>
+
+                {/* Compact Item Spec Reference inside Handover Modal */}
+                {(pendingTransition.sub.productId ||
+                  pendingTransition.sub.size ||
+                  pendingTransition.sub.woodType ||
+                  pendingTransition.sub.polishSpec ||
+                  hasActiveFabricSpec(pendingTransition.sub)) && (
+                  <div className="rounded-xl bg-[#EEF2FF]/60 border border-[#C7D2FE] px-3.5 py-2.5 text-[11px] space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-semibold text-[#0F172A]">
+                      {pendingTransition.sub.productId && (
+                        <span className="font-mono text-[#3730A3]">
+                          ID: {pendingTransition.sub.productId}
+                        </span>
+                      )}
+                      {pendingTransition.sub.size && (
+                        <span>Size: {pendingTransition.sub.size}</span>
+                      )}
+                      {pendingTransition.sub.woodType && (
+                        <span>Wood: {pendingTransition.sub.woodType}</span>
+                      )}
+                      {pendingTransition.sub.polishSpec && (
+                        <span>Polish: {pendingTransition.sub.polishSpec}</span>
+                      )}
+                    </div>
+                    {hasActiveFabricSpec(pendingTransition.sub) && (
+                      <p className="text-[#334155]">
+                        <span className="font-bold text-[#3730A3]">Fabric:</span>{' '}
+                        {buildFabricSummary(pendingTransition.sub)}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Optional Handover Note */}
                 <div>
@@ -1613,6 +2191,138 @@ export function OrderTrackingView({
           </div>
         )}
 
+        {/* MODAL: Edit Sub-Order Specs (Admin only) */}
+        {editingSubOrder && canModifyExistingOrder(session.role) && (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setEditingSubOrder(null)}
+          >
+            <form
+              onSubmit={handleSaveEditSubOrder}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between shrink-0">
+                <div>
+                  <h3 className="text-lg font-bold text-[#0F172A]">
+                    Edit Specifications ·{' '}
+                    <span className="font-mono text-[#3730A3]">{editingSubOrder.subOrderCode}</span>
+                  </h3>
+                  <p className="text-xs text-[#475569] mt-0.5">
+                    Update production sheet specs, fabric details, and notes
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingSubOrder(null)}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 overflow-y-auto flex-1">
+                <SubOrderDraftCard
+                  codeLabel={editingSubOrder.subOrderCode}
+                  draft={editSubDraft}
+                  canRemove={false}
+                  onChange={setEditSubDraft}
+                />
+              </div>
+
+              <div className="px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingSubOrder(null)}
+                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-[44px] px-5 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* MODAL: WhatsApp Order Alert Summary */}
+        {whatsappPreview && (
+          <div
+            className="fixed inset-0 z-[70] bg-[#0F172A]/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setWhatsappPreview(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#15803D] rounded-2xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[#0F172A] truncate">
+                      WhatsApp Order Alert ·{' '}
+                      <span className="font-mono">#{whatsappPreview.order.orderNo}</span>
+                    </h3>
+                    <p className="text-xs text-[#475569] truncate">
+                      {whatsappPreview.order.customerName} · {whatsappPreview.items.length} item
+                      {whatsappPreview.items.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappPreview(null)}
+                  aria-label="Close WhatsApp alert"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto flex-1">
+                <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
+                  {buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)}
+                </pre>
+              </div>
+
+              <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopyWhatsAppSummary(whatsappPreview.order, whatsappPreview.items)
+                  }
+                  className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {whatsappCopied ? (
+                    <Check className="w-4 h-4 text-[#15803D]" />
+                  ) : (
+                    <Copy className="w-4 h-4 text-[#3730A3]" />
+                  )}
+                  <span>{whatsappCopied ? 'Copied!' : 'Copy Summary'}</span>
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Open in WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODAL: Sticker Preview (Opened only when clicking Sticker) */}
         {stickerPreview && (
           <StickerPreviewModal
@@ -1822,7 +2532,12 @@ export function OrderTrackingView({
 
                     {subs.length > 0 && (
                       <p className="text-xs text-[#475569] mt-2 truncate">
-                        {subs.map((s) => `${s.subOrderCode} ${s.itemName} (${s.stage})`).join(' · ')}
+                        {subs
+                          .map(
+                            (s) =>
+                              `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${s.stage})`
+                          )
+                          .join(' · ')}
                       </p>
                     )}
                   </button>
@@ -1842,6 +2557,21 @@ export function OrderTrackingView({
                     </button>
 
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWhatsappCopied(false);
+                          setWhatsappPreview({
+                            order,
+                            items: subs,
+                          });
+                        }}
+                        aria-label={`WhatsApp Order Alert for Order ${order.orderNo}`}
+                        className="min-h-[40px] px-2.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-xs font-bold text-[#15803D] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">WhatsApp</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -2071,6 +2801,79 @@ export function OrderTrackingView({
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: WhatsApp Order Alert Summary (Main List View) */}
+      {whatsappPreview && (
+        <div
+          className="fixed inset-0 z-[70] bg-[#0F172A]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setWhatsappPreview(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#15803D] rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#0F172A] truncate">
+                    WhatsApp Order Alert ·{' '}
+                    <span className="font-mono">#{whatsappPreview.order.orderNo}</span>
+                  </h3>
+                  <p className="text-xs text-[#475569] truncate">
+                    {whatsappPreview.order.customerName} · {whatsappPreview.items.length} item
+                    {whatsappPreview.items.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWhatsappPreview(null)}
+                aria-label="Close WhatsApp alert"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
+                {buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)}
+              </pre>
+            </div>
+
+            <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyWhatsAppSummary(whatsappPreview.order, whatsappPreview.items)
+                }
+                className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {whatsappCopied ? (
+                  <Check className="w-4 h-4 text-[#15803D]" />
+                ) : (
+                  <Copy className="w-4 h-4 text-[#3730A3]" />
+                )}
+                <span>{whatsappCopied ? 'Copied!' : 'Copy Summary'}</span>
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Open in WhatsApp</span>
+              </a>
             </div>
           </div>
         </div>

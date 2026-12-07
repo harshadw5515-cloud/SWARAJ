@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Printer, X, Tag, Download, Loader2, Check } from 'lucide-react';
-import type { OrderItem, SubOrderItem } from '../types';
+import {
+  buildFabricSummary,
+  type OrderItem,
+  type SubOrderItem,
+} from '../types';
 import { Code128Barcode, encodeCode128B, QrCodeImage } from '../utils/codes';
 import { BrandMark } from './BrandMark';
 
@@ -12,11 +16,25 @@ export interface StickerPreviewModalProps {
 }
 
 const STICKER_WIDTH = 900;
-const STICKER_HEIGHT = 540;
-const BRAND_INK = '#1A1613';
-const BRAND_ACCENT = '#B47B44';
-const BRAND_WALNUT = '#8C5B2E';
-const BRAND_SUBTLE_BORDER = '#E6DFD5';
+const BRAND_INK = '#0F172A';
+const BRAND_MUTED = '#475569';
+const BRAND_ACCENT = '#B45309';
+const BRAND_INDIGO = '#3730A3';
+const BRAND_BORDER = '#CBD5E1';
+const BRAND_SURFACE = '#F8FAFC';
+
+function buildStickerSpecLine(sub: SubOrderItem): string {
+  const parts: string[] = [];
+  if (sub.size?.trim()) parts.push(`Size: ${sub.size.trim()}`);
+  if (sub.woodType?.trim()) parts.push(`Wood: ${sub.woodType.trim()}`);
+  if (sub.polishSpec?.trim()) parts.push(`Polish: ${sub.polishSpec.trim()}`);
+  return parts.join(' · ');
+}
+
+function buildStickerFabricLine(sub: SubOrderItem): string {
+  const summary = buildFabricSummary(sub);
+  return summary ? `Fabric: ${summary}` : '';
+}
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -42,7 +60,7 @@ function drawBrandMark(ctx: CanvasRenderingContext2D, x: number, y: number, size
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  ctx.strokeStyle = 'rgba(26, 22, 19, 0.42)';
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
   ctx.lineWidth = 1.75;
   drawRoundedRect(ctx, 3.5, 3.5, 29, 29, 7.5);
   ctx.stroke();
@@ -84,6 +102,20 @@ function drawBrandMark(ctx: CanvasRenderingContext2D, x: number, y: number, size
   ctx.restore();
 }
 
+function truncateTextToWidth(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  const clean = (text || '—').trim();
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
+  let truncated = clean;
+  while (truncated.length > 2 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+    truncated = truncated.slice(0, -1);
+  }
+  return `${truncated.trimEnd()}…`;
+}
+
 function drawWrappedLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -114,85 +146,109 @@ function drawWrappedLines(
   }
 
   lines.forEach((line, idx) => {
-    let textLine = line;
-    if (idx === maxLines - 1 && ctx.measureText(textLine).width > maxWidth) {
-      while (textLine.length > 3 && ctx.measureText(`${textLine}…`).width > maxWidth) {
-        textLine = textLine.slice(0, -1);
-      }
-      textLine = `${textLine}…`;
-    }
+    const textLine =
+      idx === maxLines - 1 ? truncateTextToWidth(ctx, line, maxWidth) : line;
     ctx.fillText(textLine, x, y + idx * lineHeight);
   });
 
   return y + Math.max(1, lines.length) * lineHeight;
 }
 
-async function renderStickerToCanvas(
+async function renderConsolidatedStickerToCanvas(
   order: OrderItem,
-  sub: SubOrderItem
+  items: SubOrderItem[]
 ): Promise<HTMLCanvasElement> {
+  const mainOrderCode = order.orderNo.trim() || order.id;
+  const totalQty = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+
+  const pad = 24;
+  const innerX = pad + 30;
+  const innerW = STICKER_WIDTH - innerX * 2;
+  const headerTopY = pad + 24;
+  const headerDividerY = headerTopY + 46;
+  const summaryTopY = headerDividerY + 22;
+
+  const qrBoxSize = 186;
+  const summaryHeight = qrBoxSize;
+  const itemsLabelY = summaryTopY + summaryHeight + 22;
+  const itemsBoxY = itemsLabelY + 28;
+
+  // Compute exact dynamic height per sub-order row based on available spec lines
+  const rowSpecs = items.map((sub) => {
+    const specLine = buildStickerSpecLine(sub);
+    const fabricLine = buildStickerFabricLine(sub);
+    let height = 42;
+    if (specLine) height += 22;
+    if (fabricLine) height += 22;
+    return { sub, specLine, fabricLine, height };
+  });
+
+  const itemsBoxPaddingY = 8;
+  const itemsBoxH =
+    rowSpecs.length > 0
+      ? rowSpecs.reduce((sum, r) => sum + r.height, 0) + itemsBoxPaddingY * 2
+      : 56;
+
+  const barcodeTopY = itemsBoxY + itemsBoxH + 22;
+  const barcodeHeight = 72;
+  const stickerBottomY = barcodeTopY + 18 + barcodeHeight + 36 + 22;
+  const totalCanvasH = stickerBottomY + pad;
+
   const canvas = document.createElement('canvas');
   canvas.width = STICKER_WIDTH;
-  canvas.height = STICKER_HEIGHT;
+  canvas.height = totalCanvasH;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Unable to initialize canvas context.');
 
+  // Canvas background
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, STICKER_WIDTH, STICKER_HEIGHT);
+  ctx.fillRect(0, 0, STICKER_WIDTH, totalCanvasH);
 
-  const pad = 24;
-  const w = STICKER_WIDTH - pad * 2;
-  const h = STICKER_HEIGHT - pad * 2;
-
-  drawRoundedRect(ctx, pad, pad, w, h, 20);
+  // Outer Sticker Frame
+  const frameW = STICKER_WIDTH - pad * 2;
+  const frameH = totalCanvasH - pad * 2;
+  drawRoundedRect(ctx, pad, pad, frameW, frameH, 20);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = BRAND_INK;
   ctx.lineWidth = 4;
   ctx.stroke();
 
-  const innerX = pad + 28;
-  const innerW = w - 56;
-  let y = pad + 24;
-
-  // Header: SWARAJ FURNITURE + Order No
-  drawBrandMark(ctx, innerX, y, 32);
+  // Top Brand Band
+  drawBrandMark(ctx, innerX, headerTopY, 32);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillStyle = BRAND_INK;
-  ctx.font = '800 22px Georgia, "Times New Roman", serif';
-  ctx.fillText('SWARAJ FURNITURE', innerX + 42, y + 4);
+  ctx.font = '800 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText('SWARAJ FURNITURE', innerX + 42, headerTopY + 5);
 
   ctx.textAlign = 'right';
-  ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-  ctx.fillText(`Order #${order.orderNo}`, innerX + innerW, y + 4);
+  ctx.fillStyle = BRAND_INDIGO;
+  ctx.font = '700 20px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.fillText(`ORDER #${mainOrderCode}`, innerX + innerW, headerTopY + 6);
   ctx.textAlign = 'left';
 
-  y += 46;
   ctx.strokeStyle = BRAND_INK;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(innerX, y);
-  ctx.lineTo(innerX + innerW, y);
+  ctx.moveTo(innerX, headerDividerY);
+  ctx.lineTo(innerX + innerW, headerDividerY);
   ctx.stroke();
 
-  y += 22;
+  // Main Order Summary (Left) + Main Order QR Code (Right)
+  const qrX = innerX + innerW - qrBoxSize;
+  const leftW = innerW - qrBoxSize - 26;
 
-  // Body: Left Details + Right QR
-  const qrSize = 196;
-  const qrX = innerX + innerW - qrSize;
-  const leftW = innerW - qrSize - 26;
-
-  drawRoundedRect(ctx, qrX, y - 4, qrSize, qrSize, 14);
+  drawRoundedRect(ctx, qrX, summaryTopY, qrBoxSize, qrBoxSize, 14);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.strokeStyle = BRAND_SUBTLE_BORDER;
+  ctx.strokeStyle = BRAND_BORDER;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   try {
-    const qrDataUrl = await QRCode.toDataURL(sub.subOrderCode || order.orderNo, {
-      width: 300,
+    const qrDataUrl = await QRCode.toDataURL(mainOrderCode, {
+      width: 320,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: BRAND_INK, light: '#FFFFFF' },
@@ -204,30 +260,132 @@ async function renderStickerToCanvas(
       img.src = qrDataUrl;
     });
     if (qrImg) {
-      ctx.drawImage(qrImg, qrX + 10, y + 6, qrSize - 20, qrSize - 20);
+      ctx.drawImage(qrImg, qrX + 12, summaryTopY + 10, qrBoxSize - 24, qrBoxSize - 38);
     }
   } catch {
     // Continue rendering sticker even if QR fails
   }
 
   ctx.fillStyle = BRAND_INK;
-  ctx.font = '800 44px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-  ctx.fillText(sub.subOrderCode, innerX, y);
+  ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`#${mainOrderCode}`, qrX + qrBoxSize / 2, summaryTopY + qrBoxSize - 24);
+  ctx.textAlign = 'left';
 
-  ctx.font = '700 26px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const itemEndY = drawWrappedLines(ctx, sub.itemName || '—', innerX, y + 58, leftW, 32, 2);
+  // Left side details
+  ctx.fillStyle = BRAND_INK;
+  ctx.font = '800 42px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.fillText(`Order #${mainOrderCode}`, innerX, summaryTopY + 2);
 
-  ctx.fillStyle = '#4A423B';
+  ctx.fillStyle = BRAND_MUTED;
   ctx.font = '600 20px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  drawWrappedLines(ctx, `Customer: ${order.customerName}`, innerX, itemEndY + 8, leftW, 26, 1);
+  const customerLabel = `Customer: ${order.customerName || '—'}`;
+  const afterCustomerY = drawWrappedLines(
+    ctx,
+    customerLabel,
+    innerX,
+    summaryTopY + 58,
+    leftW,
+    28,
+    2
+  );
 
-  ctx.fillStyle = BRAND_WALNUT;
-  ctx.font = '700 19px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-  ctx.fillText(`Qty: ${sub.quantity}   |   Target: ${order.targetDate}`, innerX, itemEndY + 42);
+  // Target Date + Counts Chips Row
+  const chipY = Math.min(afterCustomerY + 12, summaryTopY + qrBoxSize - 48);
+  drawRoundedRect(ctx, innerX, chipY, leftW, 44, 10);
+  ctx.fillStyle = BRAND_SURFACE;
+  ctx.fill();
+  ctx.strokeStyle = BRAND_BORDER;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-  // Dashed divider + Code 128 Barcode footer
-  const barcodeTopY = pad + h - 138;
-  ctx.strokeStyle = '#CBBBA6';
+  ctx.fillStyle = BRAND_INK;
+  ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  const metaSummary = `Target: ${order.targetDate || '—'}  |  Items: ${items.length}  |  Total Qty: ${totalQty}`;
+  ctx.fillText(truncateTextToWidth(ctx, metaSummary, leftW - 24), innerX + 14, chipY + 13);
+
+  // Consolidated Sub-Orders / Items Section
+  ctx.fillStyle = BRAND_MUTED;
+  ctx.font = '800 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText(
+    `ORDER ITEMS (${items.length} SUB-ORDER${items.length === 1 ? '' : 'S'})`,
+    innerX,
+    itemsLabelY + 4
+  );
+  ctx.textAlign = 'right';
+  ctx.fillStyle = BRAND_ACCENT;
+  ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.fillText(`TOTAL QTY: ${totalQty}`, innerX + innerW, itemsLabelY + 4);
+  ctx.textAlign = 'left';
+
+  drawRoundedRect(ctx, innerX, itemsBoxY, innerW, itemsBoxH, 12);
+  ctx.fillStyle = BRAND_SURFACE;
+  ctx.fill();
+  ctx.strokeStyle = BRAND_BORDER;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  if (rowSpecs.length === 0) {
+    ctx.fillStyle = BRAND_MUTED;
+    ctx.font = '600 18px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('No sub-order items listed.', innerX + 18, itemsBoxY + 18);
+  } else {
+    let cursorY = itemsBoxY + itemsBoxPaddingY;
+    rowSpecs.forEach(({ sub, specLine, fabricLine, height }, idx) => {
+      if (idx > 0) {
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(innerX + 14, cursorY);
+        ctx.lineTo(innerX + innerW - 14, cursorY);
+        ctx.stroke();
+      }
+
+      const qtyText = `(Qty: ${sub.quantity})`;
+      ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      const qtyW = ctx.measureText(qtyText).width;
+      const codePrefix = `${sub.subOrderCode}:`;
+      const codeW = ctx.measureText(codePrefix).width;
+
+      // Line 1: Sub-order code + optional [Product ID] + Item Name + Qty
+      ctx.fillStyle = BRAND_INDIGO;
+      ctx.fillText(codePrefix, innerX + 16, cursorY + 10);
+
+      const titleText = sub.productId?.trim()
+        ? `[${sub.productId.trim()}] ${sub.itemName || '—'}`
+        : sub.itemName || '—';
+      const nameX = innerX + 16 + codeW + 10;
+      const maxNameW = innerW - (nameX - innerX) - qtyW - 32;
+      ctx.fillStyle = BRAND_INK;
+      ctx.font = '700 18px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(truncateTextToWidth(ctx, titleText, Math.max(80, maxNameW)), nameX, cursorY + 9);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = BRAND_INK;
+      ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      ctx.fillText(qtyText, innerX + innerW - 16, cursorY + 10);
+      ctx.textAlign = 'left';
+
+      let detailY = cursorY + 36;
+      if (specLine) {
+        ctx.fillStyle = BRAND_MUTED;
+        ctx.font = '600 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(truncateTextToWidth(ctx, specLine, innerW - 36), innerX + 16, detailY);
+        detailY += 22;
+      }
+
+      if (fabricLine) {
+        ctx.fillStyle = BRAND_INDIGO;
+        ctx.font = '600 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(truncateTextToWidth(ctx, fabricLine, innerW - 36), innerX + 16, detailY);
+      }
+
+      cursorY += height;
+    });
+  }
+
+  // Dashed Divider + Linear Code 128 Barcode (Encodes Main Order ID)
+  ctx.strokeStyle = BRAND_BORDER;
   ctx.lineWidth = 2;
   ctx.setLineDash([7, 6]);
   ctx.beginPath();
@@ -236,22 +394,23 @@ async function renderStickerToCanvas(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  const encoded = encodeCode128B(sub.subOrderCode);
-  const bx = innerX + 20;
+  const encoded = encodeCode128B(mainOrderCode);
+  const bw = Math.min(innerW - 40, Math.max(420, encoded.totalWidth * 5.2));
+  const bx = innerX + (innerW - bw) / 2;
   const by = barcodeTopY + 18;
-  const bw = innerW - 40;
-  const bh = 74;
   const scaleX = bw / encoded.totalWidth;
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillRect(bx, by, bw, barcodeHeight);
   ctx.fillStyle = BRAND_INK;
   for (const bar of encoded.bars) {
-    ctx.fillRect(bx + bar.x * scaleX, by, Math.max(1, bar.w * scaleX), bh);
+    ctx.fillRect(bx + bar.x * scaleX, by, Math.max(1, bar.w * scaleX), barcodeHeight);
   }
-  ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+  ctx.font = '700 19px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(sub.subOrderCode, bx + bw / 2, by + bh + 8);
+  ctx.fillStyle = BRAND_INK;
+  ctx.fillText(mainOrderCode, innerX + innerW / 2, by + barcodeHeight + 10);
   ctx.textAlign = 'left';
 
   return canvas;
@@ -260,6 +419,9 @@ async function renderStickerToCanvas(
 export function StickerPreviewModal({ order, items, onClose }: StickerPreviewModalProps) {
   const [downloading, setDownloading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
+
+  const mainOrderCode = order.orderNo.trim() || order.id;
+  const totalQty = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
   useEffect(() => {
     document.body.classList.add('swaraj-sticker-modal-open');
@@ -275,35 +437,11 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
   }, [statusMsg]);
 
   const handleDownloadStickerPng = async () => {
-    if (items.length === 0 || downloading) return;
+    if (downloading) return;
     setDownloading(true);
     setStatusMsg('');
     try {
-      const canvases: HTMLCanvasElement[] = [];
-      for (const sub of items) {
-        canvases.push(await renderStickerToCanvas(order, sub));
-      }
-
-      let output: HTMLCanvasElement;
-      if (canvases.length === 1) {
-        output = canvases[0];
-      } else {
-        const gap = 28;
-        const totalH =
-          canvases.reduce((acc, c) => acc + c.height, 0) + gap * (canvases.length - 1);
-        output = document.createElement('canvas');
-        output.width = STICKER_WIDTH;
-        output.height = totalH;
-        const ctx = output.getContext('2d');
-        if (!ctx) throw new Error('Unable to compose sticker image.');
-        ctx.fillStyle = '#F6F3EE';
-        ctx.fillRect(0, 0, STICKER_WIDTH, totalH);
-        let offsetY = 0;
-        for (const c of canvases) {
-          ctx.drawImage(c, 0, offsetY);
-          offsetY += c.height + gap;
-        }
-      }
+      const output = await renderConsolidatedStickerToCanvas(order, items);
 
       const blob = await new Promise<Blob>((resolve, reject) => {
         output.toBlob((res) => {
@@ -312,8 +450,8 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
         }, 'image/png');
       });
 
-      const suffix = items.length === 1 ? items[0].subOrderCode : `Order-${order.orderNo}`;
-      const filename = `Swaraj-Sticker-${suffix.replace(/[^a-zA-Z0-9_-]+/g, '-')}.png`;
+      const safeOrderCode = mainOrderCode.replace(/[^a-zA-Z0-9_-]+/g, '-');
+      const filename = `Swaraj-Sticker-Order-${safeOrderCode}.png`;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -339,11 +477,6 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
     }
   };
 
-  const titleLabel =
-    items.length === 1
-      ? `Sticker · ${items[0].subOrderCode}`
-      : `Stickers · Order #${order.orderNo} (${items.length} items)`;
-
   return (
     <div
       id="swaraj-sticker-print-root"
@@ -352,16 +485,19 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-[#EEF2F6] border border-[#CBD5E1] rounded-2xl shadow-2xl overflow-hidden print:max-w-none print:max-h-none print:bg-white print:border-0 print:rounded-none print:shadow-none print:block"
+        className="w-full max-w-xl max-h-[90vh] flex flex-col bg-[#EEF2F6] border border-[#CBD5E1] rounded-2xl shadow-2xl overflow-hidden print:max-w-none print:max-h-none print:bg-white print:border-0 print:rounded-none print:shadow-none print:block"
       >
         {/* Screen-Only Modal Toolbar */}
         <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#131C26] to-[#1E2D3D] text-[#F8FAFC] border-b border-[#2A3B4D] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
             <Tag className="w-4 h-4 text-[#E08A3C] shrink-0" />
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold truncate">{titleLabel}</h3>
+              <h3 className="text-sm sm:text-base font-bold truncate font-mono tabular-nums">
+                Sticker · Order #{mainOrderCode}
+              </h3>
               <p className="text-[11px] text-[#94A3B8] truncate">
-                Factory sticker preview with QR code &amp; linear barcode
+                Consolidated order sticker · {items.length} item{items.length === 1 ? '' : 's'} ·{' '}
+                {totalQty} total qty
               </p>
             </div>
           </div>
@@ -370,7 +506,7 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
             <button
               type="button"
               onClick={handleDownloadStickerPng}
-              disabled={items.length === 0 || downloading}
+              disabled={downloading}
               className="min-h-[38px] px-3.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               {downloading ? (
@@ -383,8 +519,7 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
             <button
               type="button"
               onClick={handlePrint}
-              disabled={items.length === 0}
-              className="min-h-[38px] px-3 rounded-xl bg-[#243447] hover:bg-[#2F435B] disabled:opacity-60 border border-[#384D65] text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[38px] px-3 rounded-xl bg-[#243447] hover:bg-[#2F435B] border border-[#384D65] text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Printer className="w-3.5 h-3.5 text-[#E08A3C]" />
               <span>Print</span>
@@ -407,65 +542,113 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
           </div>
         )}
 
-        {/* Sticker Preview Body */}
+        {/* Single Consolidated Sticker Preview Body */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 print:p-0 print:overflow-visible">
-          {items.length === 0 ? (
-            <div className="bg-white rounded-xl border border-[#CBD5E1] p-8 text-center text-sm text-[#475569]">
-              No items available in Order #{order.orderNo}.
-            </div>
-          ) : (
-            <div className="flex flex-wrap justify-center gap-4 print:block print:space-y-4">
-              {items.map((sub, idx) => (
-                <article
-                  key={sub.id}
-                  className={`w-full max-w-[390px] bg-white border-2 border-[#0F172A] rounded-xl p-4 text-[#0F172A] shadow-sm print:shadow-none print:rounded-md print:mx-auto ${
-                    idx < items.length - 1 ? 'print-page-break' : ''
-                  }`}
-                >
-                  {/* Sticker Top Band: SWARAJ FURNITURE + Order No */}
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#0F172A]">
-                    <div className="flex items-center gap-1.5">
-                      <BrandMark className="w-4 h-4 text-[#0F172A]" />
-                      <span className="text-xs font-bold uppercase tracking-wider">
-                        SWARAJ FURNITURE
-                      </span>
-                    </div>
-                    <span className="font-mono text-xs font-bold tabular-nums">
-                      Order #{order.orderNo}
-                    </span>
-                  </div>
+          <div className="flex justify-center print:block">
+            <article className="w-full max-w-[440px] bg-white border-2 border-[#0F172A] rounded-xl p-4 sm:p-5 text-[#0F172A] shadow-sm print:shadow-none print:rounded-md print:mx-auto">
+              {/* Sticker Top Band: SWARAJ FURNITURE + Main Order No */}
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#0F172A]">
+                <div className="flex items-center gap-1.5">
+                  <BrandMark className="w-4 h-4 text-[#0F172A]" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider">
+                    SWARAJ FURNITURE
+                  </span>
+                </div>
+                <span className="font-mono text-xs font-bold text-[#3730A3] tabular-nums">
+                  ORDER #{mainOrderCode}
+                </span>
+              </div>
 
-                  {/* Sticker Body: Item ID, Product, Customer, Qty, Target Date + QR Code */}
-                  <div className="flex items-start justify-between gap-3 py-2.5">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-mono text-xl font-extrabold tracking-tight text-[#0F172A] tabular-nums leading-none">
-                        {sub.subOrderCode}
-                      </p>
-                      <p className="text-sm font-bold text-[#0F172A] leading-snug break-words">
-                        {sub.itemName}
-                      </p>
-                      <p className="text-xs font-semibold text-[#475569] truncate">
-                        Customer: <span className="text-[#0F172A]">{order.customerName}</span>
-                      </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono font-semibold text-[#475569] tabular-nums pt-0.5">
-                        <span>Qty: {sub.quantity}</span>
-                        <span>Target: {order.targetDate}</span>
-                      </div>
-                    </div>
-
-                    <div className="border border-[#CBD5E1] rounded-lg p-1 bg-white shrink-0">
-                      <QrCodeImage value={sub.subOrderCode} size={82} />
-                    </div>
+              {/* Sticker Main Order Summary + Single Main Order QR Code */}
+              <div className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="font-mono text-2xl font-extrabold tracking-tight text-[#0F172A] tabular-nums leading-none">
+                    Order #{mainOrderCode}
+                  </p>
+                  <p className="text-xs sm:text-sm font-semibold text-[#475569] break-words">
+                    Customer:{' '}
+                    <span className="font-bold text-[#0F172A]">{order.customerName}</span>
+                  </p>
+                  <div className="rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] px-2.5 py-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono font-bold text-[#0F172A] tabular-nums">
+                    <span>Target: {order.targetDate}</span>
+                    <span className="text-[#CBD5E1]">|</span>
+                    <span>Items: {items.length}</span>
+                    <span className="text-[#CBD5E1]">|</span>
+                    <span>Total Qty: {totalQty}</span>
                   </div>
+                </div>
 
-                  {/* Sticker Scannable Linear Barcode Footer */}
-                  <div className="pt-2 border-t border-dashed border-[#CBD5E1] flex justify-center">
-                    <Code128Barcode value={sub.subOrderCode} height={36} className="w-full" />
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+                <div className="border border-[#CBD5E1] rounded-lg p-1.5 bg-white shrink-0 flex flex-col items-center">
+                  <QrCodeImage value={mainOrderCode} size={84} />
+                  <span className="mt-1 font-mono text-[10px] font-bold text-[#0F172A] tabular-nums leading-none">
+                    #{mainOrderCode}
+                  </span>
+                </div>
+              </div>
+
+              {/* Consolidated Sub-Orders / Items List with Structured Specs */}
+              <div className="pb-3">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1.5">
+                  <span>
+                    Order Items ({items.length} Sub-Order{items.length === 1 ? '' : 's'})
+                  </span>
+                  <span className="font-mono text-[#B45309] tabular-nums">
+                    Total Qty: {totalQty}
+                  </span>
+                </div>
+
+                <div className="rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] divide-y divide-[#E2E8F0]">
+                  {items.length === 0 ? (
+                    <p className="px-3 py-2.5 text-xs text-[#64748B] text-center">
+                      No sub-order items listed.
+                    </p>
+                  ) : (
+                    items.map((sub) => {
+                      const specLine = buildStickerSpecLine(sub);
+                      const fabricLine = buildStickerFabricLine(sub);
+                      return (
+                        <div key={sub.id} className="px-2.5 py-2 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0 flex items-baseline gap-1.5">
+                              <span className="font-mono font-bold text-[#3730A3] tabular-nums shrink-0">
+                                {sub.subOrderCode}:
+                              </span>
+                              {sub.productId?.trim() && (
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-white border border-[#CBD5E1] text-[#0F172A] shrink-0">
+                                  {sub.productId.trim()}
+                                </span>
+                              )}
+                              <span className="font-bold text-[#0F172A] truncate">
+                                {sub.itemName}
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-[#0F172A] tabular-nums shrink-0">
+                              (Qty: {sub.quantity})
+                            </span>
+                          </div>
+                          {specLine && (
+                            <p className="text-[10px] font-semibold text-[#475569] truncate">
+                              {specLine}
+                            </p>
+                          )}
+                          {fabricLine && (
+                            <p className="text-[10px] font-semibold text-[#3730A3] truncate">
+                              {fabricLine}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Sticker Scannable Linear Barcode Footer (Encodes Main Order ID) */}
+              <div className="pt-2.5 border-t border-dashed border-[#CBD5E1] flex justify-center">
+                <Code128Barcode value={mainOrderCode} height={38} className="w-full max-w-[280px]" />
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </div>

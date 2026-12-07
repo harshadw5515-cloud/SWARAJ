@@ -31,8 +31,10 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
+  buildFabricSummary,
   canModifyExistingOrder,
   isPhotoRequiredForTransition,
+  normalizeFabricValue,
   type AssemblyLog,
   type FactoryRole,
   type FactorySession,
@@ -497,7 +499,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       orderNo: String(d.orderNo ?? ''),
       customerName: String(d.customerName ?? ''),
       subOrderCode: String(d.subOrderCode ?? ''),
+      productId: typeof d.productId === 'string' ? d.productId : '',
       itemName: String(d.itemName ?? ''),
+      size: typeof d.size === 'string' ? d.size : '',
+      woodType: typeof d.woodType === 'string' ? d.woodType : '',
       quantity: typeof d.quantity === 'number' ? d.quantity : 1,
       stage: (['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered'].includes(String(d.stage))
         ? String(d.stage)
@@ -505,6 +510,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       history: Array.isArray(d.history) ? d.history.map((h) => String(h)) : [],
       polishSpec: typeof d.polishSpec === 'string' ? d.polishSpec : '',
       cushionSpec: typeof d.cushionSpec === 'string' ? d.cushionSpec : '',
+      fabricBody: typeof d.fabricBody === 'string' ? d.fabricBody : '',
+      fabricSeat: typeof d.fabricSeat === 'string' ? d.fabricSeat : '',
+      fabricPillow: typeof d.fabricPillow === 'string' ? d.fabricPillow : '',
+      fabricLoad: typeof d.fabricLoad === 'string' ? d.fabricLoad : '',
       specialNote: typeof d.specialNote === 'string' ? d.specialNote : '',
       referencePhoto: typeof d.referencePhoto === 'string' ? d.referencePhoto : '',
       createdByUid: String(d.createdByUid ?? ''),
@@ -921,12 +930,51 @@ export async function deleteStockLog(logId: string): Promise<void> {
 }
 
 export interface NewSubOrderDraft {
+  productId: string;
   itemName: string;
+  size: string;
+  woodType: string;
   quantity: number;
   polishSpec: string;
-  cushionSpec: string;
+  fabricBody: string;
+  fabricSeat: string;
+  fabricPillow: string;
+  fabricLoad: string;
+  cushionSpec?: string;
   specialNote: string;
   referencePhoto: string;
+}
+
+function sanitizeSubOrderSpecs(draft: NewSubOrderDraft) {
+  const fabricBody = clampString(normalizeFabricValue(draft.fabricBody), 120);
+  const fabricSeat = clampString(normalizeFabricValue(draft.fabricSeat), 120);
+  const fabricPillow = clampString(normalizeFabricValue(draft.fabricPillow), 120);
+  const fabricLoad = clampString(normalizeFabricValue(draft.fabricLoad), 120);
+  const cushionSpec = clampString(
+    buildFabricSummary({
+      fabricBody,
+      fabricSeat,
+      fabricPillow,
+      fabricLoad,
+      cushionSpec: draft.cushionSpec,
+    }),
+    200
+  );
+  return {
+    productId: clampString(draft.productId || '', 60),
+    itemName: clampString(draft.itemName, 120),
+    size: clampString(draft.size || '', 120),
+    woodType: clampString(draft.woodType || '', 80),
+    quantity: Math.max(1, Math.min(100000, Math.floor(draft.quantity))),
+    polishSpec: clampString(draft.polishSpec || '', 200),
+    cushionSpec,
+    fabricBody,
+    fabricSeat,
+    fabricPillow,
+    fabricLoad,
+    specialNote: clampString(draft.specialNote || '', 600),
+    referencePhoto: (draft.referencePhoto || '').slice(0, 200000),
+  };
 }
 
 export function deriveOrderStatus(stages: SubOrderStage[]): OrderStatus {
@@ -976,8 +1024,7 @@ export async function createOrderWithSubOrders(
       const suffix = String.fromCharCode(65 + (idx % 26)) + (idx >= 26 ? String(Math.floor(idx / 26)) : '');
       const subCode = clampString(`${cleanOrderNo}-${suffix}`, 50);
       const historyEntry = clampString(`${timestampLabel} | ${cleanActorEmail} | Order Created (Awaiting)`, 240);
-      const cleanNote = clampString(item.specialNote || '', 600);
-      const cleanPhoto = (item.referencePhoto || '').slice(0, 200000);
+      const specs = sanitizeSubOrderSpecs(item);
 
       batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subId), {
         workspaceId: WORKSPACE_ID,
@@ -985,14 +1032,9 @@ export async function createOrderWithSubOrders(
         orderNo: cleanOrderNo,
         customerName: cleanCustomer,
         subOrderCode: subCode,
-        itemName: clampString(item.itemName, 120),
-        quantity: Math.max(1, Math.min(100000, Math.floor(item.quantity))),
+        ...specs,
         stage: 'Awaiting',
         history: [historyEntry],
-        polishSpec: clampString(item.polishSpec || '', 200),
-        cushionSpec: clampString(item.cushionSpec || '', 200),
-        specialNote: cleanNote,
-        referencePhoto: cleanPhoto,
         createdByUid: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1009,8 +1051,8 @@ export async function createOrderWithSubOrders(
         actorName: cleanActorName,
         actorEmail: cleanActorEmail,
         actorRole: session.role,
-        note: cleanNote,
-        handoverPhoto: cleanPhoto,
+        note: specs.specialNote,
+        handoverPhoto: specs.referencePhoto,
         createdByUid: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1048,8 +1090,7 @@ export async function addSubOrderToExistingOrder(
   const cleanActorEmail = clampString(session.email, 120);
   const cleanTimestamp = clampString(exactTimestampText, 60);
   const historyEntry = clampString(`${timestampLabel} | ${cleanActorEmail} | Order Created (Awaiting)`, 240);
-  const cleanNote = clampString(draft.specialNote || '', 600);
-  const cleanPhoto = (draft.referencePhoto || '').slice(0, 200000);
+  const specs = sanitizeSubOrderSpecs(draft);
 
   try {
     const batch = writeBatch(db);
@@ -1059,14 +1100,9 @@ export async function addSubOrderToExistingOrder(
       orderNo: clampString(order.orderNo, 40),
       customerName: clampString(order.customerName, 120),
       subOrderCode: subCode,
-      itemName: clampString(draft.itemName, 120),
-      quantity: Math.max(1, Math.min(100000, Math.floor(draft.quantity))),
+      ...specs,
       stage: 'Awaiting',
       history: [historyEntry],
-      polishSpec: clampString(draft.polishSpec || '', 200),
-      cushionSpec: clampString(draft.cushionSpec || '', 200),
-      specialNote: cleanNote,
-      referencePhoto: cleanPhoto,
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1083,8 +1119,8 @@ export async function addSubOrderToExistingOrder(
       actorName: cleanActorName,
       actorEmail: cleanActorEmail,
       actorRole: session.role,
-      note: cleanNote,
-      handoverPhoto: cleanPhoto,
+      note: specs.specialNote,
+      handoverPhoto: specs.referencePhoto,
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1100,6 +1136,28 @@ export async function addSubOrderToExistingOrder(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateSubOrderSpecs(
+  subOrder: SubOrderItem,
+  draft: NewSubOrderDraft,
+  session: FactorySession
+): Promise<void> {
+  if (!canModifyExistingOrder(session.role)) {
+    throw new Error(
+      `Order Locked: Existing order details and items cannot be edited by ${session.role} accounts.`
+    );
+  }
+  const path = `workspaces/${WORKSPACE_ID}/subOrders/${subOrder.id}`;
+  const specs = sanitizeSubOrderSpecs(draft);
+  try {
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subOrder.id), {
+      ...specs,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

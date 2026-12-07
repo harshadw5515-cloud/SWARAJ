@@ -12,18 +12,20 @@ import {
   TrendingUp,
   Wrench,
 } from 'lucide-react';
-import type {
-  AssemblyLog,
-  MachineItem,
-  MachineNote,
-  MaterialPart,
-  MaterialTemplate,
-  OrderItem,
-  ProductionDivision,
-  StockItem,
-  StockLog,
-  SubOrderItem,
-  WorkerItem,
+import {
+  buildFabricSummary,
+  hasActiveFabricSpec,
+  type AssemblyLog,
+  type MachineItem,
+  type MachineNote,
+  type MaterialPart,
+  type MaterialTemplate,
+  type OrderItem,
+  type ProductionDivision,
+  type StockItem,
+  type StockLog,
+  type SubOrderItem,
+  type WorkerItem,
 } from '../types';
 
 interface AnalyticsViewProps {
@@ -91,7 +93,7 @@ function classifyTextCategories(text: string): Set<WorkMaterialCategory> {
   const hits = new Set<WorkMaterialCategory>();
 
   if (
-    /\b(solid\s*wood|solidwood|teak|sagwan|sheesham|shisham|sal\s*wood|oak|walnut|mahogany|mango\s*wood|rubber\s*wood|wooden\s*leg|wood\s*frame|dining\s*table|chair|bed\s*frame|patti)\b/.test(
+    /\b(solid\s*wood|solidwood|beech|beechwood|teak|sagwan|sheesham|shisham|sal\s*wood|oak|walnut|mahogany|mango\s*wood|rubber\s*wood|wooden\s*leg|wood\s*frame|dining\s*table|chair|bed\s*frame|patti)\b/.test(
       lower
     )
   ) {
@@ -287,10 +289,14 @@ export function AnalyticsView({
     return (sub: SubOrderItem): WorkMaterialCategory[] => {
       const matchedTemplate = templateByLowerName.get(sub.itemName.trim().toLowerCase());
       const tplParts = matchedTemplate ? partsByTemplateId.get(matchedTemplate.id) || [] : [];
+      const activeFabric = buildFabricSummary(sub);
       const combinedText = [
+        sub.productId,
         sub.itemName,
+        sub.size,
+        sub.woodType,
         sub.polishSpec,
-        sub.cushionSpec,
+        activeFabric,
         sub.specialNote,
         matchedTemplate?.category || '',
         matchedTemplate?.notes || '',
@@ -299,7 +305,7 @@ export function AnalyticsView({
 
       const cats = classifyTextCategories(combinedText);
 
-      if (sub.cushionSpec.trim().length > 0 || sub.stage === 'Cushion') {
+      if (hasActiveFabricSpec(sub) || sub.stage === 'Cushion') {
         cats.add('Cushion / Fabric');
       }
       if (sub.polishSpec.trim().length > 0 && cats.size === 0) {
@@ -449,7 +455,7 @@ export function AnalyticsView({
         polishUnits += sub.quantity;
         polishLines += 1;
       }
-      if (sub.cushionSpec.trim() || sub.stage === 'Cushion') {
+      if (hasActiveFabricSpec(sub) || sub.stage === 'Cushion') {
         cushionUnits += sub.quantity;
         cushionLines += 1;
       }

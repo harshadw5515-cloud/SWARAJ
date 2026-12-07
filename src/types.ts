@@ -145,17 +145,64 @@ export interface SubOrderItem {
   orderNo: string;
   customerName: string;
   subOrderCode: string;
+  productId: string;
   itemName: string;
+  size: string;
+  woodType: string;
   quantity: number;
   stage: SubOrderStage;
   history: string[];
   polishSpec: string;
   cushionSpec: string;
+  fabricBody: string;
+  fabricSeat: string;
+  fabricPillow: string;
+  fabricLoad: string;
   specialNote: string;
   referencePhoto: string;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export function isFabricNA(value: string | undefined | null): boolean {
+  const cleaned = (value || '').trim().toUpperCase();
+  return cleaned.length === 0 || cleaned === 'N/A' || cleaned === 'NA' || cleaned === '-';
+}
+
+export function normalizeFabricValue(value: string | undefined | null): string {
+  const cleaned = (value || '').trim();
+  if (!cleaned || cleaned.toUpperCase() === 'NA' || cleaned.toUpperCase() === 'N/A') {
+    return 'N/A';
+  }
+  return cleaned;
+}
+
+export function buildFabricSummary(sub: {
+  fabricBody?: string;
+  fabricSeat?: string;
+  fabricPillow?: string;
+  fabricLoad?: string;
+  cushionSpec?: string;
+}): string {
+  const parts: string[] = [];
+  if (!isFabricNA(sub.fabricBody)) parts.push(`Body: ${sub.fabricBody!.trim()}`);
+  if (!isFabricNA(sub.fabricSeat)) parts.push(`Seat: ${sub.fabricSeat!.trim()}`);
+  if (!isFabricNA(sub.fabricPillow)) parts.push(`Pillow: ${sub.fabricPillow!.trim()}`);
+  if (!isFabricNA(sub.fabricLoad)) parts.push(`Load: ${sub.fabricLoad!.trim()}`);
+  if (parts.length > 0) return parts.join(' | ');
+  if (sub.cushionSpec && !isFabricNA(sub.cushionSpec)) return sub.cushionSpec.trim();
+  return '';
+}
+
+export function hasActiveFabricSpec(sub: {
+  fabricBody?: string;
+  fabricSeat?: string;
+  fabricPillow?: string;
+  fabricLoad?: string;
+  cushionSpec?: string;
+}): boolean {
+  return buildFabricSummary(sub).length > 0;
 }
 
 export interface TimelineEvent {

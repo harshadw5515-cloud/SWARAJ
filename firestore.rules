@@ -182,18 +182,25 @@ service cloud.firestore {
 
     function isValidSubOrder(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'itemName', 'quantity', 'stage', 'history', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'itemName', 'quantity', 'stage', 'history', 'polishSpec', 'cushionSpec', 'specialNote', 'referencePhoto', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'productId', 'itemName', 'size', 'woodType', 'quantity', 'stage', 'history', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.orderId)
         && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
         && data.subOrderCode is string && data.subOrderCode.size() >= 1 && data.subOrderCode.size() <= 50
+        && (!('productId' in data) || (data.productId is string && data.productId.size() <= 60))
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && (!('size' in data) || (data.size is string && data.size.size() <= 120))
+        && (!('woodType' in data) || (data.woodType is string && data.woodType.size() <= 80))
         && data.quantity is int && data.quantity >= 1 && data.quantity <= 100000
         && data.stage is string && data.stage in ['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered']
         && isValidHistoryList(data.history)
         && (!('polishSpec' in data) || (data.polishSpec is string && data.polishSpec.size() <= 200))
         && (!('cushionSpec' in data) || (data.cushionSpec is string && data.cushionSpec.size() <= 200))
+        && (!('fabricBody' in data) || (data.fabricBody is string && data.fabricBody.size() <= 120))
+        && (!('fabricSeat' in data) || (data.fabricSeat is string && data.fabricSeat.size() <= 120))
+        && (!('fabricPillow' in data) || (data.fabricPillow is string && data.fabricPillow.size() <= 120))
+        && (!('fabricLoad' in data) || (data.fabricLoad is string && data.fabricLoad.size() <= 120))
         && (!('specialNote' in data) || (data.specialNote is string && data.specialNote.size() <= 600))
         && (!('referencePhoto' in data) || (data.referencePhoto is string && data.referencePhoto.size() <= 200000))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
@@ -545,7 +552,7 @@ service cloud.firestore {
             ) ||
             (
               existing().stage != 'Delivered' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'quantity', 'subOrderCode', 'polishSpec', 'cushionSpec', 'specialNote', 'referencePhoto', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['productId', 'itemName', 'size', 'woodType', 'quantity', 'subOrderCode', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'updatedAt'])
             )
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(subOrderId) && isMainWorkspace(workspaceId);
