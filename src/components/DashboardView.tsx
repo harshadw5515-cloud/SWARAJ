@@ -608,16 +608,8 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Unified Role Context Footer */}
-      <div className="mt-5 px-4 sm:px-5 py-3.5 rounded-2xl bg-white border border-[#CBD5E1] text-xs text-[#475569] flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <span>
-          Signed in as <strong className="text-[#0F172A]">{session.role}</strong>
-          {session.role === 'Marketing' && ' — Read-Only access to Stock Inventory and Orders'}
-          {session.role === 'Office' && ' — Order creation & order viewing enabled'}
-          {['Production', 'Polish', 'Cushion', 'Dispatch'].includes(session.role) &&
-            ' — Order stage handover actions enabled'}
-          {session.role === 'Admin' && ' — Full administrative access across all modules'}
-        </span>
+      {/* Minimal Brand Footer */}
+      <div className="mt-5 px-4 sm:px-5 py-3 rounded-2xl bg-white border border-[#CBD5E1] text-xs flex items-center justify-end shadow-xs">
         <span className="text-[#0F172A] font-bold tracking-tight">SWARAJ FURNITURE</span>
       </div>
     </div>
