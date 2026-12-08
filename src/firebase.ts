@@ -9,6 +9,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   enableNetwork,
   getDoc,
@@ -43,6 +44,7 @@ import {
   type MachineNote,
   type MachineType,
   type MaterialPart,
+  type MaterialScaleMode,
   type MaterialTemplate,
   type OrderItem,
   type OrderStatus,
@@ -561,6 +563,15 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       itemName: String(d.itemName ?? ''),
       category: String(d.category ?? ''),
       standardSize: String(d.standardSize ?? ''),
+      baseDim1:
+        typeof d.baseDim1 === 'number' && Number.isFinite(d.baseDim1) && d.baseDim1 > 0
+          ? d.baseDim1
+          : undefined,
+      baseDim2:
+        typeof d.baseDim2 === 'number' && Number.isFinite(d.baseDim2) && d.baseDim2 > 0
+          ? d.baseDim2
+          : undefined,
+      dimUnit: typeof d.dimUnit === 'string' && d.dimUnit.trim() ? d.dimUnit.trim() : undefined,
       notes: String(d.notes ?? ''),
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
@@ -580,6 +591,9 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       sizeSpec: String(d.sizeSpec ?? ''),
       qtyPerUnit: typeof d.qtyPerUnit === 'number' ? d.qtyPerUnit : 1,
       unit: String(d.unit ?? 'pcs'),
+      scaleMode: (['length', 'width', 'both', 'fixed'].includes(String(d.scaleMode))
+        ? String(d.scaleMode)
+        : 'fixed') as MaterialScaleMode,
       sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : 0,
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
@@ -1282,12 +1296,16 @@ export interface MaterialPartDraft {
   sizeSpec: string;
   qtyPerUnit: number;
   unit: string;
+  scaleMode: MaterialScaleMode;
 }
 
 export interface MaterialTemplateDraft {
   itemName: string;
   category: string;
   standardSize: string;
+  baseDim1?: number;
+  baseDim2?: number;
+  dimUnit?: string;
   notes: string;
   parts: MaterialPartDraft[];
 }
@@ -1296,6 +1314,19 @@ function sanitizePositiveNumber(val: number): number {
   const num = Number.isFinite(val) ? val : 1;
   const clamped = Math.max(0.01, Math.min(100000, num));
   return Math.round(clamped * 1000) / 1000;
+}
+
+function sanitizeOptionalBaseDim(val?: number): number | undefined {
+  if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return undefined;
+  const clamped = Math.max(0.01, Math.min(10000, val));
+  return Math.round(clamped * 1000) / 1000;
+}
+
+function normalizeScaleMode(mode?: string): MaterialScaleMode {
+  if (mode === 'length' || mode === 'width' || mode === 'both' || mode === 'fixed') {
+    return mode;
+  }
+  return 'fixed';
 }
 
 export async function saveMaterialTemplateWithParts(
@@ -1310,6 +1341,9 @@ export async function saveMaterialTemplateWithParts(
   const cleanCategory = clampString(draft.category, 60);
   const cleanSize = clampString(draft.standardSize, 120);
   const cleanNotes = clampString(draft.notes, 400);
+  const cleanBaseDim1 = sanitizeOptionalBaseDim(draft.baseDim1);
+  const cleanBaseDim2 = sanitizeOptionalBaseDim(draft.baseDim2);
+  const cleanDimUnit = clampString(draft.dimUnit || '', 16);
   const validParts = draft.parts
     .filter((p) => p.partName.trim().length > 0 && p.materialName.trim().length > 0)
     .slice(0, 50);
@@ -1327,11 +1361,14 @@ export async function saveMaterialTemplateWithParts(
         itemName: cleanItemName,
         category: cleanCategory,
         standardSize: cleanSize,
+        baseDim1: cleanBaseDim1 !== undefined ? cleanBaseDim1 : deleteField(),
+        baseDim2: cleanBaseDim2 !== undefined ? cleanBaseDim2 : deleteField(),
+        dimUnit: cleanDimUnit ? cleanDimUnit : deleteField(),
         notes: cleanNotes,
         updatedAt: serverTimestamp(),
       });
     } else {
-      batch.set(tplRef, {
+      const createPayload: Record<string, unknown> = {
         workspaceId: WORKSPACE_ID,
         itemName: cleanItemName,
         category: cleanCategory,
@@ -1340,7 +1377,11 @@ export async function saveMaterialTemplateWithParts(
         createdByUid: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (cleanBaseDim1 !== undefined) createPayload.baseDim1 = cleanBaseDim1;
+      if (cleanBaseDim2 !== undefined) createPayload.baseDim2 = cleanBaseDim2;
+      if (cleanDimUnit) createPayload.dimUnit = cleanDimUnit;
+      batch.set(tplRef, createPayload);
     }
 
     const keptIds = new Set<string>();
@@ -1352,6 +1393,7 @@ export async function saveMaterialTemplateWithParts(
       const cleanSizeSpec = clampString(part.sizeSpec || '', 120);
       const cleanQty = sanitizePositiveNumber(part.qtyPerUnit);
       const cleanUnit = clampString(part.unit || 'pcs', 24) || 'pcs';
+      const cleanScaleMode = normalizeScaleMode(part.scaleMode);
       const sortOrder = Math.max(0, Math.min(100, idx));
 
       if (part.id && existingSet.has(part.id)) {
@@ -1362,6 +1404,7 @@ export async function saveMaterialTemplateWithParts(
           sizeSpec: cleanSizeSpec,
           qtyPerUnit: cleanQty,
           unit: cleanUnit,
+          scaleMode: cleanScaleMode,
           sortOrder,
           updatedAt: serverTimestamp(),
         });
@@ -1375,6 +1418,7 @@ export async function saveMaterialTemplateWithParts(
           sizeSpec: cleanSizeSpec,
           qtyPerUnit: cleanQty,
           unit: cleanUnit,
+          scaleMode: cleanScaleMode,
           sortOrder,
           createdByUid: uid,
           createdAt: serverTimestamp(),

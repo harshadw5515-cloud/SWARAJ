@@ -224,12 +224,17 @@ export interface TimelineEvent {
   updatedAt: Date;
 }
 
+export type MaterialScaleMode = 'length' | 'width' | 'both' | 'fixed';
+
 export interface MaterialTemplate {
   id: string;
   workspaceId: string;
   itemName: string;
   category: string;
   standardSize: string;
+  baseDim1?: number;
+  baseDim2?: number;
+  dimUnit?: string;
   notes: string;
   createdByUid: string;
   createdAt: Date;
@@ -245,6 +250,7 @@ export interface MaterialPart {
   sizeSpec: string;
   qtyPerUnit: number;
   unit: string;
+  scaleMode: MaterialScaleMode;
   sortOrder: number;
   createdByUid: string;
   createdAt: Date;

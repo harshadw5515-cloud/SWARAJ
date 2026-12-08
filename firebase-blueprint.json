@@ -625,6 +625,16 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "baseDim1": {
+          "type": "number"
+        },
+        "baseDim2": {
+          "type": "number"
+        },
+        "dimUnit": {
+          "type": "string",
+          "maxLength": 16
+        },
         "notes": {
           "type": "string",
           "maxLength": 400
@@ -692,6 +702,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 24
+        },
+        "scaleMode": {
+          "type": "string",
+          "enum": ["length", "width", "both", "fixed"]
         },
         "sortOrder": {
           "type": "integer"

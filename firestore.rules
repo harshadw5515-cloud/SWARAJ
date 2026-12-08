@@ -235,11 +235,14 @@ service cloud.firestore {
 
     function isValidMaterialTemplate(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'itemName', 'category', 'standardSize', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'itemName', 'category', 'standardSize', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'itemName', 'category', 'standardSize', 'baseDim1', 'baseDim2', 'dimUnit', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
         && data.category is string && data.category.size() <= 60
         && data.standardSize is string && data.standardSize.size() >= 1 && data.standardSize.size() <= 120
+        && (!('baseDim1' in data) || ((data.baseDim1 is int || data.baseDim1 is float) && data.baseDim1 > 0 && data.baseDim1 <= 10000))
+        && (!('baseDim2' in data) || ((data.baseDim2 is int || data.baseDim2 is float) && data.baseDim2 > 0 && data.baseDim2 <= 10000))
+        && (!('dimUnit' in data) || (data.dimUnit is string && data.dimUnit.size() <= 16))
         && data.notes is string && data.notes.size() <= 400
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
@@ -248,7 +251,7 @@ service cloud.firestore {
 
     function isValidMaterialPart(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.templateId)
         && data.partName is string && data.partName.size() >= 1 && data.partName.size() <= 100
@@ -256,6 +259,7 @@ service cloud.firestore {
         && data.sizeSpec is string && data.sizeSpec.size() <= 120
         && (data.qtyPerUnit is int || data.qtyPerUnit is float) && data.qtyPerUnit > 0 && data.qtyPerUnit <= 100000
         && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && (!('scaleMode' in data) || (data.scaleMode is string && data.scaleMode in ['length', 'width', 'both', 'fixed']))
         && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
@@ -598,7 +602,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'category', 'standardSize', 'notes', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'category', 'standardSize', 'baseDim1', 'baseDim2', 'dimUnit', 'notes', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(templateId) && isMainWorkspace(workspaceId);
       }
@@ -628,7 +632,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(partId) && isMainWorkspace(workspaceId);
       }

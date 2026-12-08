@@ -9,8 +9,10 @@ import {
   Pencil,
   Plus,
   Printer,
+  RotateCcw,
   Ruler,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   canManageMaterials,
   type FactorySession,
   type MaterialPart,
+  type MaterialScaleMode,
   type MaterialTemplate,
 } from '../types';
 import type { ConfirmDialogState } from './Overlays';
@@ -41,9 +44,18 @@ interface MaterialCalculatorViewProps {
 
 const UNIT_PRESETS = ['pcs', 'ft', 'in', 'rft', 'sqft', 'sheets', 'm', 'kg', 'ltr', 'sets'];
 
+const DIM_UNIT_PRESETS = ['ft', 'in', 'cm', 'mm', 'm'];
+
 const CATEGORY_PRESETS = ['Dining', 'Sofa', 'Bed', 'Wardrobe', 'Chair', 'Table', 'Storage', 'Other'];
 
 const QUICK_QTY_OPTIONS = [1, 2, 3, 5, 10];
+
+const SCALE_MODE_OPTIONS: { value: MaterialScaleMode; label: string; shortLabel: string }[] = [
+  { value: 'length', label: 'Length (Front/Back)', shortLabel: 'Length (Front/Back)' },
+  { value: 'width', label: 'Width/Depth (Side)', shortLabel: 'Width/Depth (Side)' },
+  { value: 'both', label: 'Both (L & W)', shortLabel: 'Both (L & W)' },
+  { value: 'fixed', label: 'Fixed (1×)', shortLabel: 'Fixed' },
+];
 
 interface StarterPreset {
   label: string;
@@ -57,6 +69,9 @@ const STARTER_PRESETS: StarterPreset[] = [
       itemName: 'Dining Table (6-Seater)',
       category: 'Dining',
       standardSize: '6 ft x 3 ft x 30 in',
+      baseDim1: 6,
+      baseDim2: 3,
+      dimUnit: 'ft',
       notes: 'Standard solidwood dining table structure',
       parts: [
         {
@@ -65,6 +80,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '30 in x 3 in x 3 in',
           qtyPerUnit: 4,
           unit: 'pcs',
+          scaleMode: 'fixed',
         },
         {
           partName: 'Long Side Patti',
@@ -72,6 +88,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '66 in x 4 in x 1 in',
           qtyPerUnit: 2,
           unit: 'pcs',
+          scaleMode: 'length',
         },
         {
           partName: 'Short Side Patti',
@@ -79,6 +96,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '30 in x 4 in x 1 in',
           qtyPerUnit: 2,
           unit: 'pcs',
+          scaleMode: 'width',
         },
         {
           partName: 'Table Top Plank',
@@ -86,6 +104,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '72 in x 36 in',
           qtyPerUnit: 1,
           unit: 'sheets',
+          scaleMode: 'both',
         },
       ],
     },
@@ -96,6 +115,9 @@ const STARTER_PRESETS: StarterPreset[] = [
       itemName: 'Sofa (3-Seater Standard)',
       category: 'Sofa',
       standardSize: '7 ft x 3 ft x 32 in',
+      baseDim1: 7,
+      baseDim2: 3,
+      dimUnit: 'ft',
       notes: 'Standard 3-seater frame with handle & upholstery material',
       parts: [
         {
@@ -104,6 +126,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '78 in x 4 in x 1.5 in',
           qtyPerUnit: 2,
           unit: 'pcs',
+          scaleMode: 'length',
         },
         {
           partName: 'Handle / Armrest',
@@ -111,6 +134,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '30 in x 24 in',
           qtyPerUnit: 2,
           unit: 'pcs',
+          scaleMode: 'fixed',
         },
         {
           partName: 'Side Panel',
@@ -118,6 +142,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '30 in x 18 in',
           qtyPerUnit: 2,
           unit: 'pcs',
+          scaleMode: 'width',
         },
         {
           partName: 'Seat Cushion Foam',
@@ -125,6 +150,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '72 in x 26 in x 5 in',
           qtyPerUnit: 1,
           unit: 'pcs',
+          scaleMode: 'both',
         },
         {
           partName: 'Outer Upholstery',
@@ -132,6 +158,7 @@ const STARTER_PRESETS: StarterPreset[] = [
           sizeSpec: '54 in width roll',
           qtyPerUnit: 7.5,
           unit: 'm',
+          scaleMode: 'both',
         },
       ],
     },
@@ -145,6 +172,7 @@ function createEmptyPartDraft(): MaterialPartDraft {
     sizeSpec: '',
     qtyPerUnit: 1,
     unit: 'pcs',
+    scaleMode: 'fixed',
   };
 }
 
@@ -153,6 +181,9 @@ function createEmptyTemplateDraft(): MaterialTemplateDraft {
     itemName: '',
     category: 'Dining',
     standardSize: '',
+    baseDim1: undefined,
+    baseDim2: undefined,
+    dimUnit: 'ft',
     notes: '',
     parts: [createEmptyPartDraft()],
   };
@@ -161,6 +192,117 @@ function createEmptyTemplateDraft(): MaterialTemplateDraft {
 function formatQty(val: number): string {
   const rounded = Math.round(val * 1000) / 1000;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function formatRatio(val: number): string {
+  const rounded = Math.round(val * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function parseDimensionsFromText(text: string): {
+  dim1?: number;
+  dim2?: number;
+  unit?: string;
+} {
+  const matches = Array.from(text.matchAll(/(\d+(?:\.\d+)?)\s*(ft|in|cm|mm|m)?/gi));
+  const positiveNums = matches
+    .map((m) => ({
+      val: parseFloat(m[1]),
+      unit: m[2] ? m[2].toLowerCase() : undefined,
+    }))
+    .filter((entry) => Number.isFinite(entry.val) && entry.val > 0);
+
+  return {
+    dim1: positiveNums[0]?.val,
+    dim2: positiveNums[1]?.val,
+    unit: positiveNums[0]?.unit || positiveNums[1]?.unit,
+  };
+}
+
+function getTemplateBaseDimensions(tpl: MaterialTemplate): {
+  baseDim1: number;
+  baseDim2: number;
+  dimUnit: string;
+  hasExplicitOrParsedBase: boolean;
+} {
+  const parsed = parseDimensionsFromText(tpl.standardSize || '');
+  const dim1 =
+    typeof tpl.baseDim1 === 'number' && tpl.baseDim1 > 0
+      ? tpl.baseDim1
+      : parsed.dim1 && parsed.dim1 > 0
+        ? parsed.dim1
+        : 1;
+  const dim2 =
+    typeof tpl.baseDim2 === 'number' && tpl.baseDim2 > 0
+      ? tpl.baseDim2
+      : parsed.dim2 && parsed.dim2 > 0
+        ? parsed.dim2
+        : 1;
+  const unit = tpl.dimUnit || parsed.unit || 'ft';
+  const hasExplicitOrParsedBase = Boolean(
+    (tpl.baseDim1 && tpl.baseDim2) || (parsed.dim1 && parsed.dim2)
+  );
+  return { baseDim1: dim1, baseDim2: dim2, dimUnit: unit, hasExplicitOrParsedBase };
+}
+
+function scaleCutSizeSpec(
+  sizeSpec: string,
+  mode: MaterialScaleMode,
+  lenRatio: number,
+  widRatio: number
+): { scaledSpec: string; changed: boolean } {
+  const trimmed = sizeSpec.trim();
+  if (!trimmed || mode === 'fixed') {
+    return { scaledSpec: trimmed, changed: false };
+  }
+  const lenChanged = Math.abs(lenRatio - 1) > 0.0001;
+  const widChanged = Math.abs(widRatio - 1) > 0.0001;
+  if (mode === 'length' && !lenChanged) return { scaledSpec: trimmed, changed: false };
+  if (mode === 'width' && !widChanged) return { scaledSpec: trimmed, changed: false };
+  if (mode === 'both' && !lenChanged && !widChanged) {
+    return { scaledSpec: trimmed, changed: false };
+  }
+
+  let numIndex = 0;
+  let didScale = false;
+  const scaled = trimmed.replace(/\d+(?:\.\d+)?/g, (raw) => {
+    const idx = numIndex++;
+    const num = parseFloat(raw);
+    if (!Number.isFinite(num) || num <= 0) return raw;
+    if (mode === 'length' && idx === 0 && lenChanged) {
+      didScale = true;
+      return formatQty(num * lenRatio);
+    }
+    if (mode === 'width' && idx === 0 && widChanged) {
+      didScale = true;
+      return formatQty(num * widRatio);
+    }
+    if (mode === 'both') {
+      if (idx === 0 && lenChanged) {
+        didScale = true;
+        return formatQty(num * lenRatio);
+      }
+      if (idx === 1 && widChanged) {
+        didScale = true;
+        return formatQty(num * widRatio);
+      }
+    }
+    return raw;
+  });
+
+  return { scaledSpec: scaled, changed: didScale && scaled !== trimmed };
+}
+
+interface ComputedScaledPart {
+  part: MaterialPart;
+  effectiveScaleMode: MaterialScaleMode;
+  isOverridden: boolean;
+  qtyFactor: number;
+  ratioText: string;
+  scaledSizeSpec: string;
+  sizeSpecChanged: boolean;
+  scaledPerUnit: number;
+  scaledTotal: number;
 }
 
 interface ConsolidatedMaterialRow {
@@ -188,6 +330,11 @@ export function MaterialCalculatorView({
   const [search, setSearch] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [multiplierQty, setMultiplierQty] = useState<number>(2);
+  const [customDim1Input, setCustomDim1Input] = useState<string>('');
+  const [customDim2Input, setCustomDim2Input] = useState<string>('');
+  const [partScaleOverrides, setPartScaleOverrides] = useState<Record<string, MaterialScaleMode>>(
+    {}
+  );
   const [batchQuantities, setBatchQuantities] = useState<Record<string, number>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -260,32 +407,130 @@ export function MaterialCalculatorView({
     [activeTemplate, partsByTemplateId]
   );
 
+  const activeBaseDims = useMemo(
+    () =>
+      activeTemplate
+        ? getTemplateBaseDimensions(activeTemplate)
+        : { baseDim1: 1, baseDim2: 1, dimUnit: 'ft', hasExplicitOrParsedBase: false },
+    [activeTemplate]
+  );
+
+  // Reset non-destructive custom size & mode overrides when switching item or when saved base size changes
+  useEffect(() => {
+    if (!activeTemplate) {
+      setCustomDim1Input('');
+      setCustomDim2Input('');
+      setPartScaleOverrides({});
+      return;
+    }
+    setCustomDim1Input(formatQty(activeBaseDims.baseDim1));
+    setCustomDim2Input(formatQty(activeBaseDims.baseDim2));
+    setPartScaleOverrides({});
+  }, [
+    activeTemplate?.id,
+    activeBaseDims.baseDim1,
+    activeBaseDims.baseDim2,
+  ]);
+
+  const customDim1 = useMemo(() => {
+    const parsed = parseFloat(customDim1Input);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : activeBaseDims.baseDim1;
+  }, [customDim1Input, activeBaseDims.baseDim1]);
+
+  const customDim2 = useMemo(() => {
+    const parsed = parseFloat(customDim2Input);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : activeBaseDims.baseDim2;
+  }, [customDim2Input, activeBaseDims.baseDim2]);
+
+  const lenRatio = activeBaseDims.baseDim1 > 0 ? customDim1 / activeBaseDims.baseDim1 : 1;
+  const widRatio = activeBaseDims.baseDim2 > 0 ? customDim2 / activeBaseDims.baseDim2 : 1;
+  const bothRatio = lenRatio * widRatio;
+  const isCustomSizeActive =
+    Math.abs(lenRatio - 1) > 0.0001 || Math.abs(widRatio - 1) > 0.0001;
+  const hasScaleOverrides = Object.keys(partScaleOverrides).length > 0;
+
+  const computedScaledParts = useMemo<ComputedScaledPart[]>(() => {
+    return activeParts.map((part) => {
+      const savedMode = part.scaleMode || 'fixed';
+      const override = partScaleOverrides[part.id];
+      const effectiveScaleMode = override ?? savedMode;
+      const isOverridden = Boolean(override && override !== savedMode);
+
+      let qtyFactor = 1;
+      let ratioText = 'Fixed · 1×';
+      if (effectiveScaleMode === 'length') {
+        qtyFactor = lenRatio;
+        ratioText = `L ${formatQty(customDim1)}/${formatQty(activeBaseDims.baseDim1)} (${formatRatio(lenRatio)}×)`;
+      } else if (effectiveScaleMode === 'width') {
+        qtyFactor = widRatio;
+        ratioText = `W ${formatQty(customDim2)}/${formatQty(activeBaseDims.baseDim2)} (${formatRatio(widRatio)}×)`;
+      } else if (effectiveScaleMode === 'both') {
+        qtyFactor = bothRatio;
+        ratioText = `L×W (${formatRatio(bothRatio)}×)`;
+      }
+
+      const { scaledSpec, changed: sizeSpecChanged } = scaleCutSizeSpec(
+        part.sizeSpec || '',
+        effectiveScaleMode,
+        lenRatio,
+        widRatio
+      );
+
+      const scaledPerUnit = part.qtyPerUnit * qtyFactor;
+      const scaledTotal = scaledPerUnit * multiplierQty;
+
+      return {
+        part,
+        effectiveScaleMode,
+        isOverridden,
+        qtyFactor,
+        ratioText,
+        scaledSizeSpec: scaledSpec,
+        sizeSpecChanged,
+        scaledPerUnit,
+        scaledTotal,
+      };
+    });
+  }, [
+    activeParts,
+    partScaleOverrides,
+    lenRatio,
+    widRatio,
+    bothRatio,
+    customDim1,
+    customDim2,
+    activeBaseDims.baseDim1,
+    activeBaseDims.baseDim2,
+    multiplierQty,
+  ]);
+
   // Consolidated totals for Single Item mode (grouped by materialName + unit)
   const singleConsolidated = useMemo<ConsolidatedMaterialRow[]>(() => {
     const map = new Map<string, ConsolidatedMaterialRow>();
-    activeParts.forEach((part) => {
+    computedScaledParts.forEach((entry) => {
+      const { part, scaledSizeSpec, scaledPerUnit, scaledTotal, ratioText } = entry;
       const key = `${part.materialName.trim().toLowerCase()}__${part.unit.trim().toLowerCase()}`;
       const existing = map.get(key);
-      const partTotal = part.qtyPerUnit * multiplierQty;
-      const specSuffix = part.sizeSpec ? ` (${part.sizeSpec})` : '';
-      const pieceDesc = `${part.partName}${specSuffix}: ${formatQty(partTotal)} ${part.unit}`;
+      const specSuffix = scaledSizeSpec ? ` (${scaledSizeSpec})` : '';
+      const ratioSuffix = isCustomSizeActive ? ` [${ratioText}]` : '';
+      const pieceDesc = `${part.partName}${specSuffix}${ratioSuffix}: ${formatQty(scaledTotal)} ${part.unit}`;
       if (existing) {
-        existing.perUnitTotal += part.qtyPerUnit;
-        existing.grandTotal += partTotal;
+        existing.perUnitTotal += scaledPerUnit;
+        existing.grandTotal += scaledTotal;
         existing.breakdown.push(pieceDesc);
       } else {
         map.set(key, {
           key,
           materialName: part.materialName,
           unit: part.unit,
-          perUnitTotal: part.qtyPerUnit,
-          grandTotal: partTotal,
+          perUnitTotal: scaledPerUnit,
+          grandTotal: scaledTotal,
           breakdown: [pieceDesc],
         });
       }
     });
     return Array.from(map.values());
-  }, [activeParts, multiplierQty]);
+  }, [computedScaledParts, isCustomSizeActive]);
 
   // Multi-Item Batch calculations
   const batchSelectedItems = useMemo(() => {
@@ -372,11 +617,15 @@ export function MaterialCalculatorView({
       return;
     }
     const tplParts = partsByTemplateId.get(tpl.id) || [];
+    const parsed = parseDimensionsFromText(tpl.standardSize || '');
     setEditingTemplateId(tpl.id);
     setDraft({
       itemName: tpl.itemName,
       category: tpl.category || 'Dining',
       standardSize: tpl.standardSize,
+      baseDim1: tpl.baseDim1 ?? parsed.dim1,
+      baseDim2: tpl.baseDim2 ?? parsed.dim2,
+      dimUnit: tpl.dimUnit || parsed.unit || 'ft',
       notes: tpl.notes || '',
       parts:
         tplParts.length > 0
@@ -387,6 +636,7 @@ export function MaterialCalculatorView({
               sizeSpec: p.sizeSpec,
               qtyPerUnit: p.qtyPerUnit,
               unit: p.unit,
+              scaleMode: p.scaleMode || 'fixed',
             }))
           : [createEmptyPartDraft()],
     });
@@ -395,6 +645,7 @@ export function MaterialCalculatorView({
 
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!canManageMaterials(session.role)) {
       onDenied('Access Denied: Only Admin accounts can save material templates.');
       return;
@@ -406,23 +657,35 @@ export function MaterialCalculatorView({
       return;
     }
 
+    const parsedFallback = parseDimensionsFromText(draft.standardSize);
+    const payloadDraft: MaterialTemplateDraft = {
+      ...draft,
+      baseDim1: draft.baseDim1 && draft.baseDim1 > 0 ? draft.baseDim1 : parsedFallback.dim1,
+      baseDim2: draft.baseDim2 && draft.baseDim2 > 0 ? draft.baseDim2 : parsedFallback.dim2,
+      dimUnit: draft.dimUnit?.trim() || parsedFallback.unit || 'ft',
+      parts: validParts,
+    };
+    const targetEditId = editingTemplateId || undefined;
+    const existingPartIds = targetEditId
+      ? (partsByTemplateId.get(targetEditId) || []).map((p) => p.id)
+      : [];
+    const itemNameClean = draft.itemName.trim();
+
+    setShowEditorModal(false);
+    setEditingTemplateId(null);
     setSaving(true);
     try {
-      const existingPartIds = editingTemplateId
-        ? (partsByTemplateId.get(editingTemplateId) || []).map((p) => p.id)
-        : [];
       const savedId = await saveMaterialTemplateWithParts(
         uid,
-        { ...draft, parts: validParts },
-        editingTemplateId || undefined,
+        payloadDraft,
+        targetEditId,
         existingPartIds
       );
       setSelectedTemplateId(savedId);
-      setShowEditorModal(false);
       onSuccess(
-        editingTemplateId
-          ? `Updated "${draft.itemName.trim()}" material specs.`
-          : `Saved "${draft.itemName.trim()}" with ${validParts.length} part material(s).`
+        targetEditId
+          ? `Updated "${itemNameClean}" material specs.`
+          : `Saved "${itemNameClean}" with ${validParts.length} part material(s).`
       );
     } finally {
       setSaving(false);
@@ -461,16 +724,23 @@ export function MaterialCalculatorView({
 
   const handleCopySingleSummary = async () => {
     if (!activeTemplate) return;
+    const baseSizeText = `${formatQty(activeBaseDims.baseDim1)} × ${formatQty(activeBaseDims.baseDim2)} ${activeBaseDims.dimUnit}`;
+    const customSizeText = `${formatQty(customDim1)} × ${formatQty(customDim2)} ${activeBaseDims.dimUnit}`;
     const lines: string[] = [
       `SWARAJ FURNITURE — MATERIAL CALCULATION`,
       `Item: ${activeTemplate.itemName}`,
-      `Standard Size: ${activeTemplate.standardSize}`,
+      `Standard Size: ${activeTemplate.standardSize} (Base: ${baseSizeText})`,
+      ...(isCustomSizeActive
+        ? [
+            `Custom Size: ${customSizeText} | Length Ratio: ${formatRatio(lenRatio)}x | Width Ratio: ${formatRatio(widRatio)}x`,
+          ]
+        : []),
       `Quantity: x ${multiplierQty}`,
       '',
       `PART-WISE BREAKDOWN (x ${multiplierQty}):`,
-      ...activeParts.map(
-        (p) =>
-          `- ${p.partName} | ${p.materialName}${p.sizeSpec ? ` (${p.sizeSpec})` : ''}: ${formatQty(p.qtyPerUnit)} ${p.unit}/unit -> ${formatQty(p.qtyPerUnit * multiplierQty)} ${p.unit}`
+      ...computedScaledParts.map(
+        ({ part, scaledSizeSpec, scaledPerUnit, scaledTotal, ratioText }) =>
+          `- ${part.partName} | ${part.materialName}${scaledSizeSpec ? ` (${scaledSizeSpec})` : ''} [${ratioText}]: ${formatQty(scaledPerUnit)} ${part.unit}/unit -> ${formatQty(scaledTotal)} ${part.unit}`
       ),
       '',
       `TOTAL MATERIALS REQUIRED:`,
@@ -801,14 +1071,120 @@ export function MaterialCalculatorView({
                       </div>
                     </div>
                   </div>
+
+                  {/* Axis-Aware Custom Size Scaling (Non-Destructive) */}
+                  <div className="mt-4 pt-4 border-t border-[#E2E8F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <p className="text-xs font-bold text-[#334155]">
+                            Custom Size Scaling (Non-Destructive)
+                          </p>
+                        </div>
+                        <p className="text-xs text-[#475569] mt-0.5">
+                          Base:{' '}
+                          <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                            {formatQty(activeBaseDims.baseDim1)} × {formatQty(activeBaseDims.baseDim2)}{' '}
+                            {activeBaseDims.dimUnit}
+                          </span>
+                          {' · '}Saved item specs in cloud are never overwritten
+                        </p>
+                      </div>
+
+                      {(isCustomSizeActive || hasScaleOverrides) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomDim1Input(formatQty(activeBaseDims.baseDim1));
+                            setCustomDim2Input(formatQty(activeBaseDims.baseDim2));
+                            setPartScaleOverrides({});
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-[#0F766E]" />
+                          Reset to Base
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                          Custom Dim 1 · Length / Front-Back ({activeBaseDims.dimUnit})
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min={0.01}
+                          max={10000}
+                          value={customDim1Input}
+                          onChange={(e) => setCustomDim1Input(e.target.value)}
+                          placeholder={formatQty(activeBaseDims.baseDim1)}
+                          className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                          Custom Dim 2 · Width / Depth / Side ({activeBaseDims.dimUnit})
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min={0.01}
+                          max={10000}
+                          value={customDim2Input}
+                          onChange={(e) => setCustomDim2Input(e.target.value)}
+                          placeholder={formatQty(activeBaseDims.baseDim2)}
+                          className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3 py-2">
+                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                          <span className="text-[#475569]">Length (D1):</span>
+                          <span
+                            className={`font-bold ${
+                              Math.abs(lenRatio - 1) > 0.0001 ? 'text-[#0F766E]' : 'text-[#334155]'
+                            }`}
+                          >
+                            {formatQty(customDim1)}/{formatQty(activeBaseDims.baseDim1)} (
+                            {formatRatio(lenRatio)}×)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mt-0.5">
+                          <span className="text-[#475569]">Width (D2):</span>
+                          <span
+                            className={`font-bold ${
+                              Math.abs(widRatio - 1) > 0.0001 ? 'text-[#0F766E]' : 'text-[#334155]'
+                            }`}
+                          >
+                            {formatQty(customDim2)}/{formatQty(activeBaseDims.baseDim2)} (
+                            {formatRatio(widRatio)}×)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Part-Wise Material Breakdown Table */}
                 <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
                   <div className="px-5 py-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-[#0F172A]">
-                      Part-Wise Material Breakdown (× <span className="font-mono tabular-nums">{multiplierQty}</span>)
-                    </h3>
+                    <div>
+                      <h3 className="text-base font-bold text-[#0F172A]">
+                        Part-Wise Material Breakdown (×{' '}
+                        <span className="font-mono tabular-nums">{multiplierQty}</span>)
+                      </h3>
+                      {isCustomSizeActive && (
+                        <p className="text-xs font-mono text-[#0F766E] font-semibold mt-0.5 tabular-nums">
+                          Custom Size: {formatQty(customDim1)} × {formatQty(customDim2)}{' '}
+                          {activeBaseDims.dimUnit} (Base: {formatQty(activeBaseDims.baseDim1)} ×{' '}
+                          {formatQty(activeBaseDims.baseDim2)} {activeBaseDims.dimUnit})
+                        </p>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -839,6 +1215,7 @@ export function MaterialCalculatorView({
                         <tr className="border-b border-[#E2E8F0] text-[11px] font-bold text-[#475569] bg-[#F8FAFC]">
                           <th className="py-2.5 px-4">Part</th>
                           <th className="py-2.5 px-3">Material</th>
+                          <th className="py-2.5 px-3">Scaling Mode</th>
                           <th className="py-2.5 px-3">Cut Size / Spec</th>
                           <th className="py-2.5 px-3 text-right whitespace-nowrap">Per 1 Unit</th>
                           <th className="py-2.5 px-4 text-right whitespace-nowrap text-[#0F766E]">
@@ -847,26 +1224,103 @@ export function MaterialCalculatorView({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E2E8F0] text-sm">
-                        {activeParts.map((part) => (
-                          <tr key={part.id} className="hover:bg-[#F8FAFC] transition-colors">
-                            <td className="py-3 px-4 font-semibold text-[#0F172A]">
-                              {part.partName}
-                            </td>
-                            <td className="py-3 px-3 text-[#334155]">{part.materialName}</td>
-                            <td className="py-3 px-3 font-mono text-xs text-[#475569] tabular-nums">
-                              {part.sizeSpec || '—'}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono text-xs text-[#475569] tabular-nums whitespace-nowrap">
-                              {formatQty(part.qtyPerUnit)} {part.unit}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-sm font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
-                              {formatQty(part.qtyPerUnit * multiplierQty)}{' '}
-                              <span className="text-xs font-semibold text-[#0F766E]">
-                                {part.unit}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
+                        {computedScaledParts.map((row) => {
+                          const {
+                            part,
+                            effectiveScaleMode,
+                            isOverridden,
+                            qtyFactor,
+                            ratioText,
+                            scaledSizeSpec,
+                            sizeSpecChanged,
+                            scaledPerUnit,
+                            scaledTotal,
+                          } = row;
+                          const qtyScaled = Math.abs(qtyFactor - 1) > 0.0001;
+                          return (
+                            <tr key={part.id} className="hover:bg-[#F8FAFC] transition-colors">
+                              <td className="py-3 px-4 font-semibold text-[#0F172A]">
+                                {part.partName}
+                              </td>
+                              <td className="py-3 px-3 text-[#334155]">{part.materialName}</td>
+                              <td className="py-3 px-3">
+                                <select
+                                  value={effectiveScaleMode}
+                                  aria-label={`Scaling mode for ${part.partName}`}
+                                  onChange={(e) => {
+                                    const nextMode = e.target.value as MaterialScaleMode;
+                                    setPartScaleOverrides((prev) => {
+                                      const next = { ...prev };
+                                      if (nextMode === (part.scaleMode || 'fixed')) {
+                                        delete next[part.id];
+                                      } else {
+                                        next[part.id] = nextMode;
+                                      }
+                                      return next;
+                                    });
+                                  }}
+                                  className={`h-8 px-2 rounded-lg border text-xs font-semibold cursor-pointer focus:outline-none focus:border-[#0F766E] ${
+                                    isOverridden
+                                      ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
+                                      : 'border-[#CBD5E1] bg-white text-[#334155]'
+                                  }`}
+                                >
+                                  {SCALE_MODE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.shortLabel}
+                                    </option>
+                                  ))}
+                                </select>
+                                <p
+                                  className={`font-mono text-[11px] mt-1 tabular-nums ${
+                                    qtyScaled ? 'text-[#0F766E] font-semibold' : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {ratioText}
+                                  {isOverridden ? ' · temp' : ''}
+                                </p>
+                              </td>
+                              <td className="py-3 px-3 font-mono text-xs tabular-nums">
+                                <span
+                                  className={
+                                    sizeSpecChanged
+                                      ? 'font-bold text-[#0F766E]'
+                                      : 'text-[#475569]'
+                                  }
+                                >
+                                  {scaledSizeSpec || '—'}
+                                </span>
+                                {sizeSpecChanged && (
+                                  <p className="text-[11px] text-[#94A3B8] line-through mt-0.5">
+                                    {part.sizeSpec}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                                <span
+                                  className={
+                                    qtyScaled
+                                      ? 'font-bold text-[#0F766E]'
+                                      : 'text-[#475569]'
+                                  }
+                                >
+                                  {formatQty(scaledPerUnit)} {part.unit}
+                                </span>
+                                {qtyScaled && (
+                                  <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                                    Base: {formatQty(part.qtyPerUnit)}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-sm font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
+                                {formatQty(scaledTotal)}{' '}
+                                <span className="text-xs font-semibold text-[#0F766E]">
+                                  {part.unit}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -877,10 +1331,13 @@ export function MaterialCalculatorView({
                   <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
                     <div>
                       <h3 className="text-base font-bold text-[#0F172A]">
-                        Total Materials Required (× <span className="font-mono tabular-nums">{multiplierQty}</span>)
+                        Total Materials Required (×{' '}
+                        <span className="font-mono tabular-nums">{multiplierQty}</span>)
                       </h3>
                       <p className="text-xs text-[#475569] mt-0.5">
-                        Combined totals grouped by material &amp; unit
+                        {isCustomSizeActive
+                          ? `Scaled to ${formatQty(customDim1)} × ${formatQty(customDim2)} ${activeBaseDims.dimUnit} · Combined totals grouped by material & unit`
+                          : 'Combined totals grouped by material & unit'}
                       </p>
                     </div>
                     <span className="font-mono text-xs font-semibold text-[#0F766E] tabular-nums">
@@ -1170,14 +1627,24 @@ export function MaterialCalculatorView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                    Standard Size *
+                    Standard Size Label *
                   </label>
                   <input
                     type="text"
                     required
                     maxLength={120}
                     value={draft.standardSize}
-                    onChange={(e) => setDraft({ ...draft, standardSize: e.target.value })}
+                    onChange={(e) => {
+                      const nextSize = e.target.value;
+                      const parsed = parseDimensionsFromText(nextSize);
+                      setDraft((prev) => ({
+                        ...prev,
+                        standardSize: nextSize,
+                        baseDim1: prev.baseDim1 ?? parsed.dim1,
+                        baseDim2: prev.baseDim2 ?? parsed.dim2,
+                        dimUnit: prev.dimUnit || parsed.unit || 'ft',
+                      }));
+                    }}
                     placeholder="e.g., 6 ft x 3 ft x 30 in"
                     className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
                   />
@@ -1198,6 +1665,78 @@ export function MaterialCalculatorView({
                 </div>
               </div>
 
+              {/* Base Dimensions for Axis-Aware Scaling */}
+              <div className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] space-y-2">
+                <div>
+                  <p className="text-xs font-bold text-[#0F172A]">
+                    Base Dimensions (For Custom Size Scaling)
+                  </p>
+                  <p className="text-[11px] text-[#475569] mt-0.5">
+                    Set Dim 1 (Length / Front-Back) and Dim 2 (Width / Depth / Side), e.g., 6 × 3 ft
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Base Dim 1 (Length)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min={0.01}
+                      max={10000}
+                      value={draft.baseDim1 ?? ''}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setDraft((prev) => ({
+                          ...prev,
+                          baseDim1: Number.isFinite(val) && val > 0 ? val : undefined,
+                        }));
+                      }}
+                      placeholder="e.g., 6"
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Base Dim 2 (Width/Depth)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min={0.01}
+                      max={10000}
+                      value={draft.baseDim2 ?? ''}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setDraft((prev) => ({
+                          ...prev,
+                          baseDim2: Number.isFinite(val) && val > 0 ? val : undefined,
+                        }));
+                      }}
+                      placeholder="e.g., 3"
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Dimension Unit
+                    </label>
+                    <select
+                      value={draft.dimUnit || 'ft'}
+                      onChange={(e) => setDraft((prev) => ({ ...prev, dimUnit: e.target.value }))}
+                      className="w-full h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white font-mono text-sm text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                    >
+                      {DIM_UNIT_PRESETS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               {/* Per-Unit Part-Wise Materials Builder */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1205,7 +1744,7 @@ export function MaterialCalculatorView({
                     Per-Unit Part-Wise Materials ({draft.parts.length}) *
                   </label>
                   <span className="text-[11px] text-[#64748B]">
-                    Enter quantity required for 1 single unit
+                    Enter quantity for 1 standard unit &amp; select how each part scales
                   </span>
                 </div>
 
@@ -1232,7 +1771,7 @@ export function MaterialCalculatorView({
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-4">
                           <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                             Part Name *
                           </label>
@@ -1247,7 +1786,7 @@ export function MaterialCalculatorView({
                           />
                         </div>
 
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-4">
                           <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                             Material *
                           </label>
@@ -1262,7 +1801,28 @@ export function MaterialCalculatorView({
                           />
                         </div>
 
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-4">
+                          <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                            Scaling Mode *
+                          </label>
+                          <select
+                            value={part.scaleMode || 'fixed'}
+                            onChange={(e) =>
+                              updateDraftPart(idx, {
+                                scaleMode: e.target.value as MaterialScaleMode,
+                              })
+                            }
+                            className="w-full h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                          >
+                            {SCALE_MODE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-6">
                           <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                             Length / Cut Size
                           </label>
@@ -1271,12 +1831,12 @@ export function MaterialCalculatorView({
                             maxLength={120}
                             value={part.sizeSpec}
                             onChange={(e) => updateDraftPart(idx, { sizeSpec: e.target.value })}
-                            placeholder="e.g., 30 in x 3 in x 3 in"
+                            placeholder="e.g., 66 in x 4 in x 1 in"
                             className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F766E]"
                           />
                         </div>
 
-                        <div className="sm:col-span-1">
+                        <div className="sm:col-span-3">
                           <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                             Qty *
                           </label>
@@ -1296,7 +1856,7 @@ export function MaterialCalculatorView({
                           />
                         </div>
 
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-3">
                           <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                             Unit *
                           </label>

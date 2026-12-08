@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
   ChevronRight,
+  ChevronDown,
   Edit3,
   Calendar,
   Wrench,
@@ -65,6 +66,12 @@ type ProdSubView =
   | 'assembly'
   | 'worker-logs';
 
+function formatDisplayDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
 export function ProductionView({
   uid,
   session,
@@ -106,6 +113,8 @@ export function ProductionView({
   const [logDate, setLogDate] = useState(formatTodayDate());
   const [logUnits, setLogUnits] = useState('1');
   const [logBreakdown, setLogBreakdown] = useState('');
+  const [addToMatchingStock, setAddToMatchingStock] = useState(true);
+  const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
 
   const [saving, setSaving] = useState(false);
 
@@ -117,7 +126,8 @@ export function ProductionView({
     setEditingNote(null);
     setShowAddWorker(false);
     setShowLogModal(false);
-  }, [activeDivision, subView]);
+    setExpandedLogDates({});
+  }, [activeDivision, subView, selectedWorkerId]);
 
   useEffect(() => {
     if (selectedMachineId && !machines.some((m) => m.id === selectedMachineId)) {
@@ -209,6 +219,50 @@ export function ProductionView({
     () => currentWorkerLogs.reduce((sum, l) => sum + l.units, 0),
     [currentWorkerLogs]
   );
+
+  const workerLogsByDate = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        date: string;
+        displayDate: string;
+        totalUnits: number;
+        entries: AssemblyLog[];
+      }
+    >();
+
+    currentWorkerLogs.forEach((log) => {
+      const dateKey = log.date || 'Unknown Date';
+      const existing = groups.get(dateKey);
+      if (existing) {
+        existing.totalUnits += log.units;
+        existing.entries.push(log);
+      } else {
+        groups.set(dateKey, {
+          date: dateKey,
+          displayDate: formatDisplayDate(dateKey),
+          totalUnits: log.units,
+          entries: [log],
+        });
+      }
+    });
+
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        entries: [...group.entries].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [currentWorkerLogs]);
+
+  const toggleDateGroup = (dateKey: string) => {
+    setExpandedLogDates((prev) => ({
+      ...prev,
+      [dateKey]: !prev[dateKey],
+    }));
+  };
 
   const isSolidwoodAssembly =
     activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
@@ -371,8 +425,18 @@ export function ProductionView({
     if (!requireEdit() || !selectedWorkerId || !logBreakdown.trim()) return;
     const trimmedName = logBreakdown.trim();
     const parsedUnits = Math.max(0, parseInt(logUnits, 10) || 0);
+    const submitDate = logDate;
+    const submitWorkerId = selectedWorkerId;
     const workerDivision = selectedWorker?.division || activeDivision;
     const workerLabel = selectedWorker?.name || '';
+    const shouldAddToStock = addToMatchingStock;
+
+    // Close modal immediately and reset inputs
+    setShowLogModal(false);
+    setLogDate(formatTodayDate());
+    setLogUnits('1');
+    setLogBreakdown('');
+    setAddToMatchingStock(true);
 
     setSaving(true);
     try {
@@ -381,34 +445,30 @@ export function ProductionView({
         const matchedStock =
           stockItems.find((item) => item.name.trim().toLowerCase() === normalized) || null;
 
-        if (matchedStock && parsedUnits > 0) {
+        if (matchedStock && parsedUnits > 0 && shouldAddToStock) {
           const syncResult = await addSolidwoodAssemblyLogWithStockSync(
             uid,
-            selectedWorkerId,
+            submitWorkerId,
             workerLabel,
-            logDate,
+            submitDate,
             parsedUnits,
             trimmedName,
             matchedStock,
             session.email
           );
-          setLogDate(formatTodayDate());
-          setLogUnits('1');
-          setLogBreakdown('');
-          setShowLogModal(false);
           onSuccess(
             `Assembly logged & Stock updated: +${syncResult.addedQty} added to "${matchedStock.name}" (${syncResult.previousQty} → ${syncResult.newQty} units).`
           );
           return;
         }
 
-        await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, trimmedName);
-        setLogDate(formatTodayDate());
-        setLogUnits('1');
-        setLogBreakdown('');
-        setShowLogModal(false);
+        await addAssemblyLog(uid, submitWorkerId, submitDate, parsedUnits, trimmedName);
 
-        if (!matchedStock) {
+        if (matchedStock && !shouldAddToStock) {
+          onSuccess(
+            `Assembly logged for "${trimmedName}" (${parsedUnits} units) · Skipped Stock (Direct to Polish).`
+          );
+        } else if (!matchedStock) {
           onNotice(
             'Assembly Saved · No Stock Match',
             `Logged "${trimmedName}" (${parsedUnits} units). No matching item named "${trimmedName}" was found in Stock Inventory — stock quantities were not modified.`
@@ -419,11 +479,7 @@ export function ProductionView({
         return;
       }
 
-      await addAssemblyLog(uid, selectedWorkerId, logDate, parsedUnits, trimmedName);
-      setLogDate(formatTodayDate());
-      setLogUnits('1');
-      setLogBreakdown('');
-      setShowLogModal(false);
+      await addAssemblyLog(uid, submitWorkerId, submitDate, parsedUnits, trimmedName);
       onSuccess('Assembly output logged.');
     } finally {
       setSaving(false);
@@ -557,6 +613,7 @@ export function ProductionView({
               setLogDate(formatTodayDate());
               setLogUnits('1');
               setLogBreakdown('');
+              setAddToMatchingStock(true);
               setShowLogModal(true);
             }}
             className="min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
@@ -1033,7 +1090,7 @@ export function ProductionView({
           </div>
 
           <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
-            {currentWorkerLogs.length === 0 ? (
+            {workerLogsByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No output entries yet</p>
                 <p className="text-xs text-[#64748B] mt-1">
@@ -1042,35 +1099,85 @@ export function ProductionView({
               </div>
             ) : (
               <div className="divide-y divide-[#E2E8F0]">
-                {currentWorkerLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="px-4 sm:px-5 py-4 hover:bg-[#F8FAFC] transition-colors flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2.5 text-xs">
-                        <span className="font-mono font-semibold text-[#B45309] tabular-nums">
-                          {log.date}
-                        </span>
-                        <span className="text-[#CBD5E1]">·</span>
-                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
-                          {log.units} units
-                        </span>
-                      </div>
-                      <p className="text-sm text-[#334155] mt-1 break-words">
-                        {log.itemBreakdown}
-                      </p>
+                {workerLogsByDate.map((group) => {
+                  const isExpanded = Boolean(expandedLogDates[group.date]);
+                  const entryCountLabel = `${group.entries.length} ${
+                    group.entries.length === 1 ? 'entry' : 'entries'
+                  }`;
+                  return (
+                    <div key={group.date}>
+                      <button
+                        type="button"
+                        onClick={() => toggleDateGroup(group.date)}
+                        aria-expanded={isExpanded}
+                        className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isExpanded ? 'bg-[#F8FAFC]' : 'bg-white hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                              <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
+                                {group.displayDate}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
+                              {entryCountLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#B45309]">
+                            {group.totalUnits}{' '}
+                            <span className="text-xs font-semibold text-[#475569]">
+                              {group.totalUnits === 1 ? 'unit' : 'units'}
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-medium text-[#64748B]">
+                            {isExpanded ? 'Hide items' : 'View items'}
+                          </p>
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/80 divide-y divide-[#E2E8F0]">
+                          {group.entries.map((log) => (
+                            <div
+                              key={log.id}
+                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white transition-colors flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-[#0F172A] break-words">
+                                  {log.itemBreakdown}
+                                </p>
+                                <p className="text-xs font-mono font-semibold text-[#475569] tabular-nums mt-0.5">
+                                  {log.units} {log.units === 1 ? 'unit' : 'units'}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLog(log)}
+                                aria-label="Delete log"
+                                className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteLog(log)}
-                      aria-label="Delete log"
-                      className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1387,7 +1494,7 @@ export function ProductionView({
 
               <div>
                 <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                  {isSolidwoodAssembly ? 'ITEM NAME (AUTO-ADDS TO MATCHING STOCK) *' : 'ITEM / CHAIR BREAKDOWN *'}
+                  {isSolidwoodAssembly ? 'ITEM NAME (SOLIDWOOD ASSEMBLY) *' : 'ITEM / CHAIR BREAKDOWN *'}
                 </label>
                 {isSolidwoodAssembly ? (
                   <>
@@ -1408,16 +1515,67 @@ export function ProductionView({
                     </datalist>
                     {logBreakdown.trim().length > 0 && (
                       matchedSolidwoodStockItem ? (
-                        <p className="mt-2 text-xs font-medium text-[#15803D] bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg px-3 py-2">
-                          Matches Stock Inventory:{' '}
-                          <strong className="font-bold">{matchedSolidwoodStockItem.name}</strong> (
-                          <span className="font-mono tabular-nums">
-                            {matchedSolidwoodStockItem.quantity} →{' '}
-                            {matchedSolidwoodStockItem.quantity +
-                              Math.max(0, parseInt(logUnits, 10) || 0)}
-                          </span>{' '}
-                          units on save)
-                        </p>
+                        <div className="mt-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[#0F172A] truncate">
+                              Stock Match:{' '}
+                              <strong className="font-bold text-[#15803D]">
+                                {matchedSolidwoodStockItem.name}
+                              </strong>
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-[#475569] tabular-nums shrink-0">
+                              Current: {matchedSolidwoodStockItem.quantity}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#E2E8F0] rounded-xl">
+                            <button
+                              type="button"
+                              onClick={() => setAddToMatchingStock(true)}
+                              aria-pressed={addToMatchingStock}
+                              className={`min-h-[38px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                addToMatchingStock
+                                  ? 'bg-[#15803D] text-white shadow-xs'
+                                  : 'text-[#475569] hover:text-[#0F172A]'
+                              }`}
+                            >
+                              Add to Stock: Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAddToMatchingStock(false)}
+                              aria-pressed={!addToMatchingStock}
+                              className={`min-h-[38px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                !addToMatchingStock
+                                  ? 'bg-[#131C26] text-white shadow-xs'
+                                  : 'text-[#475569] hover:text-[#0F172A]'
+                              }`}
+                            >
+                              Skip Stock (Direct to Polish)
+                            </button>
+                          </div>
+
+                          {addToMatchingStock ? (
+                            <p className="text-xs font-medium text-[#15803D] bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg px-2.5 py-1.5">
+                              Stock will increase:{' '}
+                              <span className="font-mono font-bold tabular-nums">
+                                {matchedSolidwoodStockItem.quantity} →{' '}
+                                {matchedSolidwoodStockItem.quantity +
+                                  Math.max(0, parseInt(logUnits, 10) || 0)}
+                              </span>{' '}
+                              units on save.
+                            </p>
+                          ) : (
+                            <p className="text-xs font-medium text-[#334155] bg-[#F1F5F9] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                              Direct to Polish — Assembly will be logged, and Stock Inventory will
+                              stay at{' '}
+                              <span className="font-mono font-bold tabular-nums">
+                                {matchedSolidwoodStockItem.quantity}
+                              </span>{' '}
+                              units.
+                            </p>
+                          )}
+                        </div>
                       ) : (
                         <p className="mt-2 text-xs font-medium text-[#B45309] bg-[#FEF3C7] border border-[#FDE68A] rounded-lg px-3 py-2">
                           No matching item found in Stock Inventory — this assembly entry will save
