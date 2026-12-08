@@ -226,6 +226,8 @@ export interface TimelineEvent {
 
 export type MaterialScaleMode = 'length' | 'width' | 'both' | 'fixed';
 
+export type MeasurementUnit = 'ft' | 'inch' | 'mm';
+
 export interface MaterialTemplate {
   id: string;
   workspaceId: string;
@@ -233,7 +235,9 @@ export interface MaterialTemplate {
   category: string;
   standardSize: string;
   baseDim1?: number;
+  baseDim1Unit?: MeasurementUnit;
   baseDim2?: number;
+  baseDim2Unit?: MeasurementUnit;
   dimUnit?: string;
   notes: string;
   createdByUid: string;
@@ -248,6 +252,10 @@ export interface MaterialPart {
   partName: string;
   materialName: string;
   sizeSpec: string;
+  cutDim1?: number;
+  cutDim1Unit?: MeasurementUnit;
+  cutDim2?: number;
+  cutDim2Unit?: MeasurementUnit;
   qtyPerUnit: number;
   unit: string;
   scaleMode: MaterialScaleMode;

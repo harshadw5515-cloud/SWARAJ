@@ -235,13 +235,15 @@ service cloud.firestore {
 
     function isValidMaterialTemplate(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'itemName', 'category', 'standardSize', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'itemName', 'category', 'standardSize', 'baseDim1', 'baseDim2', 'dimUnit', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'itemName', 'category', 'standardSize', 'baseDim1', 'baseDim1Unit', 'baseDim2', 'baseDim2Unit', 'dimUnit', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
         && data.category is string && data.category.size() <= 60
         && data.standardSize is string && data.standardSize.size() >= 1 && data.standardSize.size() <= 120
-        && (!('baseDim1' in data) || ((data.baseDim1 is int || data.baseDim1 is float) && data.baseDim1 > 0 && data.baseDim1 <= 10000))
-        && (!('baseDim2' in data) || ((data.baseDim2 is int || data.baseDim2 is float) && data.baseDim2 > 0 && data.baseDim2 <= 10000))
+        && (!('baseDim1' in data) || ((data.baseDim1 is int || data.baseDim1 is float) && data.baseDim1 > 0 && data.baseDim1 <= 100000))
+        && (!('baseDim1Unit' in data) || (data.baseDim1Unit is string && data.baseDim1Unit in ['ft', 'inch', 'mm']))
+        && (!('baseDim2' in data) || ((data.baseDim2 is int || data.baseDim2 is float) && data.baseDim2 > 0 && data.baseDim2 <= 100000))
+        && (!('baseDim2Unit' in data) || (data.baseDim2Unit is string && data.baseDim2Unit in ['ft', 'inch', 'mm']))
         && (!('dimUnit' in data) || (data.dimUnit is string && data.dimUnit.size() <= 16))
         && data.notes is string && data.notes.size() <= 400
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
@@ -251,12 +253,16 @@ service cloud.firestore {
 
     function isValidMaterialPart(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'templateId', 'partName', 'materialName', 'sizeSpec', 'cutDim1', 'cutDim1Unit', 'cutDim2', 'cutDim2Unit', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.templateId)
         && data.partName is string && data.partName.size() >= 1 && data.partName.size() <= 100
         && data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 120
         && data.sizeSpec is string && data.sizeSpec.size() <= 120
+        && (!('cutDim1' in data) || ((data.cutDim1 is int || data.cutDim1 is float) && data.cutDim1 > 0 && data.cutDim1 <= 100000))
+        && (!('cutDim1Unit' in data) || (data.cutDim1Unit is string && data.cutDim1Unit in ['ft', 'inch', 'mm']))
+        && (!('cutDim2' in data) || ((data.cutDim2 is int || data.cutDim2 is float) && data.cutDim2 > 0 && data.cutDim2 <= 100000))
+        && (!('cutDim2Unit' in data) || (data.cutDim2Unit is string && data.cutDim2Unit in ['ft', 'inch', 'mm']))
         && (data.qtyPerUnit is int || data.qtyPerUnit is float) && data.qtyPerUnit > 0 && data.qtyPerUnit <= 100000
         && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
         && (!('scaleMode' in data) || (data.scaleMode is string && data.scaleMode in ['length', 'width', 'both', 'fixed']))
@@ -602,7 +608,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'category', 'standardSize', 'baseDim1', 'baseDim2', 'dimUnit', 'notes', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['itemName', 'category', 'standardSize', 'baseDim1', 'baseDim1Unit', 'baseDim2', 'baseDim2Unit', 'dimUnit', 'notes', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(templateId) && isMainWorkspace(workspaceId);
       }
@@ -632,7 +638,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'materialName', 'sizeSpec', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'materialName', 'sizeSpec', 'cutDim1', 'cutDim1Unit', 'cutDim2', 'cutDim2Unit', 'qtyPerUnit', 'unit', 'scaleMode', 'sortOrder', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(partId) && isMainWorkspace(workspaceId);
       }

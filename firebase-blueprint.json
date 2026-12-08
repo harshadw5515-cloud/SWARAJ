@@ -628,8 +628,16 @@
         "baseDim1": {
           "type": "number"
         },
+        "baseDim1Unit": {
+          "type": "string",
+          "enum": ["ft", "inch", "mm"]
+        },
         "baseDim2": {
           "type": "number"
+        },
+        "baseDim2Unit": {
+          "type": "string",
+          "enum": ["ft", "inch", "mm"]
         },
         "dimUnit": {
           "type": "string",
@@ -694,6 +702,20 @@
         "sizeSpec": {
           "type": "string",
           "maxLength": 120
+        },
+        "cutDim1": {
+          "type": "number"
+        },
+        "cutDim1Unit": {
+          "type": "string",
+          "enum": ["ft", "inch", "mm"]
+        },
+        "cutDim2": {
+          "type": "number"
+        },
+        "cutDim2Unit": {
+          "type": "string",
+          "enum": ["ft", "inch", "mm"]
         },
         "qtyPerUnit": {
           "type": "number"

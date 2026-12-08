@@ -46,6 +46,7 @@ import {
   type MaterialPart,
   type MaterialScaleMode,
   type MaterialTemplate,
+  type MeasurementUnit,
   type OrderItem,
   type OrderStatus,
   type ProductionDivision,
@@ -567,9 +568,17 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
         typeof d.baseDim1 === 'number' && Number.isFinite(d.baseDim1) && d.baseDim1 > 0
           ? d.baseDim1
           : undefined,
+      baseDim1Unit:
+        d.baseDim1Unit === 'ft' || d.baseDim1Unit === 'inch' || d.baseDim1Unit === 'mm'
+          ? (d.baseDim1Unit as MeasurementUnit)
+          : undefined,
       baseDim2:
         typeof d.baseDim2 === 'number' && Number.isFinite(d.baseDim2) && d.baseDim2 > 0
           ? d.baseDim2
+          : undefined,
+      baseDim2Unit:
+        d.baseDim2Unit === 'ft' || d.baseDim2Unit === 'inch' || d.baseDim2Unit === 'mm'
+          ? (d.baseDim2Unit as MeasurementUnit)
           : undefined,
       dimUnit: typeof d.dimUnit === 'string' && d.dimUnit.trim() ? d.dimUnit.trim() : undefined,
       notes: String(d.notes ?? ''),
@@ -589,6 +598,22 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       partName: String(d.partName ?? ''),
       materialName: String(d.materialName ?? ''),
       sizeSpec: String(d.sizeSpec ?? ''),
+      cutDim1:
+        typeof d.cutDim1 === 'number' && Number.isFinite(d.cutDim1) && d.cutDim1 > 0
+          ? d.cutDim1
+          : undefined,
+      cutDim1Unit:
+        d.cutDim1Unit === 'ft' || d.cutDim1Unit === 'inch' || d.cutDim1Unit === 'mm'
+          ? (d.cutDim1Unit as MeasurementUnit)
+          : undefined,
+      cutDim2:
+        typeof d.cutDim2 === 'number' && Number.isFinite(d.cutDim2) && d.cutDim2 > 0
+          ? d.cutDim2
+          : undefined,
+      cutDim2Unit:
+        d.cutDim2Unit === 'ft' || d.cutDim2Unit === 'inch' || d.cutDim2Unit === 'mm'
+          ? (d.cutDim2Unit as MeasurementUnit)
+          : undefined,
       qtyPerUnit: typeof d.qtyPerUnit === 'number' ? d.qtyPerUnit : 1,
       unit: String(d.unit ?? 'pcs'),
       scaleMode: (['length', 'width', 'both', 'fixed'].includes(String(d.scaleMode))
@@ -1294,6 +1319,10 @@ export interface MaterialPartDraft {
   partName: string;
   materialName: string;
   sizeSpec: string;
+  cutDim1?: number;
+  cutDim1Unit?: MeasurementUnit;
+  cutDim2?: number;
+  cutDim2Unit?: MeasurementUnit;
   qtyPerUnit: number;
   unit: string;
   scaleMode: MaterialScaleMode;
@@ -1304,7 +1333,9 @@ export interface MaterialTemplateDraft {
   category: string;
   standardSize: string;
   baseDim1?: number;
+  baseDim1Unit?: MeasurementUnit;
   baseDim2?: number;
+  baseDim2Unit?: MeasurementUnit;
   dimUnit?: string;
   notes: string;
   parts: MaterialPartDraft[];
@@ -1316,10 +1347,16 @@ function sanitizePositiveNumber(val: number): number {
   return Math.round(clamped * 1000) / 1000;
 }
 
-function sanitizeOptionalBaseDim(val?: number): number | undefined {
+function sanitizeOptionalDim(val?: number): number | undefined {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return undefined;
-  const clamped = Math.max(0.01, Math.min(10000, val));
+  const clamped = Math.max(0.01, Math.min(100000, val));
   return Math.round(clamped * 1000) / 1000;
+}
+
+function normalizeMeasurementUnit(unit?: string): MeasurementUnit | undefined {
+  if (unit === 'ft' || unit === 'inch' || unit === 'mm') return unit;
+  if (unit === 'in') return 'inch';
+  return undefined;
 }
 
 function normalizeScaleMode(mode?: string): MaterialScaleMode {
@@ -1341,9 +1378,11 @@ export async function saveMaterialTemplateWithParts(
   const cleanCategory = clampString(draft.category, 60);
   const cleanSize = clampString(draft.standardSize, 120);
   const cleanNotes = clampString(draft.notes, 400);
-  const cleanBaseDim1 = sanitizeOptionalBaseDim(draft.baseDim1);
-  const cleanBaseDim2 = sanitizeOptionalBaseDim(draft.baseDim2);
-  const cleanDimUnit = clampString(draft.dimUnit || '', 16);
+  const cleanBaseDim1 = sanitizeOptionalDim(draft.baseDim1);
+  const cleanBaseDim1Unit = normalizeMeasurementUnit(draft.baseDim1Unit);
+  const cleanBaseDim2 = sanitizeOptionalDim(draft.baseDim2);
+  const cleanBaseDim2Unit = normalizeMeasurementUnit(draft.baseDim2Unit);
+  const cleanDimUnit = clampString(draft.dimUnit || cleanBaseDim1Unit || '', 16);
   const validParts = draft.parts
     .filter((p) => p.partName.trim().length > 0 && p.materialName.trim().length > 0)
     .slice(0, 50);
@@ -1362,7 +1401,9 @@ export async function saveMaterialTemplateWithParts(
         category: cleanCategory,
         standardSize: cleanSize,
         baseDim1: cleanBaseDim1 !== undefined ? cleanBaseDim1 : deleteField(),
+        baseDim1Unit: cleanBaseDim1 !== undefined && cleanBaseDim1Unit ? cleanBaseDim1Unit : deleteField(),
         baseDim2: cleanBaseDim2 !== undefined ? cleanBaseDim2 : deleteField(),
+        baseDim2Unit: cleanBaseDim2 !== undefined && cleanBaseDim2Unit ? cleanBaseDim2Unit : deleteField(),
         dimUnit: cleanDimUnit ? cleanDimUnit : deleteField(),
         notes: cleanNotes,
         updatedAt: serverTimestamp(),
@@ -1379,7 +1420,13 @@ export async function saveMaterialTemplateWithParts(
         updatedAt: serverTimestamp(),
       };
       if (cleanBaseDim1 !== undefined) createPayload.baseDim1 = cleanBaseDim1;
+      if (cleanBaseDim1 !== undefined && cleanBaseDim1Unit) {
+        createPayload.baseDim1Unit = cleanBaseDim1Unit;
+      }
       if (cleanBaseDim2 !== undefined) createPayload.baseDim2 = cleanBaseDim2;
+      if (cleanBaseDim2 !== undefined && cleanBaseDim2Unit) {
+        createPayload.baseDim2Unit = cleanBaseDim2Unit;
+      }
       if (cleanDimUnit) createPayload.dimUnit = cleanDimUnit;
       batch.set(tplRef, createPayload);
     }
@@ -1391,6 +1438,10 @@ export async function saveMaterialTemplateWithParts(
       const cleanPartName = clampString(part.partName, 100);
       const cleanMaterialName = clampString(part.materialName, 120);
       const cleanSizeSpec = clampString(part.sizeSpec || '', 120);
+      const cleanCutDim1 = sanitizeOptionalDim(part.cutDim1);
+      const cleanCutDim1Unit = normalizeMeasurementUnit(part.cutDim1Unit);
+      const cleanCutDim2 = sanitizeOptionalDim(part.cutDim2);
+      const cleanCutDim2Unit = normalizeMeasurementUnit(part.cutDim2Unit);
       const cleanQty = sanitizePositiveNumber(part.qtyPerUnit);
       const cleanUnit = clampString(part.unit || 'pcs', 24) || 'pcs';
       const cleanScaleMode = normalizeScaleMode(part.scaleMode);
@@ -1402,6 +1453,10 @@ export async function saveMaterialTemplateWithParts(
           partName: cleanPartName,
           materialName: cleanMaterialName,
           sizeSpec: cleanSizeSpec,
+          cutDim1: cleanCutDim1 !== undefined ? cleanCutDim1 : deleteField(),
+          cutDim1Unit: cleanCutDim1 !== undefined && cleanCutDim1Unit ? cleanCutDim1Unit : deleteField(),
+          cutDim2: cleanCutDim2 !== undefined ? cleanCutDim2 : deleteField(),
+          cutDim2Unit: cleanCutDim2 !== undefined && cleanCutDim2Unit ? cleanCutDim2Unit : deleteField(),
           qtyPerUnit: cleanQty,
           unit: cleanUnit,
           scaleMode: cleanScaleMode,
@@ -1410,7 +1465,7 @@ export async function saveMaterialTemplateWithParts(
         });
       } else {
         const partId = makeDocId(`mprt${idx}`);
-        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', partId), {
+        const createPartPayload: Record<string, unknown> = {
           workspaceId: WORKSPACE_ID,
           templateId,
           partName: cleanPartName,
@@ -1423,7 +1478,16 @@ export async function saveMaterialTemplateWithParts(
           createdByUid: uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (cleanCutDim1 !== undefined) createPartPayload.cutDim1 = cleanCutDim1;
+        if (cleanCutDim1 !== undefined && cleanCutDim1Unit) {
+          createPartPayload.cutDim1Unit = cleanCutDim1Unit;
+        }
+        if (cleanCutDim2 !== undefined) createPartPayload.cutDim2 = cleanCutDim2;
+        if (cleanCutDim2 !== undefined && cleanCutDim2Unit) {
+          createPartPayload.cutDim2Unit = cleanCutDim2Unit;
+        }
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'materialParts', partId), createPartPayload);
       }
     });
 
