@@ -11,8 +11,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { FACTORY_ACCOUNTS, type FactorySession } from '../types';
-import { BrandMark } from './BrandMark';
-import studioBgUrl from '../assets/images/swaraj_workshop_studio_1796190811409.jpg';
 
 interface LoginViewProps {
   firebaseUser: User | null;
@@ -23,7 +21,8 @@ interface LoginViewProps {
   defaultRemember?: boolean;
 }
 
-const STUDIO_BG_URL = studioBgUrl;
+const SWARAJ_LOGIN_POSTER_URL =
+  '/assets/aistudio/Gemini_Generated_Image_7jyzlu7jyzlu7jyz_2b28604a.png';
 
 export function LoginView({
   firebaseUser,
@@ -39,7 +38,6 @@ export function LoginView({
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
-  const [bgFailed, setBgFailed] = useState(false);
 
   const handleGoogleConnect = async () => {
     setErrorMsg('');
@@ -101,66 +99,43 @@ export function LoginView({
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#1A1613] flex flex-col items-center justify-center p-4 sm:p-6">
-      {/* Atmospheric Furniture Workshop & Handcrafted Wood Studio Background */}
-      <div className="absolute inset-0 pointer-events-none select-none">
-        {!bgFailed ? (
-          <img
-            src={STUDIO_BG_URL}
-            alt="Swaraj Furniture bespoke woodworking studio and handcrafted walnut armchair"
-            referrerPolicy="no-referrer"
-            onError={() => setBgFailed(true)}
-            className="w-full h-full object-cover object-center scale-[1.01]"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#2B211A] via-[#1A1613] to-[#110D0A]" />
-        )}
-        {/* Rich Dark Espresso Architectural Scrim for Crisp Legibility */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1A1613]/82 via-[#1A1613]/72 to-[#120E0B]/92" />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 35%, rgba(180, 123, 68, 0.14) 0%, rgba(26, 22, 19, 0.35) 65%)',
-          }}
+    <div className="relative min-h-screen overflow-hidden bg-[#1A1613] flex flex-col items-center justify-center px-4 pt-16 pb-8 sm:px-6 sm:pt-24 sm:pb-10">
+      {/* Full-Bleed Swaraj Furniture Background Poster Shifted Slightly Upward */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      >
+        <img
+          src={SWARAJ_LOGIN_POSTER_URL}
+          alt=""
+          className="w-full h-full object-cover object-[50%_22%] scale-[1.05] -translate-y-4 sm:-translate-y-6"
         />
+        <div className="absolute inset-0 bg-[#1A1613]/22" />
       </div>
 
-      {/* Main Frosted Warm-Ivory Glass Card */}
-      <div className="relative z-10 w-full max-w-[440px]">
-        <div className="bg-[#FCFBF9]/95 backdrop-blur-xl border border-[#E6DFD5]/80 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-black/45">
-          {/* Brand Lockup & Editorial Display Heading */}
-          <div className="text-center mb-6">
-            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#1A1613] text-[#F6F3EE] mb-4 shadow-xs">
-              <BrandMark className="w-6 h-6 text-[#F6F3EE]" />
-              <span className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#E8D5C0]">
-                SWARAJ FURNITURE
-              </span>
-            </div>
-            <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#1A1613] leading-tight">
-              Welcome Back
-            </h1>
-            <p className="text-sm text-[#6B6259] mt-1.5 font-medium">
-              Furniture Factory Management System
-            </p>
-          </div>
+      {/* Centered Translucent Frosted Glass Login Box */}
+      <div className="relative z-10 w-full max-w-[420px] mt-10 sm:mt-16">
+        <div className="bg-white/38 backdrop-blur-md border border-white/40 rounded-2xl p-5 sm:p-7 shadow-[0_24px_60px_-20px_rgba(15,10,6,0.55)]">
+          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#120E0B] text-center mb-4 leading-tight drop-shadow-[0_1px_1px_rgba(255,255,255,0.45)]">
+            Welcome Back
+          </h1>
 
           {/* Compact One-Time Cloud Sync Bar */}
-          <div className="mb-5 pb-4 border-b border-[#EFEAE2]">
+          <div className="mb-4 pb-4 border-b border-white/35">
             {authLoading ? (
-              <div className="h-10 rounded-xl bg-[#F2EDE6] animate-pulse" />
+              <div className="h-10 rounded-xl bg-white/70 animate-pulse" />
             ) : firebaseUser ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F6F3EE] border border-[#E6DFD5]">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/82 border border-[#D8CFC3]">
                 <div className="flex items-center gap-2 min-w-0">
                   <ShieldCheck className="w-4 h-4 text-[#1F6E4A] shrink-0" />
-                  <span className="text-xs font-medium text-[#3A322C] truncate">
-                    Cloud Sync · <span className="text-[#6B6259]">{firebaseUser.email}</span>
+                  <span className="text-xs font-semibold text-[#1A1613] truncate">
+                    Cloud Sync · <span className="text-[#4A423B] font-medium">{firebaseUser.email}</span>
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={onGoogleSignOut}
-                  className="text-[11px] font-semibold text-[#6B6259] hover:text-[#B42318] flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="text-[11px] font-bold text-[#4A423B] hover:text-[#B42318] flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <LogOut className="w-3 h-3" />
                   Switch
@@ -184,12 +159,12 @@ export function LoginView({
             <div>
               <label
                 htmlFor="factory-email"
-                className="block text-xs font-semibold text-[#4A423B] mb-1.5"
+                className="block text-xs font-bold text-[#1A1613] mb-1.5"
               >
                 Email / Username
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#8E8377] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-[#6B6259] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="factory-email"
                   type="text"
@@ -197,7 +172,7 @@ export function LoginView({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter email or username"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm text-[#1A1613] placeholder:text-[#9A8F83] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/20 transition-all"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D4CBBF] bg-white/88 text-sm font-medium text-[#1A1613] placeholder:text-[#7A7066] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/25 transition-all"
                 />
               </div>
             </div>
@@ -205,12 +180,12 @@ export function LoginView({
             <div>
               <label
                 htmlFor="factory-password"
-                className="block text-xs font-semibold text-[#4A423B] mb-1.5"
+                className="block text-xs font-bold text-[#1A1613] mb-1.5"
               >
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-[#8E8377] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-[#6B6259] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="factory-password"
                   type={showPassword ? 'text' : 'password'}
@@ -218,13 +193,13 @@ export function LoginView({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#DFD7CC] bg-[#FAF8F5] text-sm text-[#1A1613] placeholder:text-[#9A8F83] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/20 transition-all"
+                  className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D4CBBF] bg-white/88 text-sm font-medium text-[#1A1613] placeholder:text-[#7A7066] focus:outline-none focus:bg-white focus:border-[#B47B44] focus:ring-2 focus:ring-[#B47B44]/25 transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#8E8377] hover:text-[#1A1613] rounded-lg cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#6B6259] hover:text-[#1A1613] rounded-lg cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -241,12 +216,12 @@ export function LoginView({
                 className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
                   rememberMe
                     ? 'bg-[#B47B44] border-[#B47B44] text-white'
-                    : 'bg-white border-[#CFC5B8] text-transparent'
+                    : 'bg-white/90 border-[#BFB5A8] text-transparent'
                 }`}
               >
                 <Check className="w-3.5 h-3.5 stroke-[3]" />
               </button>
-              <span className="text-xs sm:text-sm text-[#4A423B] font-medium">
+              <span className="text-xs sm:text-sm text-[#1A1613] font-semibold">
                 Remember Me / Keep Me Logged In
               </span>
             </label>

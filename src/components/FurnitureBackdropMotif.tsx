@@ -20,6 +20,15 @@ export function FurnitureBackdropMotif() {
         }}
       />
 
+      {/* Large Subtle Swaraj Furniture Orange "S" Watermark Across All Post-Login Views */}
+      <div className="absolute inset-0 flex items-center justify-center pt-12 px-4">
+        <img
+          src="/assets/aistudio/Gemini_Generated_Image_gwifdggwifdggwif_94daf1de.png"
+          alt=""
+          className="w-[min(88vw,740px)] sm:w-[min(76vw,860px)] max-h-[88vh] object-contain opacity-[0.17] brightness-105 contrast-110 mix-blend-multiply"
+        />
+      </div>
+
       {/* Bottom-Right Minimalist Mid-Century Lounge Chair & Side Table Outline (Desktop & Mobile) */}
       <svg
         viewBox="0 0 460 360"

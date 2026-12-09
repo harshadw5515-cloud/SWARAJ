@@ -656,7 +656,7 @@ export function AnalyticsView({
           b.stockDeductedUnits - a.stockDeductedUnits ||
           b.orderCount - a.orderCount
       )
-      .slice(0, 8);
+      .slice(0, 10);
   }, [
     filteredSubOrders,
     filteredStockDispatches,
@@ -1532,7 +1532,7 @@ export function AnalyticsView({
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-[11px] font-semibold text-[#475569]">
-                <span>Combined Demand Ranking</span>
+                <span>Combined Demand Ranking (Top 10)</span>
                 <div className="flex flex-wrap items-center gap-4 tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-xs bg-[#D97706]" />
