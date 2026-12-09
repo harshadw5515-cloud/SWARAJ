@@ -70,6 +70,7 @@ import { QrCodeImage } from '../utils/codes';
 import { computeWorkloadSummary } from '../utils/stageAging';
 import { isCurrentStageAccepted, OrderTimeline } from './OrderTimeline';
 import { StickerPreviewModal } from './StickerPreviewModal';
+import { OrderFormModal } from './OrderFormModal';
 import { QrScannerModal } from './QrScannerModal';
 import type { ConfirmDialogState } from './Overlays';
 
@@ -599,11 +600,12 @@ export function OrderTrackingView({
   } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // Sticker Preview Modal & QR Scanner Modal (opened only on explicit click)
+  // Sticker Preview Modal, Order Form Modal & QR Scanner Modal (opened only on explicit click)
   const [stickerPreview, setStickerPreview] = useState<{
     order: OrderItem;
     items: SubOrderItem[];
   } | null>(null);
+  const [showOrderForm, setShowOrderForm] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [highlightedSubId, setHighlightedSubId] = useState<string | null>(null);
 
@@ -684,6 +686,7 @@ export function OrderTrackingView({
     setShowAddSubModal(false);
     setEditingSubOrder(null);
     setStickerPreview(null);
+    setShowOrderForm(false);
     setWhatsappPreview(null);
     setWhatsappCopied(false);
   }, [activeTab, selectedOrderId]);
@@ -1137,6 +1140,7 @@ export function OrderTrackingView({
         setShowAddSubModal(false);
         setEditingSubOrder(null);
         setStickerPreview(null);
+        setShowOrderForm(false);
         setWhatsappPreview(null);
         if (selectedOrderId === order.id) {
           setSelectedOrderId(null);
@@ -1332,6 +1336,15 @@ export function OrderTrackingView({
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">WhatsApp</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowOrderForm(true)}
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#FFFBEB] hover:border-[#D97706] text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <FileText className="w-4 h-4 text-[#B45309] shrink-0" />
+              <span>Order Form</span>
             </button>
 
             <button
@@ -2331,6 +2344,16 @@ export function OrderTrackingView({
             order={stickerPreview.order}
             items={stickerPreview.items}
             onClose={() => setStickerPreview(null)}
+          />
+        )}
+
+        {/* MODAL: Printable A4 Order Form */}
+        {showOrderForm && (
+          <OrderFormModal
+            order={selectedOrder}
+            items={selectedOrderSubs}
+            preparedBy={session.label || session.email}
+            onClose={() => setShowOrderForm(false)}
           />
         )}
       </div>
