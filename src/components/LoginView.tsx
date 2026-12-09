@@ -21,8 +21,7 @@ interface LoginViewProps {
   defaultRemember?: boolean;
 }
 
-const SWARAJ_LOGIN_POSTER_URL =
-  '/assets/aistudio/Gemini_Generated_Image_7jyzlu7jyzlu7jyz_2b28604a.png';
+const SWARAJ_LOGIN_POSTER_URL = `${import.meta.env.BASE_URL}assets/aistudio/Gemini_Generated_Image_7jyzlu7jyzlu7jyz_2b28604a.png`;
 
 export function LoginView({
   firebaseUser,

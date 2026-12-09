@@ -367,7 +367,7 @@ function SwarajFactoryApp() {
             className="flex items-center gap-2.5 text-base sm:text-[17px] font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_gwifdggwifdggwif_94daf1de.png"
+              src={`${import.meta.env.BASE_URL}assets/aistudio/Gemini_Generated_Image_gwifdggwifdggwif_94daf1de.png`}
               alt="Swaraj Furniture logo"
               className="h-9 w-9 object-contain shrink-0 invert hue-rotate-180 brightness-110 saturate-125 mix-blend-screen"
             />
