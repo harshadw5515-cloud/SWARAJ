@@ -1277,28 +1277,28 @@ export function OrderTrackingView({
         />
 
         {/* Standardized Detail Header */}
-        <div className="flex items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 mb-6">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setSelectedOrderId(null)}
               aria-label="Back to orders"
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+              className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-5 h-5 shrink-0" />
             </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums whitespace-nowrap">
                   Order <span className="font-mono">#{selectedOrder.orderNo}</span>
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3] whitespace-nowrap">
+                <span className="px-2 py-0.5 sm:px-2.5 rounded-md text-[11px] sm:text-xs font-bold bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3] whitespace-nowrap shrink-0">
                   {selectedOrder.status}
                 </span>
               </div>
-              <p className="text-xs text-[#475569] truncate mt-0.5">
+              <p className="text-xs text-[#475569] mt-0.5 leading-snug sm:truncate">
                 {selectedOrder.customerName} · Target:{' '}
-                <span className="font-mono tabular-nums">{selectedOrder.targetDate}</span>
+                <span className="font-mono tabular-nums whitespace-nowrap">{selectedOrder.targetDate}</span>
                 <span className="hidden sm:inline">
                   {' '}
                   · Created:{' '}
@@ -1307,7 +1307,7 @@ export function OrderTrackingView({
                   </span>
                 </span>
                 {!canModifyExistingOrder(session.role) && (
-                  <span className="inline-flex items-center gap-1 ml-2 text-[#64748B] font-medium">
+                  <span className="inline-flex items-center gap-1 ml-2 text-[#64748B] font-medium whitespace-nowrap">
                     <Lock className="w-3 h-3 shrink-0" />
                     Order Locked
                   </span>
@@ -1316,7 +1316,7 @@ export function OrderTrackingView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1326,7 +1326,9 @@ export function OrderTrackingView({
                   items: selectedOrderSubs,
                 });
               }}
-              className="min-h-[44px] px-3.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              aria-label="Share on WhatsApp"
+              title="Share on WhatsApp"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">WhatsApp</span>
@@ -1340,9 +1342,9 @@ export function OrderTrackingView({
                   items: selectedOrderSubs,
                 })
               }
-              className="min-h-[44px] px-3.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
-              <Tag className="w-4 h-4 text-[#3730A3]" />
+              <Tag className="w-4 h-4 text-[#3730A3] shrink-0" />
               <span>Sticker</span>
             </button>
 
@@ -1359,10 +1361,10 @@ export function OrderTrackingView({
                   setNewSubDraft(createEmptyDraft());
                   setShowAddSubModal(true);
                 }}
-                className="min-h-[44px] px-4 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.12)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] sm:min-h-[44px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.12)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
-                <Plus className="w-4 h-4" />
-                Add Item
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Add Item</span>
               </button>
             )}
           </div>

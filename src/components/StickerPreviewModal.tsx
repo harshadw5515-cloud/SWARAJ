@@ -18,7 +18,8 @@ import {
   type SubOrderItem,
 } from '../types';
 import { Code128Barcode, encodeCode128B, QrCodeImage } from '../utils/codes';
-import { BrandMark } from './BrandMark';
+
+const SWARAJ_BRAND_LOGO_URL = `${import.meta.env.BASE_URL}assets/aistudio/Gemini_Generated_Image_gwifdggwifdggwif_94daf1de.png`;
 
 export interface StickerPreviewModalProps {
   order: OrderItem;
@@ -97,7 +98,7 @@ const PRESET_4X6: StickerSizeConfig = {
   innerPad: 32,
   frameRadius: 22,
   frameStroke: 4,
-  brandMarkSize: 38,
+  brandMarkSize: 44,
   brandFontSize: 28,
   brandOrderFontSize: 24,
   headerBandH: 56,
@@ -146,7 +147,7 @@ const PRESET_A4: StickerSizeConfig = {
   innerPad: 48,
   frameRadius: 24,
   frameStroke: 4,
-  brandMarkSize: 44,
+  brandMarkSize: 52,
   brandFontSize: 32,
   brandOrderFontSize: 28,
   headerBandH: 66,
@@ -229,7 +230,7 @@ function buildCustomStickerConfig(rawWidthMm: number, rawHeightMm: number): Stic
     innerPad: Math.max(20, Math.round((compact ? 24 : 30) * wScale)),
     frameRadius: Math.max(14, Math.round(18 * wScale)),
     frameStroke: 4,
-    brandMarkSize: s(compact ? 28 : 34, 24),
+    brandMarkSize: s(compact ? 34 : 42, 28),
     brandFontSize: s(compact ? 23 : 27, 19),
     brandOrderFontSize: s(compact ? 20 : 23, 17),
     headerBandH: Math.max(38, Math.round((compact ? 42 : 52) * hScale)),
@@ -368,52 +369,51 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawBrandMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  const scale = size / 36;
+function loadBrandLogoImage(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = SWARAJ_BRAND_LOGO_URL;
+  });
+}
+
+function drawBrandLogo(
+  ctx: CanvasRenderingContext2D,
+  logoImg: HTMLImageElement | null,
+  x: number,
+  y: number,
+  maxSize: number
+): number {
+  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+    const ratio = logoImg.naturalWidth / logoImg.naturalHeight;
+    let drawH = maxSize;
+    let drawW = Math.round(drawH * ratio);
+    if (drawW > maxSize) {
+      drawW = maxSize;
+      drawH = Math.round(drawW / ratio);
+    }
+    const offsetY = y + (maxSize - drawH) / 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(logoImg, x, offsetY, drawW, drawH);
+    ctx.restore();
+    return drawW;
+  }
+
+  // Fallback orange "S" badge if logo image fails to load
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-  ctx.lineWidth = 1.75;
-  drawRoundedRect(ctx, 3.5, 3.5, 29, 29, 7.5);
-  ctx.stroke();
-
-  ctx.strokeStyle = BRAND_INK;
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(11, 10.5);
-  ctx.lineTo(25, 10.5);
-  ctx.lineTo(25, 16.5);
-  ctx.arcTo(25, 19.5, 22, 19.5, 3);
-  ctx.lineTo(14, 19.5);
-  ctx.arcTo(11, 19.5, 11, 16.5, 3);
-  ctx.closePath();
-  ctx.stroke();
-
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(11, 19.5);
-  ctx.lineTo(9.5, 26.5);
-  ctx.moveTo(25, 19.5);
-  ctx.lineTo(26.5, 26.5);
-  ctx.stroke();
-
-  ctx.strokeStyle = BRAND_ACCENT;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(11.5, 23.25);
-  ctx.lineTo(24.5, 23.25);
-  ctx.stroke();
-
-  ctx.lineWidth = 1.75;
-  ctx.beginPath();
-  ctx.moveTo(14.5, 14.5);
-  ctx.lineTo(21.5, 14.5);
-  ctx.stroke();
-
+  drawRoundedRect(ctx, x, y, maxSize, maxSize, maxSize * 0.22);
+  ctx.fillStyle = '#EA580C';
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${Math.round(maxSize * 0.66)}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('S', x + maxSize / 2, y + maxSize / 2 + 1);
   ctx.restore();
+  return maxSize;
 }
 
 function truncateTextToWidth(
@@ -505,8 +505,10 @@ async function renderStickerPageToCanvas(
   const headerDividerY = headerTopY + cfg.headerBandH;
 
   // Top Brand Band
-  drawBrandMark(
+  const brandLogoImg = await loadBrandLogoImage();
+  const renderedLogoW = drawBrandLogo(
     ctx,
+    brandLogoImg,
     innerX,
     headerTopY + (cfg.headerBandH - cfg.brandMarkSize) / 2 - 4,
     cfg.brandMarkSize
@@ -517,7 +519,7 @@ async function renderStickerPageToCanvas(
   ctx.font = `800 ${cfg.brandFontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   ctx.fillText(
     'SWARAJ FURNITURE',
-    innerX + cfg.brandMarkSize + 14,
+    innerX + renderedLogoW + 12,
     headerTopY + (cfg.headerBandH - cfg.brandFontSize) / 2 - 4
   );
 
@@ -1236,10 +1238,13 @@ export function StickerPreviewModal({ order, items, onClose }: StickerPreviewMod
                         }`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <BrandMark
+                          <img
+                            src={SWARAJ_BRAND_LOGO_URL}
+                            alt="Swaraj Furniture logo"
+                            crossOrigin="anonymous"
                             className={`${
-                              activeConfig.compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
-                            } text-[#0F172A] shrink-0`}
+                              activeConfig.compact ? 'h-5 w-5' : 'h-6 w-6'
+                            } object-contain shrink-0 mix-blend-multiply`}
                           />
                           <span
                             className={`${
