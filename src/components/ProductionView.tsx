@@ -72,6 +72,15 @@ function formatDisplayDate(isoDate: string): string {
   return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
+function formatYesterdayDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function ProductionView({
   uid,
   session,
@@ -102,6 +111,7 @@ export function ProductionView({
   const [editingNote, setEditingNote] = useState<MachineNote | null>(null);
   const [noteDate, setNoteDate] = useState(formatTodayDate());
   const [noteText, setNoteText] = useState('');
+  const [expandedNoteDates, setExpandedNoteDates] = useState<Record<string, boolean>>({});
 
   // Add Worker Modal
   const [showAddWorker, setShowAddWorker] = useState(false);
@@ -115,6 +125,9 @@ export function ProductionView({
   const [logBreakdown, setLogBreakdown] = useState('');
   const [addToMatchingStock, setAddToMatchingStock] = useState(true);
   const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
+  const [selectedSummaryDate, setSelectedSummaryDate] = useState<string>(() =>
+    formatYesterdayDate()
+  );
 
   const [saving, setSaving] = useState(false);
 
@@ -126,8 +139,10 @@ export function ProductionView({
     setEditingNote(null);
     setShowAddWorker(false);
     setShowLogModal(false);
+    setExpandedNoteDates({});
     setExpandedLogDates({});
-  }, [activeDivision, subView, selectedWorkerId]);
+    setSelectedSummaryDate(formatYesterdayDate());
+  }, [activeDivision, subView, selectedMachineId, selectedWorkerId]);
 
   useEffect(() => {
     if (selectedMachineId && !machines.some((m) => m.id === selectedMachineId)) {
@@ -195,6 +210,38 @@ export function ProductionView({
       .reduce((sum, l) => sum + l.units, 0);
   }, [divisionWorkers, assemblyLogs]);
 
+  const divisionAssemblyDateTotals = useMemo(() => {
+    const ids = new Set(divisionWorkers.map((w) => w.id));
+    const byDate = new Map<string, { date: string; displayDate: string; totalUnits: number }>();
+
+    assemblyLogs.forEach((l) => {
+      if (!ids.has(l.workerId)) return;
+      const dateKey = l.date || 'Unknown Date';
+      const existing = byDate.get(dateKey);
+      if (existing) {
+        existing.totalUnits += l.units;
+      } else {
+        byDate.set(dateKey, {
+          date: dateKey,
+          displayDate: formatDisplayDate(dateKey),
+          totalUnits: l.units,
+        });
+      }
+    });
+
+    return Array.from(byDate.values()).sort((a, b) => b.date.localeCompare(a.date));
+  }, [divisionWorkers, assemblyLogs]);
+
+  const yesterdayIsoDate = formatYesterdayDate();
+  const todayIsoDate = formatTodayDate();
+
+  const selectedDateAssemblyUnits = useMemo(() => {
+    const match = divisionAssemblyDateTotals.find((row) => row.date === selectedSummaryDate);
+    return match ? match.totalUnits : 0;
+  }, [divisionAssemblyDateTotals, selectedSummaryDate]);
+
+  const latestAssemblyDateRow = divisionAssemblyDateTotals[0] || null;
+
   const selectedMachine = useMemo(
     () => machines.find((m) => m.id === selectedMachineId) || null,
     [machines, selectedMachineId]
@@ -204,6 +251,55 @@ export function ProductionView({
     () => machineNotes.filter((n) => n.machineId === selectedMachineId),
     [machineNotes, selectedMachineId]
   );
+
+  const machineNotesByDate = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        date: string;
+        displayDate: string;
+        lineCount: number;
+        entries: MachineNote[];
+      }
+    >();
+
+    currentMachineNotes.forEach((n) => {
+      const dateKey = n.date || 'Unknown Date';
+      const nonEmptyLines = n.note
+        .split('\n')
+        .map((line) => line.replace(/^\s*\*\s*/, '').trim())
+        .filter((line) => line.length > 0).length;
+      const countForNote = Math.max(1, nonEmptyLines);
+      const existing = groups.get(dateKey);
+      if (existing) {
+        existing.lineCount += countForNote;
+        existing.entries.push(n);
+      } else {
+        groups.set(dateKey, {
+          date: dateKey,
+          displayDate: formatDisplayDate(dateKey),
+          lineCount: countForNote,
+          entries: [n],
+        });
+      }
+    });
+
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        entries: [...group.entries].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [currentMachineNotes]);
+
+  const toggleNoteDateGroup = (dateKey: string) => {
+    setExpandedNoteDates((prev) => ({
+      ...prev,
+      [dateKey]: !prev[dateKey],
+    }));
+  };
 
   const selectedWorker = useMemo(
     () => workers.find((w) => w.id === selectedWorkerId) || null,
@@ -338,7 +434,7 @@ export function ProductionView({
     if (!requireEdit()) return;
     setEditingNote(null);
     setNoteDate(formatTodayDate());
-    setNoteText('');
+    setNoteText('* ');
     setShowNoteModal(true);
   };
 
@@ -350,21 +446,69 @@ export function ProductionView({
     setShowNoteModal(true);
   };
 
+  const handleNoteKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const textarea = e.currentTarget;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const lineStart = noteText.lastIndexOf('\n', start - 1) + 1;
+    const nextNewline = noteText.indexOf('\n', end);
+    const lineEnd = nextNewline === -1 ? noteText.length : nextNewline;
+    const beforeCursorInLine = noteText.slice(lineStart, start);
+    const afterCursorInLine = noteText.slice(end, lineEnd);
+
+    // If pressing Enter on an empty "* " bullet line, remove the trailing "* " cleanly
+    if (/^\s*\*\s*$/.test(beforeCursorInLine) && afterCursorInLine.trim() === '') {
+      e.preventDefault();
+      const updated = noteText.slice(0, lineStart) + noteText.slice(lineEnd);
+      setNoteText(updated);
+      window.requestAnimationFrame(() => {
+        textarea.selectionStart = lineStart;
+        textarea.selectionEnd = lineStart;
+      });
+      return;
+    }
+
+    // If on a line starting with "* " (with content) or any non-empty item line, auto-insert "* " on the new line
+    const trimmedBefore = beforeCursorInLine.trim();
+    if (trimmedBefore.length > 0 && noteText.length + 3 <= 500) {
+      e.preventDefault();
+      const insertion = '\n* ';
+      const updated = noteText.slice(0, start) + insertion + noteText.slice(end);
+      const nextCursor = start + insertion.length;
+      setNoteText(updated);
+      window.requestAnimationFrame(() => {
+        textarea.selectionStart = nextCursor;
+        textarea.selectionEnd = nextCursor;
+      });
+    }
+  };
+
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!requireEdit() || !selectedMachineId || !noteText.trim()) return;
+    if (saving) return;
+    const cleanedNote = noteText.replace(/(?:^|\n)\s*\*\s*$/g, '').trim();
+    if (!requireEdit() || !selectedMachineId || !cleanedNote) return;
+
+    const targetEditing = editingNote;
+    const targetMachineId = selectedMachineId;
+    const targetDate = noteDate;
+
+    // Close modal immediately and reset inputs
+    setShowNoteModal(false);
+    setEditingNote(null);
+    setNoteText('');
+
     setSaving(true);
     try {
-      if (editingNote) {
-        await updateMachineNote(editingNote.id, noteDate, noteText);
+      if (targetEditing) {
+        await updateMachineNote(targetEditing.id, targetDate, cleanedNote);
         onSuccess('Note updated.');
       } else {
-        await addMachineNote(uid, selectedMachineId, noteDate, noteText);
+        await addMachineNote(uid, targetMachineId, targetDate, cleanedNote);
         onSuccess('Note added.');
       }
-      setShowNoteModal(false);
-      setEditingNote(null);
-      setNoteText('');
     } finally {
       setSaving(false);
     }
@@ -920,7 +1064,7 @@ export function ProductionView({
           )}
 
           <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
-            {currentMachineNotes.length === 0 ? (
+            {machineNotesByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No date-wise notes yet</p>
                 <p className="text-xs text-[#64748B] mt-1">
@@ -929,40 +1073,87 @@ export function ProductionView({
               </div>
             ) : (
               <div className="divide-y divide-[#E2E8F0]">
-                {currentMachineNotes.map((n) => (
-                  <div
-                    key={n.id}
-                    className="px-4 sm:px-5 py-4 hover:bg-[#F8FAFC] transition-colors flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B45309] font-mono tabular-nums">
-                        <Calendar className="w-3.5 h-3.5" />
-                        {n.date}
-                      </div>
-                      <p className="text-sm text-[#0F172A] mt-1.5 whitespace-pre-wrap break-words">
-                        {n.note}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                {machineNotesByDate.map((group) => {
+                  const isExpanded = Boolean(expandedNoteDates[group.date]);
+                  const entryLabel = `${group.entries.length} ${
+                    group.entries.length === 1 ? 'entry' : 'entries'
+                  }`;
+                  const itemLabel = `${group.lineCount} ${
+                    group.lineCount === 1 ? 'item' : 'items'
+                  }`;
+                  return (
+                    <div key={group.date}>
                       <button
                         type="button"
-                        onClick={() => openEditNote(n)}
-                        aria-label="Edit note"
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#B45309] hover:bg-[#FEF3C7] flex items-center justify-center transition-colors cursor-pointer"
+                        onClick={() => toggleNoteDateGroup(group.date)}
+                        aria-expanded={isExpanded}
+                        className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isExpanded ? 'bg-[#F8FAFC]' : 'bg-white hover:bg-[#F8FAFC]'
+                        }`}
                       >
-                        <Edit3 className="w-4 h-4" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                              <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
+                                {group.displayDate}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
+                              {entryLabel} · {itemLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-semibold text-[#B45309]">
+                            {isExpanded ? 'Hide entries' : 'View entries'}
+                          </p>
+                        </div>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteNote(n)}
-                        aria-label="Delete note"
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/80 divide-y divide-[#E2E8F0]">
+                          {group.entries.map((n) => (
+                            <div
+                              key={n.id}
+                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white transition-colors flex items-start justify-between gap-3"
+                            >
+                              <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed min-w-0">
+                                {n.note}
+                              </p>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditNote(n)}
+                                  aria-label="Edit note"
+                                  className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#B45309] hover:bg-[#FEF3C7] flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteNote(n)}
+                                  aria-label="Delete note"
+                                  className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -972,8 +1163,8 @@ export function ProductionView({
       {/* ASSEMBLY WORKERS LIST (Scoped to Particle, Solidwood, or Cushion) */}
       {subView === 'assembly' && activeDivision && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3.5">
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)] flex flex-col justify-between">
               <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
                 Total Output ({activeDivision})
               </p>
@@ -982,16 +1173,66 @@ export function ProductionView({
               </p>
               <p className="text-xs text-[#94A3B8] mt-1">Units produced</p>
             </div>
-            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
-              <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
-                Total Entries
-              </p>
-              <p className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-mono tabular-nums mt-1">
-                {divisionStats[activeDivision].logsCount}
-              </p>
-              <p className="text-xs text-[#475569] mt-1 font-mono tabular-nums">
-                Across {divisionWorkers.length} worker{divisionWorkers.length === 1 ? '' : 's'}
-              </p>
+            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
+                  Date-Wise Units
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex items-center">
+                    <Calendar className="w-3.5 h-3.5 text-[#D97706] pointer-events-none absolute left-2.5" />
+                    <input
+                      type="date"
+                      aria-label="Select date for Date-Wise Units"
+                      value={selectedSummaryDate}
+                      onChange={(e) => {
+                        if (e.target.value) setSelectedSummaryDate(e.target.value);
+                      }}
+                      className="min-h-[34px] pl-7 pr-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#94A3B8] focus:border-[#D97706] focus:bg-white focus:outline-none text-xs font-mono tabular-nums font-semibold text-[#0F172A] cursor-pointer"
+                    />
+                  </div>
+                  {selectedSummaryDate !== yesterdayIsoDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSummaryDate(yesterdayIsoDate)}
+                      className="min-h-[34px] px-2.5 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] hover:bg-[#FDE68A] text-[11px] font-bold text-[#B45309] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Prev Day
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-mono tabular-nums">
+                  {selectedDateAssemblyUnits}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+                  <span className="text-[#475569] font-mono tabular-nums">
+                    {selectedDateAssemblyUnits === 1 ? 'Unit' : 'Units'} on{' '}
+                    <span className="font-semibold text-[#0F172A]">
+                      {formatDisplayDate(selectedSummaryDate)}
+                    </span>
+                    {selectedSummaryDate === yesterdayIsoDate
+                      ? ' · Prev Day'
+                      : selectedSummaryDate === todayIsoDate
+                        ? ' · Today'
+                        : ''}
+                  </span>
+                  {selectedDateAssemblyUnits === 0 &&
+                    latestAssemblyDateRow &&
+                    latestAssemblyDateRow.date !== selectedSummaryDate && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSummaryDate(latestAssemblyDateRow.date)}
+                        className="text-[11px] font-semibold text-[#B45309] hover:text-[#92400E] underline underline-offset-2 font-mono tabular-nums cursor-pointer"
+                      >
+                        Latest: {latestAssemblyDateRow.displayDate} (
+                        {latestAssemblyDateRow.totalUnits})
+                      </button>
+                    )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1321,16 +1562,20 @@ export function ProductionView({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                  ITEM / QUANTITY NOTE *
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold text-[#334155]">
+                    ITEM / QUANTITY NOTE *
+                  </label>
+                  <span className="text-[11px] text-[#64748B]">Press Enter for auto * bullet</span>
+                </div>
                 <textarea
-                  rows={4}
+                  rows={5}
                   required
                   maxLength={500}
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
-                  placeholder="e.g. 12 teak sofa frames cut, 6 dining chairs"
+                  onKeyDown={handleNoteKeyDown}
+                  placeholder={'* 12 teak sofa frames cut\n* 6 dining chairs drilled'}
                   className="w-full p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
                 />
               </div>

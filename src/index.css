@@ -109,6 +109,29 @@
     break-after: page;
     page-break-after: always;
   }
+
+  .sticker-print-card {
+    box-sizing: border-box !important;
+    margin: 0 auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    overflow: hidden !important;
+  }
+
+  .sticker-print-4x6 {
+    width: 94mm !important;
+    height: 144mm !important;
+    max-width: none !important;
+  }
+
+  .sticker-print-a4 {
+    width: 190mm !important;
+    min-height: 274mm !important;
+    max-width: none !important;
+  }
 }
 
 
