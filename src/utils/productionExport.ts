@@ -581,8 +581,8 @@ function sanitizeFilenameSegment(input: string): string {
  * (blank row)
  * DATE: <DD/MM/YYYY>
  * [Machine / Worker: <Name>]  (when exporting multiple machines/workers)
- * Sr.,ITEM / NOTE,QTY,Day Total
- * 1,<Item / Note>,<Qty>,
+ * Sr.,ITEM / NOTE,QTY
+ * 1,<Item / Note>,<Qty>
  * ...
  * ,Day Total,Items: <count>,<Day Total>
  * (blank row)
@@ -624,7 +624,6 @@ export function downloadProductionCsv(
         { value: 'Sr.' },
         { value: 'ITEM / NOTE' },
         { value: 'QTY' },
-        { value: 'Day Total' },
       ])
     );
 
@@ -634,7 +633,6 @@ export function downloadProductionCsv(
           { value: String(line.sr), isNumeric: true },
           { value: line.itemNote },
           { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
-          { value: '' },
         ])
       );
     });

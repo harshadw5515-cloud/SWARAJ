@@ -1903,50 +1903,56 @@ export function ProductionView({
                   className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
                 />
 
-                {/* Live Automatic `=` Quantity Sum Preview */}
-                <div
-                  className={`mt-2.5 rounded-lg border px-3 py-2.5 text-xs transition-colors ${
-                    liveNoteParsed.hasParsedQty || sameDayOtherNotesSummary.hasParsedQty
-                      ? 'bg-orange-50/90 border-orange-200/90'
-                      : 'bg-slate-50/85 border-slate-200'
-                  }`}
-                >
-                  {liveNoteParsed.hasParsedQty || sameDayOtherNotesSummary.hasParsedQty ? (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#334155] flex items-center gap-1.5">
-                          <Calculator className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
-                          <span>
-                            Note Qty ({liveNoteParsed.matchedLineCount}{' '}
-                            {liveNoteParsed.matchedLineCount === 1 ? 'line' : 'lines'} with =)
-                          </span>
+                {/* Live Preview Bar: Current Entry Total & Items Count */}
+                <div className="mt-2.5 rounded-lg bg-[#131C26] border border-[#2A3B4D] text-white overflow-hidden shadow-xs">
+                  <div className="grid grid-cols-2 divide-x divide-white/15">
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F4B476] flex items-center gap-1.5 min-w-0">
+                        <Calculator className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Current Entry Total</span>
+                      </span>
+                      <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
+                        {formatParsedQty(liveNoteParsed.totalQty)}
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300 truncate">
+                        Items Count
+                      </span>
+                      <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
+                        {liveNoteParsed.lines.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  {(sameDayOtherNotesSummary.hasParsedQty ||
+                    liveNoteParsed.lines.length > liveNoteParsed.matchedLineCount) && (
+                    <div className="px-3.5 py-1.5 bg-white/5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      {liveNoteParsed.lines.length > liveNoteParsed.matchedLineCount ? (
+                        <span className="text-[#F4B476] font-medium">
+                          {liveNoteParsed.lines.length - liveNoteParsed.matchedLineCount}{' '}
+                          {liveNoteParsed.lines.length - liveNoteParsed.matchedLineCount === 1
+                            ? 'line'
+                            : 'lines'}{' '}
+                          without &ldquo;= qty&rdquo;
                         </span>
-                        <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
-                          {formatParsedQty(liveNoteParsed.totalQty)}
+                      ) : (
+                        <span className="text-slate-300">
+                          All {liveNoteParsed.matchedLineCount} lines parsed
                         </span>
-                      </div>
+                      )}
+
                       {sameDayOtherNotesSummary.hasParsedQty && (
-                        <div className="pt-1 border-t border-orange-200/80 flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-semibold text-[#475569]">
-                            Day Total ({formatDisplayDate(noteDate)}) incl. saved entries
-                          </span>
-                          <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                        <span className="text-slate-200 font-mono tabular-nums ml-auto">
+                          Day Total ({formatDisplayDate(noteDate)}):{' '}
+                          <strong className="text-white">
                             {formatParsedQty(
                               sameDayOtherNotesSummary.totalQty + liveNoteParsed.totalQty
                             )}
-                          </span>
-                        </div>
+                          </strong>
+                        </span>
                       )}
                     </div>
-                  ) : (
-                    <p className="text-[#475569] flex items-center gap-1.5">
-                      <Calculator className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                      <span>
-                        Tip: Write <span className="font-mono font-bold text-[#0F172A]">= 94</span>{' '}
-                        or <span className="font-mono font-bold text-[#0F172A]">=94</span> on note
-                        lines to auto-calculate Day Total.
-                      </span>
-                    </p>
                   )}
                 </div>
               </div>
@@ -2421,8 +2427,8 @@ export function ProductionView({
                   </span>
                 </div>
                 <p className="text-[11px] text-[#64748B] pt-1 leading-snug">
-                  UTF-8 Excel CSV: Report header, date-grouped blocks (Sr., ITEM / NOTE, QTY, Day
-                  Total + item counts), Day-wise Summary &amp; Grand Total
+                  UTF-8 Excel CSV: Report header, date-grouped blocks (Sr., ITEM / NOTE, QTY + Day
+                  Total &amp; item counts), Day-wise Summary &amp; Grand Total
                 </p>
               </div>
             </div>
