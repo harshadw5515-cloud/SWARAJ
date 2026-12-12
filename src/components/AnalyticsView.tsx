@@ -316,7 +316,7 @@ export function AnalyticsView({
     };
   }, [templateByLowerName, partsByTemplateId]);
 
-  // --- Material / Work Breakdown (Unified Teak / Walnut / Forest Green Palette) ---
+  // --- Material / Work Breakdown (Clean Neutral Slate / Signature Orange / Emerald Palette) ---
   const materialWorkBreakdown = useMemo(() => {
     const divisions: {
       category: WorkMaterialCategory;
@@ -336,10 +336,10 @@ export function AnalyticsView({
       {
         category: 'Solid Wood',
         division: 'Solidwood',
-        hex: '#D97706',
-        lightHex: '#FDE68A',
-        barColor: 'bg-[#D97706]',
-        pillClass: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
+        hex: '#EA580C',
+        lightHex: '#FED7AA',
+        barColor: 'bg-[#EA580C]',
+        pillClass: 'bg-orange-50 text-[#C2410C] border-orange-200',
         floorUnits: 0,
         logEntries: 0,
         workerCount: 0,
@@ -351,10 +351,10 @@ export function AnalyticsView({
       {
         category: 'Particle / Board',
         division: 'Particle',
-        hex: '#3730A3',
-        lightHex: '#C7D2FE',
-        barColor: 'bg-[#3730A3]',
-        pillClass: 'bg-[#EEF2FF] text-[#3730A3] border-[#C7D2FE]',
+        hex: '#1E293B',
+        lightHex: '#CBD5E1',
+        barColor: 'bg-[#1E293B]',
+        pillClass: 'bg-slate-100 text-[#1E293B] border-slate-200',
         floorUnits: 0,
         logEntries: 0,
         workerCount: 0,
@@ -366,10 +366,10 @@ export function AnalyticsView({
       {
         category: 'Cushion / Fabric',
         division: 'Cushion',
-        hex: '#0F766E',
-        lightHex: '#99F6E4',
-        barColor: 'bg-[#0F766E]',
-        pillClass: 'bg-[#CCFBF1] text-[#0F766E] border-[#99F6E4]',
+        hex: '#15803D',
+        lightHex: '#BBF7D0',
+        barColor: 'bg-[#15803D]',
+        pillClass: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
         floorUnits: 0,
         logEntries: 0,
         workerCount: 0,
@@ -467,7 +467,7 @@ export function AnalyticsView({
     return { polishUnits, polishLines, cushionUnits, cushionLines, customNoteLines };
   }, [filteredSubOrders]);
 
-  // --- Stage Breakdown with Cohesive Warm Teak / Stone / Forest Palette ---
+  // --- Stage Breakdown with Clean Neutral Slate / Orange / Emerald Palette ---
   const stageBreakdown = useMemo(() => {
     const assemblySubs = filteredSubOrders.filter(
       (s) => s.stage === 'Awaiting' || s.stage === 'Assembly'
@@ -485,36 +485,36 @@ export function AnalyticsView({
         subtitle: 'Awaiting or in progress',
         count: assemblySubs.length,
         units: sumUnits(assemblySubs),
-        color: '#D97706',
-        barClass: 'bg-[#D97706]',
-        dotClass: 'bg-[#D97706]',
+        color: '#EA580C',
+        barClass: 'bg-[#EA580C]',
+        dotClass: 'bg-[#EA580C]',
       },
       {
         label: 'Polish',
         subtitle: 'Surface finishing queue',
         count: polishSubs.length,
         units: sumUnits(polishSubs),
-        color: '#E08A3C',
-        barClass: 'bg-[#E08A3C]',
-        dotClass: 'bg-[#E08A3C]',
+        color: '#F59E0B',
+        barClass: 'bg-[#F59E0B]',
+        dotClass: 'bg-[#F59E0B]',
       },
       {
         label: 'Cushion',
         subtitle: 'Upholstery & foam work',
         count: cushionSubs.length,
         units: sumUnits(cushionSubs),
-        color: '#3730A3',
-        barClass: 'bg-[#3730A3]',
-        dotClass: 'bg-[#3730A3]',
+        color: '#475569',
+        barClass: 'bg-[#475569]',
+        dotClass: 'bg-[#475569]',
       },
       {
         label: 'Ready / Dispatch',
         subtitle: 'Completed & awaiting delivery',
         count: readySubs.length,
         units: sumUnits(readySubs),
-        color: '#0F766E',
-        barClass: 'bg-[#0F766E]',
-        dotClass: 'bg-[#0F766E]',
+        color: '#15803D',
+        barClass: 'bg-[#15803D]',
+        dotClass: 'bg-[#15803D]',
       },
       {
         label: 'Delivered',
@@ -680,25 +680,25 @@ export function AnalyticsView({
         key: 'ordered',
         label: 'Ordered Units',
         value: totalUnitsOrdered,
-        fillUrl: 'url(#grad-teak)',
+        fillUrl: 'url(#grad-orange)',
       },
       {
         key: 'assembly',
         label: 'Assembly Output',
         value: totalAssemblyUnitsLogged,
-        fillUrl: 'url(#grad-walnut)',
+        fillUrl: 'url(#grad-slate)',
       },
       {
         key: 'delivered',
         label: 'Delivered / Ready',
         value: finishedUnitsOrdered,
-        fillUrl: 'url(#grad-forest)',
+        fillUrl: 'url(#grad-emerald)',
       },
       {
         key: 'stockDeducted',
         label: 'Stock Deducted',
         value: totalStockDeductedUnits,
-        fillUrl: 'url(#grad-stone)',
+        fillUrl: 'url(#grad-muted)',
       },
     ],
     [
@@ -746,22 +746,22 @@ export function AnalyticsView({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      {/* Executive Charcoal-Indigo Hero Header + Time Filter */}
-      <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 sm:p-6 mb-6 text-white shadow-[0_14px_32px_-18px_rgba(15,23,42,0.5)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* Deep Slate Hero Header + Time Filter */}
+      <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 sm:p-6 mb-6 text-[#F8FAFC] shadow-[0_14px_32px_-18px_rgba(15,23,42,0.55)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back to dashboard"
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-[#334155] bg-[#1E293B]/80 hover:border-[#E08A3C] hover:bg-[#1E293B] flex items-center justify-center text-white cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-[#384D65] bg-[#243447]/85 hover:border-[#E08A3C] hover:bg-[#2F435B] flex items-center justify-center text-[#F8FAFC] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight truncate">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight truncate">
               Analytics &amp; Reports
             </h1>
-            <p className="text-xs sm:text-[13px] text-[#94A3B8] mt-0.5 truncate">
+            <p className="text-xs sm:text-[13px] text-slate-300 mt-0.5 truncate">
               Production volume, stage progress, department mix &amp; best-selling items ·{' '}
               <span className="text-[#E08A3C] font-semibold">{activeFilterLabel}</span>
             </p>
@@ -769,7 +769,7 @@ export function AnalyticsView({
         </div>
 
         {/* Segmented Time Filter: Today / This Week / This Month / All Time */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-[#0F172A]/75 border border-[#334155] rounded-lg shrink-0">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-[#0F172A]/80 border border-[#2A3B4D] rounded-lg shrink-0">
           {FILTER_OPTIONS.map((tab) => (
             <button
               key={tab.key}
@@ -778,7 +778,7 @@ export function AnalyticsView({
               className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 filter === tab.key
                   ? 'bg-[#E08A3C] text-[#0F172A] shadow-xs'
-                  : 'text-[#CBD5E1] hover:text-white'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               {tab.label}
@@ -790,74 +790,74 @@ export function AnalyticsView({
       {/* 1. Summary Metrics Strip */}
       <section className="mb-6">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Total Orders</p>
-              <div className="w-8 h-8 rounded-lg bg-[#FEF3C7]/90 text-[#B45309] border border-[#FDE68A] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-orange-50/90 text-[#EA580C] border border-orange-200/90 flex items-center justify-center shrink-0">
                 <ClipboardList className="w-4 h-4" />
               </div>
             </div>
             <p className="text-3xl sm:text-[32px] font-bold text-[#0F172A] font-mono tabular-nums mt-3 leading-none">
               {totalOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>
                 {filteredSubOrders.length} item{filteredSubOrders.length === 1 ? '' : 's'}
               </span>
-              <span className="font-sans font-semibold text-[#B45309]">Tracked</span>
+              <span className="font-sans font-semibold text-[#C2410C]">Tracked</span>
             </div>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Completed</p>
-              <div className="w-8 h-8 rounded-lg bg-[#CCFBF1]/90 text-[#0F766E] border border-[#99F6E4] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#F0FDF4]/90 text-[#15803D] border border-[#BBF7D0] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
-            <p className="text-3xl sm:text-[32px] font-bold text-[#0F766E] font-mono tabular-nums mt-3 leading-none">
+            <p className="text-3xl sm:text-[32px] font-bold text-[#15803D] font-mono tabular-nums mt-3 leading-none">
               {completedOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>{finishedUnitsOrdered} units</span>
-              <span className="font-sans font-semibold text-[#0F766E]">Done</span>
+              <span className="font-sans font-semibold text-[#15803D]">Done</span>
             </div>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Pending</p>
-              <div className="w-8 h-8 rounded-lg bg-[#EEF2FF]/90 text-[#3730A3] border border-[#C7D2FE] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-slate-100/90 text-[#1E293B] border border-slate-200 flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
             </div>
-            <p className="text-3xl sm:text-[32px] font-bold text-[#3730A3] font-mono tabular-nums mt-3 leading-none">
+            <p className="text-3xl sm:text-[32px] font-bold text-[#0F172A] font-mono tabular-nums mt-3 leading-none">
               {pendingOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>{Math.max(0, totalUnitsOrdered - finishedUnitsOrdered)} active</span>
-              <span className="font-sans font-semibold text-[#3730A3]">In Progress</span>
+              <span className="font-sans font-semibold text-[#334155]">In Progress</span>
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.45)] flex flex-col justify-between">
+          <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-[#F8FAFC] border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.5)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#E08A3C]">Completion Rate</p>
-              <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#E08A3C] border border-[#334155] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#243447] text-[#E08A3C] border border-[#384D65] flex items-center justify-center shrink-0">
                 <Gauge className="w-4 h-4" />
               </div>
             </div>
-            <p className="text-3xl sm:text-[32px] font-bold font-mono tabular-nums mt-3 leading-none text-white">
+            <p className="text-3xl sm:text-[32px] font-bold font-mono tabular-nums mt-3 leading-none text-[#F8FAFC]">
               {completionRate}%
             </p>
             <div className="mt-3 pt-2.5 border-t border-[#2A3B4D]">
               <div className="h-1.5 w-full rounded-full bg-[#0F172A] overflow-hidden mb-1.5">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#E08A3C] to-[#14B8A6] transition-all duration-300"
+                  className="h-full rounded-full bg-gradient-to-r from-[#E08A3C] to-[#4ADE80] transition-all duration-300"
                   style={{ width: `${completionRate}%` }}
                 />
               </div>
-              <p className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
+              <p className="text-[11px] text-slate-300 font-mono tabular-nums">
                 {unitCompletionRate}% by unit volume
               </p>
             </div>
@@ -868,7 +868,7 @@ export function AnalyticsView({
       {/* 2. Visual Analytics Grid: Donut Chart + Vertical/Grouped Bar Chart */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
         {/* Donut / Ring Chart: Order Completion & Stage Progress */}
-        <div className="lg:col-span-5 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
           <div className="mb-4">
             <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
               Order Completion &amp; Stage Progress
@@ -942,7 +942,7 @@ export function AnalyticsView({
                     <span className="text-[11px] font-semibold text-[#475569] mt-1.5">
                       Completion
                     </span>
-                    <span className="text-[10px] font-mono tabular-nums text-[#0F766E] font-semibold mt-0.5">
+                    <span className="text-[10px] font-mono tabular-nums text-[#15803D] font-semibold mt-0.5">
                       {completedOrders}/{totalOrders} orders
                     </span>
                   </>
@@ -961,8 +961,8 @@ export function AnalyticsView({
                     key={stage.label}
                     onMouseEnter={() => setHoveredStageIdx(idx)}
                     onMouseLeave={() => setHoveredStageIdx(null)}
-                    className={`rounded-xl px-2.5 py-2 transition-colors cursor-default ${
-                      isActive ? 'bg-[#EEF2F6]' : 'hover:bg-[#F8FAFC]'
+                    className={`rounded-lg px-2.5 py-2 transition-colors cursor-default ${
+                      isActive ? 'bg-slate-100' : 'hover:bg-slate-50'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -985,7 +985,7 @@ export function AnalyticsView({
                         </span>
                       </div>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden mt-1.5">
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden mt-1.5">
                       <div
                         className={`h-full rounded-full ${stage.barClass} transition-all duration-300`}
                         style={{ width: `${stage.count > 0 ? Math.max(4, pct) : 0}%` }}
@@ -999,7 +999,7 @@ export function AnalyticsView({
         </div>
 
         {/* Grouped / Vertical Bar Chart: Ordered, Assembly Output, Delivered/Ready & Stock */}
-        <div className="lg:col-span-7 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
@@ -1012,7 +1012,7 @@ export function AnalyticsView({
               </p>
             </div>
 
-            <div className="inline-flex items-center p-1 rounded-lg bg-[#E2E8F0] border border-[#CBD5E1] self-start sm:self-auto shrink-0">
+            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200 self-start sm:self-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1053,21 +1053,21 @@ export function AnalyticsView({
               aria-label="Production and stock volume bar chart"
             >
               <defs>
-                <linearGradient id="grad-teak" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#E08A3C" />
-                  <stop offset="100%" stopColor="#B45309" />
+                <linearGradient id="grad-orange" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FB923C" />
+                  <stop offset="100%" stopColor="#EA580C" />
                 </linearGradient>
-                <linearGradient id="grad-walnut" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#4F46E5" />
-                  <stop offset="100%" stopColor="#3730A3" />
+                <linearGradient id="grad-slate" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#334155" />
+                  <stop offset="100%" stopColor="#0F172A" />
                 </linearGradient>
-                <linearGradient id="grad-forest" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#14B8A6" />
-                  <stop offset="100%" stopColor="#0F766E" />
+                <linearGradient id="grad-emerald" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#22C55E" />
+                  <stop offset="100%" stopColor="#15803D" />
                 </linearGradient>
-                <linearGradient id="grad-stone" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#64748B" />
-                  <stop offset="100%" stopColor="#334155" />
+                <linearGradient id="grad-muted" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#94A3B8" />
+                  <stop offset="100%" stopColor="#64748B" />
                 </linearGradient>
               </defs>
 
@@ -1167,10 +1167,10 @@ export function AnalyticsView({
                     const isActivePeriod = group.key === filter;
                     const isHovered = hoveredBarKey === group.key;
                     const innerBars = [
-                      { k: 'ordered', val: group.ordered, fill: 'url(#grad-teak)' },
-                      { k: 'assembly', val: group.assembly, fill: 'url(#grad-walnut)' },
-                      { k: 'delivered', val: group.delivered, fill: 'url(#grad-forest)' },
-                      { k: 'stock', val: group.stockDeducted, fill: 'url(#grad-stone)' },
+                      { k: 'ordered', val: group.ordered, fill: 'url(#grad-orange)' },
+                      { k: 'assembly', val: group.assembly, fill: 'url(#grad-slate)' },
+                      { k: 'delivered', val: group.delivered, fill: 'url(#grad-emerald)' },
+                      { k: 'stock', val: group.stockDeducted, fill: 'url(#grad-muted)' },
                     ];
                     const singleW = Math.min(20, (groupW - 28) / 4);
                     const clusterW = singleW * 4 + 3 * 4;
@@ -1191,8 +1191,8 @@ export function AnalyticsView({
                             width={groupW - 12}
                             height={plotH + 12}
                             rx="10"
-                            fill={isActivePeriod ? '#EEF2FF' : '#F8FAFC'}
-                            opacity={isActivePeriod ? 0.85 : 1}
+                            fill={isActivePeriod ? '#FFF7ED' : '#F8FAFC'}
+                            opacity={isActivePeriod ? 0.9 : 1}
                           />
                         )}
                         {innerBars.map((b, bIdx) => {
@@ -1217,7 +1217,7 @@ export function AnalyticsView({
                           x={groupX + groupW / 2}
                           y={chartH - 16}
                           textAnchor="middle"
-                          fill={isActivePeriod ? '#B45309' : '#334155'}
+                          fill={isActivePeriod ? '#C2410C' : '#334155'}
                           fontSize="12"
                           fontWeight={isActivePeriod ? '700' : '600'}
                         >
@@ -1230,22 +1230,22 @@ export function AnalyticsView({
           </div>
 
           {/* Chart Legend & Live Hover Readout Footer */}
-          <div className="mt-3 pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-semibold text-[#475569]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#D97706]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#EA580C]" />
                 Ordered
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#3730A3]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#1E293B]" />
                 Assembly
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#0F766E]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#15803D]" />
                 Delivered / Ready
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#475569]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#64748B]" />
                 Stock Deducted
               </span>
             </div>
@@ -1258,7 +1258,7 @@ export function AnalyticsView({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#0F172A] font-semibold">
-                <Package className="w-3.5 h-3.5 text-[#0F766E]" />
+                <Package className="w-3.5 h-3.5 text-[#15803D]" />
                 Stock On Hand: {totalLiveStockUnits} units ({stockItems.length} SKUs)
               </span>
             )}
@@ -1268,10 +1268,10 @@ export function AnalyticsView({
 
       {/* Secondary Volume KPI Row */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Ordered Units</p>
-            <TrendingUp className="w-4 h-4 text-[#D97706] shrink-0" />
+            <TrendingUp className="w-4 h-4 text-[#EA580C] shrink-0" />
           </div>
           <p className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums mt-2 leading-none">
             {totalUnitsOrdered}
@@ -1279,12 +1279,12 @@ export function AnalyticsView({
           <p className="text-[11px] text-[#64748B] mt-1.5">Furniture units in orders</p>
         </div>
 
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Assembly Output</p>
-            <Factory className="w-4 h-4 text-[#3730A3] shrink-0" />
+            <Factory className="w-4 h-4 text-[#1E293B] shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-[#3730A3] font-mono tabular-nums mt-2 leading-none">
+          <p className="text-2xl font-bold text-[#1E293B] font-mono tabular-nums mt-2 leading-none">
             {totalAssemblyUnitsLogged}
           </p>
           <p className="text-[11px] text-[#64748B] mt-1.5 font-mono tabular-nums">
@@ -1292,18 +1292,18 @@ export function AnalyticsView({
           </p>
         </div>
 
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Delivered / Ready</p>
-            <PackageCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
+            <PackageCheck className="w-4 h-4 text-[#15803D] shrink-0" />
           </div>
-          <p className="text-2xl font-bold text-[#0F766E] font-mono tabular-nums mt-2 leading-none">
+          <p className="text-2xl font-bold text-[#15803D] font-mono tabular-nums mt-2 leading-none">
             {finishedUnitsOrdered}
           </p>
           <p className="text-[11px] text-[#64748B] mt-1.5">Finished or dispatched</p>
         </div>
 
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Machine / Op Logs</p>
             <Wrench className="w-4 h-4 text-[#475569] shrink-0" />
@@ -1319,8 +1319,8 @@ export function AnalyticsView({
 
       {/* 3. Department & Material Breakdown Chart (Solid Wood, Particle/Board, Cushion/Fabric) */}
       <section className="mb-6">
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/75">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/85">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
                 Department &amp; Material Breakdown
@@ -1335,7 +1335,7 @@ export function AnalyticsView({
                 Floor Assembly
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#CBD5E1]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-slate-300" />
                 Ordered Units
               </span>
             </div>
@@ -1362,7 +1362,7 @@ export function AnalyticsView({
                     {basisLabel} · {basisTotal} units
                   </span>
                 </div>
-                <div className="h-3 w-full rounded-full bg-[#E2E8F0] overflow-hidden flex gap-0.5 p-0.5">
+                <div className="h-3 w-full rounded-full bg-slate-200/85 overflow-hidden flex gap-0.5 p-0.5">
                   {basisTotal > 0 ? (
                     materialWorkBreakdown.rows.map((row) => {
                       const val =
@@ -1379,14 +1379,14 @@ export function AnalyticsView({
                       );
                     })
                   ) : (
-                    <div className="h-full w-full rounded-full bg-[#CBD5E1]" />
+                    <div className="h-full w-full rounded-full bg-slate-300" />
                   )}
                 </div>
               </div>
             );
           })()}
 
-          {/* Horizontal Dual-Bar Department Comparison Chart + Percentage/Unit Pills */}
+          {/* Horizontal Dual-Bar Department Comparison Chart + Percentage/Unit Metrics */}
           <div className="space-y-4">
             {materialWorkBreakdown.rows.map((row) => {
               const basisTotal =
@@ -1408,7 +1408,7 @@ export function AnalyticsView({
               return (
                 <div
                   key={row.category}
-                  className="rounded-lg border border-slate-200/80 bg-white/70 p-3.5 sm:p-4"
+                  className="rounded-lg border border-slate-200/90 bg-slate-50/75 p-3.5 sm:p-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1429,17 +1429,17 @@ export function AnalyticsView({
                       <span>
                         <strong className="text-[#0F172A]">{row.floorUnits}</strong> floor
                       </span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                       <span>
                         <strong className="text-[#0F172A]">{row.orderedUnits}</strong> ordered
                       </span>
                       {row.machineNotesCount > 0 && (
                         <>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                           <span className="text-[#475569]">{row.machineNotesCount} logs</span>
                         </>
                       )}
-                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                       <span className="font-bold text-[#0F172A]">{sharePct}%</span>
                     </div>
                   </div>
@@ -1448,7 +1448,7 @@ export function AnalyticsView({
                   <div className="space-y-1.5">
                     <div className="grid grid-cols-[62px_1fr] items-center gap-2.5">
                       <span className="text-[11px] font-semibold text-[#475569]">Floor</span>
-                      <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                      <div className="h-2.5 w-full rounded-full bg-slate-200/85 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -1460,7 +1460,7 @@ export function AnalyticsView({
                     </div>
                     <div className="grid grid-cols-[62px_1fr] items-center gap-2.5">
                       <span className="text-[11px] font-semibold text-[#475569]">Ordered</span>
-                      <div className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-slate-200/85 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -1478,20 +1478,20 @@ export function AnalyticsView({
           </div>
 
           {/* Finishing & Work Spec Mix */}
-          <div className="pt-4 border-t border-slate-200/75 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-lg bg-[#FEF3C7]/65 border border-[#FDE68A] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-slate-200/85 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg bg-orange-50/85 border border-orange-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="font-semibold text-[#334155]">Polish Work Items</span>
-              <span className="font-mono font-bold text-[#B45309] tabular-nums">
+              <span className="font-mono font-bold text-[#C2410C] tabular-nums">
                 {specMix.polishUnits}u · {specMix.polishLines} lines
               </span>
             </div>
-            <div className="rounded-lg bg-[#CCFBF1]/65 border border-[#99F6E4] px-3.5 py-2.5 flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#115E59]">Cushion / Fabric Specs</span>
-              <span className="font-mono font-bold text-[#0F766E] tabular-nums">
+            <div className="rounded-lg bg-[#F0FDF4]/85 border border-[#BBF7D0] px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#166534]">Cushion / Fabric Specs</span>
+              <span className="font-mono font-bold text-[#15803D] tabular-nums">
                 {specMix.cushionUnits}u · {specMix.cushionLines} lines
               </span>
             </div>
-            <div className="rounded-lg bg-white/70 border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-lg bg-slate-50/85 border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="font-semibold text-[#334155]">Custom Spec Orders</span>
               <span className="font-mono font-bold text-[#0F172A] tabular-nums">
                 {specMix.customNoteLines} line{specMix.customNoteLines === 1 ? '' : 's'}
@@ -1503,8 +1503,8 @@ export function AnalyticsView({
 
       {/* 4. Best-Selling Items & Top Products (Ordered Units + Stock Deducted Units) */}
       <section>
-        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/75">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/85">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
                 Best-Selling Items &amp; Top Products
@@ -1514,7 +1514,7 @@ export function AnalyticsView({
               </p>
             </div>
             {bestSeller && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-xs font-semibold text-[#B45309] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-orange-50/90 border border-orange-200/90 text-xs font-semibold text-[#C2410C] tabular-nums">
                 <Award className="w-3.5 h-3.5 shrink-0" />
                 Top Seller: {bestSeller.name} ({bestSeller.totalUnits} total)
               </span>
@@ -1536,11 +1536,11 @@ export function AnalyticsView({
                 <span>Combined Demand Ranking (Top 10)</span>
                 <div className="flex flex-wrap items-center gap-4 tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-xs bg-[#D97706]" />
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#EA580C]" />
                     Ordered Units ({totalUnitsOrdered})
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-xs bg-[#3730A3]" />
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#1E293B]" />
                     Stock Deducted ({totalStockDeductedUnits})
                   </span>
                 </div>
@@ -1565,15 +1565,15 @@ export function AnalyticsView({
                           <span
                             className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-mono font-bold shrink-0 ${
                               idx === 0
-                                ? 'bg-[#131C26] text-[#E08A3C]'
-                                : 'bg-[#F1F5F9] text-[#475569]'
+                                ? 'bg-[#131C26] text-[#F4B476]'
+                                : 'bg-slate-100 text-[#475569]'
                             }`}
                           >
                             {idx + 1}
                           </span>
                           <span className="font-bold text-[#0F172A] truncate">{prod.name}</span>
                           {idx === 0 && (
-                            <span className="text-[11px] font-semibold text-[#B45309]">
+                            <span className="text-[11px] font-semibold text-[#EA580C]">
                               Best Seller
                             </span>
                           )}
@@ -1585,31 +1585,31 @@ export function AnalyticsView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-semibold tabular-nums shrink-0">
-                          <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309]">
+                          <span className="px-2 py-0.5 rounded-md bg-orange-50/90 border border-orange-200/90 text-[#C2410C]">
                             <strong>{prod.orderedUnits}</strong> ordered
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3]">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100/90 border border-slate-200 text-[#1E293B]">
                             <strong>{prod.stockDeductedUnits}</strong> stock deducted
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] font-bold">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[#0F172A] font-bold">
                             {prod.totalUnits} total ({prod.sharePct}%)
                           </span>
                         </div>
                       </div>
-                      <div className="h-2.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <div className="h-2.5 w-full rounded-full bg-slate-200/85 overflow-hidden">
                         <div
                           className="h-full rounded-full flex overflow-hidden transition-all duration-300"
                           style={{ width: `${totalWidthPct}%` }}
                         >
                           {prod.orderedUnits > 0 && (
                             <div
-                              className="h-full bg-[#D97706]"
+                              className="h-full bg-[#EA580C]"
                               style={{ width: `${orderedPartPct}%` }}
                             />
                           )}
                           {prod.stockDeductedUnits > 0 && (
                             <div
-                              className="h-full bg-[#3730A3]"
+                              className="h-full bg-[#1E293B]"
                               style={{ width: `${stockPartPct}%` }}
                             />
                           )}

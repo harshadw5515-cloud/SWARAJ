@@ -16,31 +16,31 @@ export const ACTIVE_WORKLOAD_STAGES: {
     stage: 'Awaiting',
     label: 'Awaiting',
     shortLabel: 'Awaiting',
-    tone: 'text-[#4A423B] bg-[#F2EDE6]',
+    tone: 'text-[#475569] bg-slate-100',
   },
   {
     stage: 'Assembly',
     label: 'Assembly',
     shortLabel: 'Assembly',
-    tone: 'text-[#8C5B2E] bg-[#F5ECE2]',
+    tone: 'text-[#C2410C] bg-orange-50',
   },
   {
     stage: 'Polish',
     label: 'Polish',
     shortLabel: 'Polish',
-    tone: 'text-[#A16207] bg-[#FEF7E6]',
+    tone: 'text-[#B45309] bg-amber-50',
   },
   {
     stage: 'Cushion',
     label: 'Cushion',
     shortLabel: 'Cushion',
-    tone: 'text-[#4A3B31] bg-[#EFE9E4]',
+    tone: 'text-[#1E293B] bg-slate-200/80',
   },
   {
     stage: 'Completed',
     label: 'Ready / Dispatch',
     shortLabel: 'Dispatch',
-    tone: 'text-[#1F6E4A] bg-[#EAF4EE]',
+    tone: 'text-[#15803D] bg-[#F0FDF4]',
   },
 ];
 

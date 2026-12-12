@@ -76,7 +76,7 @@ export function QrCodeImage({ value, size = 128, className = '' }: QrCodeImagePr
       margin: 1,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#1A1613',
+        dark: '#0F172A',
         light: '#FFFFFF',
       },
     })
@@ -96,7 +96,7 @@ export function QrCodeImage({ value, size = 128, className = '' }: QrCodeImagePr
     return (
       <div
         style={{ width: size, height: size }}
-        className={`rounded-lg bg-[#FAF8F5] border border-[#E6DFD5] flex items-center justify-center text-[10px] font-mono text-[#8E8377] ${className}`}
+        className={`rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-[10px] font-mono text-[#64748B] ${className}`}
       >
         QR
       </div>
@@ -147,12 +147,12 @@ export function Code128Barcode({
             y={0}
             width={bar.w}
             height={height}
-            fill="#1A1613"
+            fill="#0F172A"
           />
         ))}
       </svg>
       {showText && (
-        <span className="mt-1 font-mono text-[11px] font-bold tracking-[0.16em] text-[#1A1613] tabular-nums">
+        <span className="mt-1 font-mono text-[11px] font-bold tracking-[0.16em] text-[#0F172A] tabular-nums">
           {value}
         </span>
       )}

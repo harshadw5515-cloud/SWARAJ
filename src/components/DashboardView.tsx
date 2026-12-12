@@ -6,7 +6,6 @@ import {
   BarChart3,
   ChevronRight,
   ChevronDown,
-  Lock,
   AlertTriangle,
   Clock,
   CheckCircle2,
@@ -17,7 +16,6 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import {
-  canOpenScreen,
   type AppScreen,
   type FactorySession,
   type MachineItem,
@@ -109,11 +107,11 @@ export function DashboardView({
       metricLabel: 'Units & Staff',
       secondaryMeta: `${machines.length} Machines/Ops · ${workers.length} Assembly Workers`,
       statusText: machines.length + workers.length > 0 ? 'Floor Active' : 'No Units Yet',
-      statusTone: 'text-[#B45309]',
-      hoverBorderClass: 'hover:border-[#D97706]/55',
-      hoverTitleClass: 'group-hover:text-[#B45309]',
+      statusTone: 'text-[#C2410C]',
+      hoverBorderClass: 'hover:border-[#EA580C]/55',
+      hoverTitleClass: 'group-hover:text-[#C2410C]',
       icon: <Factory className="w-5 h-5" />,
-      iconBoxClass: 'bg-[#FEF3C7]/90 text-[#D97706] border-[#FDE68A]',
+      iconBoxClass: 'bg-orange-50/90 text-[#C2410C] border-orange-200/90',
       metricClass: 'text-[#0F172A]',
     },
     {
@@ -124,12 +122,12 @@ export function DashboardView({
       metricLabel: 'Total Units',
       secondaryMeta: `${stockItems.length} Categories · ${outOfStockCount} Out of Stock`,
       statusText: outOfStockCount > 0 ? `${outOfStockCount} Out of Stock` : 'Stock Healthy',
-      statusTone: outOfStockCount > 0 ? 'text-[#B45309]' : 'text-[#0F766E]',
-      hoverBorderClass: 'hover:border-[#0F766E]/55',
-      hoverTitleClass: 'group-hover:text-[#0F766E]',
+      statusTone: outOfStockCount > 0 ? 'text-[#C2410C]' : 'text-[#15803D]',
+      hoverBorderClass: 'hover:border-[#15803D]/50',
+      hoverTitleClass: 'group-hover:text-[#15803D]',
       icon: <Package className="w-5 h-5" />,
-      iconBoxClass: 'bg-[#CCFBF1]/90 text-[#0F766E] border-[#99F6E4]',
-      metricClass: 'text-[#0F766E]',
+      iconBoxClass: 'bg-[#F0FDF4]/90 text-[#15803D] border-[#BBF7D0]',
+      metricClass: 'text-[#15803D]',
     },
     {
       id: 'orders',
@@ -139,12 +137,12 @@ export function DashboardView({
       metricLabel: 'Active Orders',
       secondaryMeta: `${completedOrdersCount} Completed · ${deliveredOrdersCount} Delivered · ${subOrders.length} Sub-Orders`,
       statusText: activeOrdersCount > 0 ? `${activeOrdersCount} In Pipeline` : 'Queue Clear',
-      statusTone: activeOrdersCount > 0 ? 'text-[#3730A3]' : 'text-[#475569]',
-      hoverBorderClass: 'hover:border-[#3730A3]/55',
-      hoverTitleClass: 'group-hover:text-[#3730A3]',
+      statusTone: activeOrdersCount > 0 ? 'text-[#1E293B]' : 'text-[#64748B]',
+      hoverBorderClass: 'hover:border-[#334155]/55',
+      hoverTitleClass: 'group-hover:text-[#0F172A]',
       icon: <ClipboardList className="w-5 h-5" />,
-      iconBoxClass: 'bg-[#E0E7FF]/90 text-[#3730A3] border-[#C7D2FE]',
-      metricClass: 'text-[#3730A3]',
+      iconBoxClass: 'bg-slate-100/90 text-[#1E293B] border-slate-200',
+      metricClass: 'text-[#0F172A]',
     },
     {
       id: 'analytics',
@@ -154,26 +152,26 @@ export function DashboardView({
       metricLabel: 'Completion Rate',
       secondaryMeta: `${orders.length} Total Orders · ${finishedOrdersCount} Finished`,
       statusText: completionRate >= 70 ? 'On Target' : 'Live Insights',
-      statusTone: completionRate >= 70 ? 'text-[#15803D]' : 'text-[#B45309]',
-      hoverBorderClass: 'hover:border-[#D97706]/55',
-      hoverTitleClass: 'group-hover:text-[#B45309]',
+      statusTone: completionRate >= 70 ? 'text-[#15803D]' : 'text-[#C2410C]',
+      hoverBorderClass: 'hover:border-[#EA580C]/55',
+      hoverTitleClass: 'group-hover:text-[#C2410C]',
       icon: <BarChart3 className="w-5 h-5" />,
-      iconBoxClass: 'bg-[#FFEDD5]/90 text-[#B45309] border-[#FED7AA]',
-      metricClass: 'text-[#B45309]',
+      iconBoxClass: 'bg-orange-50/90 text-[#EA580C] border-orange-200/90',
+      metricClass: 'text-[#C2410C]',
     },
   ];
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      {/* Deep Charcoal-Indigo to Slate-Teal Top Executive Hero Card */}
-      <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md border border-[#2A3B4D] ring-1 ring-inset ring-white/10 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.5)] p-5 sm:p-6 mb-6">
+      {/* Deep Slate Executive Hero Card */}
+      <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md border border-[#2A3B4D] ring-1 ring-inset ring-white/10 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.55)] p-5 sm:p-6 mb-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-[#E08A3C]/16 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#0F766E]/18 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-slate-500/15 blur-3xl"
         />
 
         <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -182,25 +180,25 @@ export function DashboardView({
               Workshop Control Panel
             </p>
             <div className="flex flex-wrap items-center gap-2.5 mt-1">
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight truncate">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight truncate">
                 {session.email}
               </h1>
-              <span className="inline-flex items-center gap-1.5 text-[#F6BE84] text-xs font-semibold whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 text-[#F4B476] text-xs font-semibold whitespace-nowrap">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#E08A3C] shrink-0" />
                 {session.role}
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#CBD5E1] sm:text-right">
-            <span className="inline-flex items-center gap-1.5 text-[#34D399] font-semibold">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300 sm:text-right">
+            <span className="inline-flex items-center gap-1.5 text-[#6EE7B7] font-semibold">
               <Cloud className="w-3.5 h-3.5 shrink-0" />
               <span>Cloud Sync Connected</span>
             </span>
-            <span className="text-[#475569]" aria-hidden="true">
+            <span className="text-slate-500" aria-hidden="true">
               ·
             </span>
-            <span className="text-[#94A3B8] font-mono text-[11px] truncate max-w-[260px] sm:max-w-[240px]">
+            <span className="text-slate-300 font-mono text-[11px] truncate max-w-[260px] sm:max-w-[240px]">
               {googleEmail}
             </span>
           </div>
@@ -209,14 +207,12 @@ export function DashboardView({
 
       {/* Main Module Cards — Frosted Glassmorphism + Sharp Architectural 1px Borders */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        {cards.map((card) => {
-          const allowed = canOpenScreen(session.role, card.id);
-          return (
+        {cards.map((card) => (
             <button
               key={card.id}
               type="button"
               onClick={() => onNavigate(card.id)}
-              className={`group text-left bg-white/80 hover:bg-white/90 backdrop-blur-md border border-slate-200/80 ${card.hoverBorderClass} ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.18)] transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[200px]`}
+              className={`group text-left bg-white/80 hover:bg-white/92 backdrop-blur-md border border-slate-200/85 ${card.hoverBorderClass} ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.18)] transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[200px]`}
             >
               {/* Top Row: Architectural Icon Frame + Clean Unboxed Status + Arrow */}
               <div className="flex items-center justify-between gap-3 w-full">
@@ -228,14 +224,11 @@ export function DashboardView({
 
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap ${
-                      allowed ? card.statusTone : 'text-[#64748B]'
-                    }`}
+                    className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap ${card.statusTone}`}
                   >
-                    {!allowed && <Lock className="w-3 h-3 shrink-0" />}
-                    {allowed ? card.statusText : 'Restricted'}
+                    {card.statusText}
                   </span>
-                  <div className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] flex items-center justify-center shrink-0 transition-colors">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100/90 border border-slate-200/90 group-hover:bg-[#131C26] group-hover:border-[#131C26] flex items-center justify-center shrink-0 transition-colors">
                     <ArrowUpRight className="w-4 h-4 text-[#475569] group-hover:text-[#E08A3C] transition-colors" />
                   </div>
                 </div>
@@ -270,33 +263,32 @@ export function DashboardView({
                 </span>
               </div>
             </button>
-          );
-        })}
+        ))}
 
         {/* Admin-Only Material Calculator Card */}
         {session.role === 'Admin' && (
           <button
             type="button"
             onClick={() => onNavigate('materials')}
-            className="group md:col-span-2 text-left bg-white/80 hover:bg-white/90 backdrop-blur-md border border-slate-200/80 hover:border-[#0F766E]/55 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.18)] transition-all duration-150 cursor-pointer flex flex-col justify-between"
+            className="group md:col-span-2 text-left bg-white/80 hover:bg-white/92 backdrop-blur-md border border-slate-200/85 hover:border-[#EA580C]/55 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.18)] transition-all duration-150 cursor-pointer flex flex-col justify-between"
           >
             <div className="flex items-center justify-between gap-3 w-full">
-              <div className="w-10 h-10 rounded-lg bg-[#CCFBF1]/90 text-[#0F766E] border border-[#99F6E4] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-slate-100/90 text-[#1E293B] border border-slate-200 flex items-center justify-center shrink-0">
                 <Calculator className="w-5 h-5" />
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
-                <span className="text-xs font-semibold text-[#3730A3] whitespace-nowrap">
+                <span className="text-xs font-semibold text-[#C2410C] whitespace-nowrap">
                   Admin Only
                 </span>
-                <div className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] flex items-center justify-center shrink-0 transition-colors">
+                <div className="w-8 h-8 rounded-lg bg-slate-100/90 border border-slate-200/90 group-hover:bg-[#131C26] group-hover:border-[#131C26] flex items-center justify-center shrink-0 transition-colors">
                   <ArrowUpRight className="w-4 h-4 text-[#475569] group-hover:text-[#E08A3C] transition-colors" />
                 </div>
               </div>
             </div>
 
             <div className="mt-4">
-              <h2 className="text-lg font-bold text-[#0F172A] group-hover:text-[#0F766E] transition-colors tracking-tight">
+              <h2 className="text-lg font-bold text-[#0F172A] group-hover:text-[#C2410C] transition-colors tracking-tight">
                 Material Calculator
               </h2>
               <p className="text-xs sm:text-[13px] text-[#475569] mt-1 leading-relaxed">
@@ -306,7 +298,7 @@ export function DashboardView({
 
             <div className="mt-5 pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-2 w-full">
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-bold font-mono tabular-nums leading-none tracking-tight text-[#0F766E]">
+                <span className="text-3xl font-bold font-mono tabular-nums leading-none tracking-tight text-[#0F172A]">
                   {materialTemplatesCount}
                 </span>
                 <span className="text-xs font-semibold text-[#64748B]">
@@ -327,14 +319,14 @@ export function DashboardView({
           type="button"
           onClick={() => setShowWorkloadPanel((prev) => !prev)}
           aria-expanded={showWorkloadPanel}
-          className={`w-full min-h-[54px] px-4 sm:px-5 py-3 rounded-xl bg-white/80 hover:bg-white/90 backdrop-blur-md border ${
+          className={`w-full min-h-[54px] px-4 sm:px-5 py-3 rounded-xl bg-white/80 hover:bg-white/92 backdrop-blur-md border ${
             workload.delayedItems.length > 0
-              ? 'border-red-300/80 hover:border-red-400'
-              : 'border-slate-200/80 hover:border-slate-300'
-          } ring-1 ring-inset ring-white/60 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-14px_rgba(15,23,42,0.1)] transition-all flex items-center justify-between gap-3 cursor-pointer text-left`}
+              ? 'border-red-300/90 hover:border-[#DC2626]/70'
+              : 'border-slate-200/85 hover:border-slate-300'
+          } ring-1 ring-inset ring-white/70 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-14px_rgba(15,23,42,0.1)] transition-all flex items-center justify-between gap-3 cursor-pointer text-left`}
         >
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#FEF2F2]/90 text-[#DC2626] border border-[#FECACA] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#FEF2F2]/90 text-[#B91C1C] border border-[#FECACA] flex items-center justify-center shrink-0">
               <Flame className="w-4 h-4" />
             </div>
             <span className="text-sm sm:text-base font-bold text-[#0F172A] tracking-tight">
@@ -346,7 +338,7 @@ export function DashboardView({
               </span>
             )}
             {workload.delayedItems.length > 0 && (
-              <span className="inline-flex items-center gap-1 text-[#B45309] font-mono text-xs font-bold tabular-nums whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-[#C2410C] font-mono text-xs font-bold tabular-nums whitespace-nowrap">
                 · <AlertTriangle className="w-3 h-3 shrink-0" />
                 {workload.delayedItems.length} delayed
               </span>
@@ -364,7 +356,7 @@ export function DashboardView({
         </button>
 
         {showWorkloadPanel && (
-          <div className="mt-2.5 bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_10px_26px_-14px_rgba(15,23,42,0.12)]">
+          <div className="mt-2.5 bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_10px_26px_-14px_rgba(15,23,42,0.12)]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -395,14 +387,14 @@ export function DashboardView({
                   htmlFor="dashboard-aging-threshold"
                   className="text-xs font-semibold text-[#334155] whitespace-nowrap flex items-center gap-1"
                 >
-                  <Clock className="w-3.5 h-3.5 text-[#D97706]" />
+                  <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
                   Delay alert:
                 </label>
                 <select
                   id="dashboard-aging-threshold"
                   value={agingThresholdHours}
                   onChange={(e) => onChangeAgingThreshold(Number(e.target.value))}
-                  className="h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-xs font-mono font-bold text-[#0F172A] focus:outline-none focus:border-[#3730A3] cursor-pointer"
+                  className="h-9 px-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 text-xs font-mono font-bold text-[#0F172A] focus:outline-none focus:border-[#EA580C] cursor-pointer"
                 >
                   {AGING_THRESHOLD_PRESETS.map((hrs) => (
                     <option key={hrs} value={hrs}>
@@ -421,11 +413,11 @@ export function DashboardView({
                   className={`rounded-lg p-3.5 text-center transition-all relative border ${
                     st.isBottleneck
                       ? 'bg-[#FEF2F2]/90 border-[#FCA5A5] text-[#0F172A]'
-                      : 'bg-white/75 border-slate-200/80 text-[#0F172A]'
+                      : 'bg-slate-50/80 border-slate-200/85 text-[#0F172A]'
                   }`}
                 >
                   {st.isBottleneck && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold tracking-wide mb-1.5">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#B91C1C] text-white text-[10px] font-bold tracking-wide mb-1.5">
                       <AlertTriangle className="w-2.5 h-2.5" />
                       Bottleneck
                     </span>
@@ -458,7 +450,7 @@ export function DashboardView({
             {/* Aging / Delayed Items Alert List */}
             <div className="mt-4 pt-4 border-t border-slate-200/80">
               {workload.delayedItems.length === 0 ? (
-                <div className="flex items-center gap-2 text-xs font-medium text-[#15803D] bg-[#DCFCE7]/85 border border-[#BBF7D0] rounded-lg px-3.5 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#15803D] bg-[#F0FDF4]/90 border border-[#BBF7D0] rounded-lg px-3.5 py-2.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     No delayed items — all active items have stayed under the {agingThresholdHours}
@@ -478,17 +470,17 @@ export function DashboardView({
                     </span>
                   </div>
 
-                  <div className="divide-y divide-slate-200/75 border border-red-200/90 rounded-lg overflow-hidden bg-white/85">
+                  <div className="divide-y divide-slate-200/80 border border-red-200 rounded-lg overflow-hidden bg-white/90">
                     {workload.delayedItems.slice(0, 6).map((item) => (
                       <button
                         key={item.subOrder.id}
                         type="button"
                         onClick={() => onOpenOrderItem(item.subOrder.orderId, item.subOrder.id)}
-                        className="w-full px-3.5 py-2.5 hover:bg-[#FEF2F2]/80 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                        className="w-full px-3.5 py-2.5 hover:bg-[#FEF2F2]/75 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-[#3730A3] tabular-nums">
+                            <span className="font-mono text-xs font-bold text-[#C2410C] tabular-nums">
                               {item.subOrder.subOrderCode}
                             </span>
                             <span className="text-xs sm:text-sm font-semibold text-[#0F172A] truncate">
@@ -522,7 +514,7 @@ export function DashboardView({
                     <button
                       type="button"
                       onClick={() => onNavigate('orders')}
-                      className="text-xs font-bold text-[#3730A3] hover:text-[#4F46E5] cursor-pointer"
+                      className="text-xs font-bold text-[#C2410C] hover:text-[#EA580C] cursor-pointer"
                     >
                       View all {workload.delayedItems.length} delayed items in Order Tracking &rarr;
                     </button>
@@ -535,14 +527,14 @@ export function DashboardView({
       </section>
 
       {/* Bottom 2x2 Summary Metrics Grid — Frosted Glass + Crisp 1px Dividers */}
-      <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] divide-y lg:divide-y-0 divide-x divide-slate-200/75 overflow-hidden">
+      <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] divide-y lg:divide-y-0 divide-x divide-slate-200/80 overflow-hidden">
         <div className="px-4 sm:px-5 py-4">
           <p className="text-xs font-semibold text-[#64748B]">Active Pipeline</p>
           <div className="flex items-baseline gap-2 mt-1.5">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#3730A3]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {activeOrdersCount}
             </span>
-            <span className="text-xs font-mono tabular-nums text-[#D97706] font-semibold">
+            <span className="text-xs font-mono tabular-nums text-[#C2410C] font-semibold">
               {subOrders.length} items
             </span>
           </div>
@@ -563,12 +555,12 @@ export function DashboardView({
         <div className="px-4 sm:px-5 py-4">
           <p className="text-xs font-semibold text-[#64748B]">Live Stock Units</p>
           <div className="flex items-baseline gap-2 mt-1.5">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#0F766E]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {totalStockUnits}
             </span>
             <span
               className={`text-xs font-mono tabular-nums font-semibold ${
-                outOfStockCount > 0 ? 'text-[#B45309]' : 'text-[#0F766E]'
+                outOfStockCount > 0 ? 'text-[#C2410C]' : 'text-[#15803D]'
               }`}
             >
               {outOfStockCount > 0 ? `${outOfStockCount} empty` : `${stockItems.length} SKUs`}
@@ -583,14 +575,14 @@ export function DashboardView({
           <div className="flex items-baseline gap-2 mt-1.5">
             <span
               className={`text-2xl font-bold font-mono tabular-nums ${
-                workload.delayedItems.length > 0 ? 'text-[#DC2626]' : 'text-[#0F172A]'
+                workload.delayedItems.length > 0 ? 'text-[#B91C1C]' : 'text-[#0F172A]'
               }`}
             >
               {workload.delayedItems.length}
             </span>
             <span
               className={`text-xs font-semibold ${
-                workload.delayedItems.length > 0 ? 'text-[#DC2626]' : 'text-[#15803D]'
+                workload.delayedItems.length > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'
               }`}
             >
               {workload.delayedItems.length > 0 ? 'Needs review' : 'On schedule'}
@@ -600,8 +592,8 @@ export function DashboardView({
       </div>
 
       {/* Minimal Brand Footer */}
-      <div className="mt-5 px-4 sm:px-5 py-3 rounded-xl bg-white/75 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 text-xs flex items-center justify-end">
-        <span className="text-[#0F172A] font-bold tracking-tight">SWARAJ FURNITURE</span>
+      <div className="mt-5 px-4 sm:px-5 py-3 rounded-xl bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 text-xs flex items-center justify-end">
+        <span className="text-[#1E293B] font-bold tracking-tight">SWARAJ FURNITURE</span>
       </div>
     </div>
   );

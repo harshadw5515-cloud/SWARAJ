@@ -119,12 +119,14 @@ function SwarajFactoryApp() {
   }, []);
 
   const showDenied = useCallback(
-    (reason: string) => {
-      showAlert({
-        type: 'denied',
-        title: 'Access Denied',
-        message: reason,
-      });
+    (_reason?: string) => {
+      showAlert(
+        {
+          type: 'denied',
+          title: 'Access Denied',
+        },
+        3000
+      );
     },
     [showAlert]
   );
@@ -272,17 +274,7 @@ function SwarajFactoryApp() {
     if (!session) return;
     setConfirmDialog(null);
     if (!canOpenScreen(session.role, target)) {
-      const moduleNames: Record<AppScreen, string> = {
-        dashboard: 'Dashboard',
-        production: 'Production',
-        stock: 'Stock Inventory',
-        orders: 'Order Tracking & Handover',
-        analytics: 'Analytics & Reports',
-        materials: 'Material Calculator',
-      };
-      showDenied(
-        `Denied: ${session.role} role does not have permission to open ${moduleNames[target]}.`
-      );
+      showDenied();
       return;
     }
     setScreen(target);
@@ -299,9 +291,7 @@ function SwarajFactoryApp() {
       if (!session) return;
       setConfirmDialog(null);
       if (!canOpenScreen(session.role, 'orders')) {
-        showDenied(
-          `Denied: ${session.role} role does not have permission to open Order Tracking & Handover.`
-        );
+        showDenied();
         return;
       }
       setOrderJumpTarget({ orderId, subOrderId });

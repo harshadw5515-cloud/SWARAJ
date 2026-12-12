@@ -15,6 +15,8 @@ import {
   Layers,
   Hammer,
   Sofa,
+  Download,
+  Calculator,
 } from 'lucide-react';
 import {
   addAssemblyLog,
@@ -41,6 +43,14 @@ import {
   type StockItem,
   type WorkerItem,
 } from '../types';
+import {
+  buildProductionExportReport,
+  downloadProductionCsv,
+  formatParsedQty,
+  parseNoteQuantities,
+  sumMachineNotesQuantities,
+  type ProductionExportScope,
+} from '../utils/productionExport';
 import type { ConfirmDialogState } from './Overlays';
 
 interface ProductionViewProps {
@@ -79,6 +89,22 @@ function formatYesterdayDate(): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatOffsetDate(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatMonthStartDate(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${yyyy}-${mm}-01`;
 }
 
 export function ProductionView({
@@ -129,6 +155,12 @@ export function ProductionView({
     formatYesterdayDate()
   );
 
+  // Custom Date-Range Excel/CSV Export Modal
+  const [exportScope, setExportScope] = useState<ProductionExportScope | null>(null);
+  const [exportAllDates, setExportAllDates] = useState(true);
+  const [exportFromDate, setExportFromDate] = useState(() => formatMonthStartDate());
+  const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
+
   const [saving, setSaving] = useState(false);
 
   const canEdit = canManageProduction(session.role);
@@ -139,6 +171,7 @@ export function ProductionView({
     setEditingNote(null);
     setShowAddWorker(false);
     setShowLogModal(false);
+    setExportScope(null);
     setExpandedNoteDates({});
     setExpandedLogDates({});
     setSelectedSummaryDate(formatYesterdayDate());
@@ -259,26 +292,32 @@ export function ProductionView({
         date: string;
         displayDate: string;
         lineCount: number;
+        dayTotalQty: number;
+        matchedLineCount: number;
+        hasParsedQty: boolean;
         entries: MachineNote[];
       }
     >();
 
     currentMachineNotes.forEach((n) => {
       const dateKey = n.date || 'Unknown Date';
-      const nonEmptyLines = n.note
-        .split('\n')
-        .map((line) => line.replace(/^\s*\*\s*/, '').trim())
-        .filter((line) => line.length > 0).length;
-      const countForNote = Math.max(1, nonEmptyLines);
+      const parsed = parseNoteQuantities(n.note);
+      const countForNote = Math.max(1, parsed.lines.length);
       const existing = groups.get(dateKey);
       if (existing) {
         existing.lineCount += countForNote;
+        existing.dayTotalQty = Math.round((existing.dayTotalQty + parsed.totalQty) * 1000) / 1000;
+        existing.matchedLineCount += parsed.matchedLineCount;
+        existing.hasParsedQty = existing.hasParsedQty || parsed.hasParsedQty;
         existing.entries.push(n);
       } else {
         groups.set(dateKey, {
           date: dateKey,
           displayDate: formatDisplayDate(dateKey),
           lineCount: countForNote,
+          dayTotalQty: parsed.totalQty,
+          matchedLineCount: parsed.matchedLineCount,
+          hasParsedQty: parsed.hasParsedQty,
           entries: [n],
         });
       }
@@ -293,6 +332,97 @@ export function ProductionView({
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [currentMachineNotes]);
+
+  const previousDayMachineSummary = useMemo(() => {
+    const yesterdayGroup =
+      machineNotesByDate.find((group) => group.date === yesterdayIsoDate) || null;
+    if (yesterdayGroup) {
+      return {
+        group: yesterdayGroup,
+        displayDate: yesterdayGroup.displayDate,
+        isYesterday: true,
+      };
+    }
+    const latestPriorGroup =
+      machineNotesByDate.find((group) => group.date < todayIsoDate) || null;
+    if (latestPriorGroup) {
+      return {
+        group: latestPriorGroup,
+        displayDate: latestPriorGroup.displayDate,
+        isYesterday: false,
+      };
+    }
+    return {
+      group: null,
+      displayDate: formatDisplayDate(yesterdayIsoDate),
+      isYesterday: true,
+    };
+  }, [machineNotesByDate, yesterdayIsoDate, todayIsoDate]);
+
+  const liveNoteParsed = useMemo(() => parseNoteQuantities(noteText), [noteText]);
+
+  const sameDayOtherNotesSummary = useMemo(() => {
+    if (!showNoteModal || !selectedMachineId || !noteDate) {
+      return { totalQty: 0, matchedLineCount: 0, hasParsedQty: false };
+    }
+    const otherSameDay = currentMachineNotes.filter(
+      (n) => n.date === noteDate && (!editingNote || n.id !== editingNote.id)
+    );
+    return sumMachineNotesQuantities(otherSameDay);
+  }, [showNoteModal, selectedMachineId, noteDate, currentMachineNotes, editingNote]);
+
+  const isInvalidExportRange =
+    !exportAllDates && Boolean(exportFromDate && exportToDate && exportFromDate > exportToDate);
+
+  const exportPreview = useMemo(() => {
+    if (!exportScope || isInvalidExportRange) {
+      return null;
+    }
+    return buildProductionExportReport({
+      scope: exportScope,
+      filter: {
+        allDates: exportAllDates,
+        fromDate: exportFromDate,
+        toDate: exportToDate,
+      },
+      machines,
+      machineNotes,
+      workers,
+      assemblyLogs,
+    });
+  }, [
+    exportScope,
+    isInvalidExportRange,
+    exportAllDates,
+    exportFromDate,
+    exportToDate,
+    machines,
+    machineNotes,
+    workers,
+    assemblyLogs,
+  ]);
+
+  const openExportModal = (scope: ProductionExportScope) => {
+    setExportScope(scope);
+    setExportAllDates(true);
+    setExportFromDate(formatMonthStartDate());
+    setExportToDate(formatTodayDate());
+  };
+
+  const handleConfirmExportCsv = () => {
+    if (!exportScope || isInvalidExportRange || !exportPreview || exportPreview.totalItemCount === 0) {
+      return;
+    }
+    const filename = downloadProductionCsv(exportPreview, exportScope.filenameSlug, {
+      allDates: exportAllDates,
+      fromDate: exportFromDate,
+      toDate: exportToDate,
+    });
+    setExportScope(null);
+    onSuccess(
+      `Exported ${exportPreview.totalItemCount} item(s) across ${exportPreview.uniqueDatesCount} date(s) to ${filename}.`
+    );
+  };
 
   const toggleNoteDateGroup = (dateKey: string) => {
     setExpandedNoteDates((prev) => ({
@@ -674,13 +804,13 @@ export function ProductionView({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Standardized Page Header */}
-      <div className="flex items-center justify-between gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={handleStepBack}
             aria-label="Go back"
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#D97706]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -709,63 +839,170 @@ export function ProductionView({
           </div>
         </div>
 
-        {/* Contextual Primary Action */}
-        {subView === 'machines' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!requireEdit()) return;
-              setShowAddMachine(true);
-            }}
-            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add
-          </button>
-        )}
+        {/* Contextual Actions (Custom Date-Range Export Excel .csv + Primary Add/Log) */}
+        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 shrink-0">
+          {subView === 'divisions' && (
+            <button
+              type="button"
+              onClick={() =>
+                openExportModal({
+                  title: 'All Production Units (Machines & Assembly)',
+                  filenameSlug: 'All-Production-Logs',
+                  mode: 'all-production',
+                })
+              }
+              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+              <span>Export Excel (.csv)</span>
+            </button>
+          )}
 
-        {subView === 'machine-notes' && (
-          <button
-            type="button"
-            onClick={openAddNote}
-            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add
-          </button>
-        )}
+          {subView === 'division-home' && activeDivision && (
+            <button
+              type="button"
+              onClick={() =>
+                openExportModal({
+                  title: `${activeDivision} Unit · All Machines & Assembly`,
+                  filenameSlug: `${activeDivision}-Production`,
+                  mode: 'division-all',
+                  division: activeDivision,
+                })
+              }
+              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+              <span>Export Excel (.csv)</span>
+            </button>
+          )}
 
-        {subView === 'assembly' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!requireEdit()) return;
-              setShowAddWorker(true);
-            }}
-            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add
-          </button>
-        )}
+          {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  openExportModal({
+                    title: `${activeDivision} · All Machines & Operators`,
+                    filenameSlug: `${activeDivision}-Machines`,
+                    mode: 'division-machines',
+                    division: activeDivision,
+                  })
+                }
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                <span>Export Excel (.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireEdit()) return;
+                  setShowAddMachine(true);
+                }}
+                className="min-h-[40px] sm:min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add
+              </button>
+            </>
+          )}
 
-        {subView === 'worker-logs' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!requireEdit()) return;
-              setLogDate(formatTodayDate());
-              setLogUnits('1');
-              setLogBreakdown('');
-              setAddToMatchingStock(true);
-              setShowLogModal(true);
-            }}
-            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Log
-          </button>
-        )}
+          {subView === 'machine-notes' && selectedMachine && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  openExportModal({
+                    title: `${selectedMachine.name} · ${selectedMachine.division} (${selectedMachine.type})`,
+                    filenameSlug: `${selectedMachine.division}-${selectedMachine.name}`,
+                    mode: 'single-machine',
+                    division: selectedMachine.division,
+                    machineId: selectedMachine.id,
+                  })
+                }
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                <span>Export Excel (.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={openAddNote}
+                className="min-h-[40px] sm:min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add
+              </button>
+            </>
+          )}
+
+          {subView === 'assembly' && activeDivision && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  openExportModal({
+                    title: `${activeDivision} · All Assembly Workers`,
+                    filenameSlug: `${activeDivision}-Assembly`,
+                    mode: 'division-assembly',
+                    division: activeDivision,
+                  })
+                }
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                <span>Export Excel (.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireEdit()) return;
+                  setShowAddWorker(true);
+                }}
+                className="min-h-[40px] sm:min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add
+              </button>
+            </>
+          )}
+
+          {subView === 'worker-logs' && selectedWorker && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  openExportModal({
+                    title: `${selectedWorker.name} · ${selectedWorker.division} (Assembly)`,
+                    filenameSlug: `${selectedWorker.division}-${selectedWorker.name}`,
+                    mode: 'single-worker',
+                    division: selectedWorker.division,
+                    workerId: selectedWorker.id,
+                  })
+                }
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                <span>Export Excel (.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireEdit()) return;
+                  setLogDate(formatTodayDate());
+                  setLogUnits('1');
+                  setLogBreakdown('');
+                  setAddToMatchingStock(true);
+                  setShowLogModal(true);
+                }}
+                className="min-h-[40px] sm:min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Log
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* LEVEL 1: PRODUCTION MAIN SCREEN — 3 DIVISION CARDS */}
@@ -775,24 +1012,24 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Particle')}
-            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-[#EA580C]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-orange-50/90 border border-orange-200/90 text-[#EA580C] flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7]/90 border border-[#FDE68A] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                <span className="px-2 py-0.5 rounded-md bg-orange-50/90 border border-orange-200/90 text-[10px] font-bold uppercase tracking-wider text-[#C2410C]">
                   Board
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#B45309] transition-colors">
+              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#C2410C] transition-colors">
                 Particle
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
@@ -800,7 +1037,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Particle.unitsLogged}
@@ -808,10 +1045,10 @@ export function ProductionView({
                 <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
               </div>
               <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#B45309]">
+                <p className="font-semibold text-[#C2410C]">
                   {divisionStats.Particle.machinesCount} Machines · {divisionStats.Particle.notesCount} Notes
                 </p>
-                <p className="font-semibold text-[#0F766E]">
+                <p className="font-semibold text-[#15803D]">
                   {divisionStats.Particle.workersCount} Assembly Workers
                 </p>
               </div>
@@ -822,24 +1059,24 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Solidwood')}
-            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-slate-400/75 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-lg bg-[#FFEDD5]/90 border border-[#FED7AA] text-[#B45309] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-slate-100/90 border border-slate-200 text-[#1E293B] flex items-center justify-center shrink-0">
                 <Hammer className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#FFEDD5]/90 border border-[#FED7AA] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100/90 border border-slate-200 text-[10px] font-bold uppercase tracking-wider text-[#334155]">
                   Joinery
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#B45309] transition-colors">
+              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#1E293B] transition-colors">
                 Solidwood
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
@@ -847,7 +1084,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Solidwood.unitsLogged}
@@ -855,10 +1092,10 @@ export function ProductionView({
                 <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
               </div>
               <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#B45309]">
+                <p className="font-semibold text-[#C2410C]">
                   {divisionStats.Solidwood.machinesCount} Machines · {divisionStats.Solidwood.notesCount} Notes
                 </p>
-                <p className="font-semibold text-[#0F766E]">
+                <p className="font-semibold text-[#15803D]">
                   {divisionStats.Solidwood.workersCount} Assembly Workers
                 </p>
               </div>
@@ -869,24 +1106,24 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Cushion')}
-            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#0F766E]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-[#15803D]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#F0FDF4]/90 border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
                 <Sofa className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1]/90 border border-[#99F6E4] text-[10px] font-bold uppercase tracking-wider text-[#0F766E]">
+                <span className="px-2 py-0.5 rounded-md bg-[#F0FDF4]/90 border border-[#BBF7D0] text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
                   Assembly
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#0F766E] transition-colors">
+              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#15803D] transition-colors">
                 Cushion
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
@@ -894,7 +1131,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Cushion.unitsLogged}
@@ -903,7 +1140,7 @@ export function ProductionView({
               </div>
               <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
                 <p className="font-semibold text-[#64748B]">Assembly Module Only</p>
-                <p className="font-semibold text-[#0F766E]">
+                <p className="font-semibold text-[#15803D]">
                   {divisionStats.Cushion.workersCount} Workers Active
                 </p>
               </div>
@@ -918,25 +1155,25 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => setSubView('machines')}
-            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-[#EA580C]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
           >
             <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-orange-50/90 border border-orange-200/90 text-[#EA580C] flex items-center justify-center shrink-0">
                 <Cog className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#B45309] transition-colors">
+                <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#C2410C] transition-colors">
                   Machine / Operator
                 </h2>
                 <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
                   Manage {activeDivision} machines, operators, and date-wise work notes
                 </p>
-                <p className="text-xs font-semibold text-[#B45309] mt-3 font-mono tabular-nums">
+                <p className="text-xs font-semibold text-[#C2410C] mt-3 font-mono tabular-nums">
                   {divisionMachines.length} Entries · {divisionMachineNotesCount} Notes
                 </p>
               </div>
             </div>
-            <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
+            <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center shrink-0 transition-colors">
               <ChevronRight className="w-4 h-4" />
             </span>
           </button>
@@ -944,25 +1181,25 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => setSubView('assembly')}
-            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#0F766E]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-[#15803D]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
           >
             <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#F0FDF4]/90 border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
                 <Users className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#0F766E] transition-colors">
+                <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#15803D] transition-colors">
                   Assembly
                 </h2>
                 <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
                   Track {activeDivision} assembly workers, daily unit output &amp; item breakdowns
                 </p>
-                <p className="text-xs font-semibold text-[#0F766E] mt-3 font-mono tabular-nums">
+                <p className="text-xs font-semibold text-[#15803D] mt-3 font-mono tabular-nums">
                   {divisionWorkers.length} Workers · {divisionAssemblyUnits} Units Logged
                 </p>
               </div>
             </div>
-            <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
+            <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center shrink-0 transition-colors">
               <ChevronRight className="w-4 h-4" />
             </span>
           </button>
@@ -971,7 +1208,7 @@ export function ProductionView({
 
       {/* MACHINE / OPERATOR LIST (Scoped to Particle or Solidwood) */}
       {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
-        <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           {divisionMachines.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-sm font-semibold text-[#0F172A]">
@@ -982,13 +1219,15 @@ export function ProductionView({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200/75">
+            <div className="divide-y divide-slate-200/80">
               {divisionMachines.map((m) => {
-                const count = machineNotes.filter((n) => n.machineId === m.id).length;
+                const mNotes = machineNotes.filter((n) => n.machineId === m.id);
+                const count = mNotes.length;
+                const qtySummary = sumMachineNotesQuantities(mNotes);
                 return (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors"
+                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
                   >
                     <button
                       type="button"
@@ -1001,8 +1240,8 @@ export function ProductionView({
                       <div
                         className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
                           m.type === 'Machine'
-                            ? 'bg-[#FEF3C7]/90 border-[#FDE68A] text-[#D97706]'
-                            : 'bg-[#E0E7FF]/90 border-[#C7D2FE] text-[#3730A3]'
+                            ? 'bg-orange-50/90 border-orange-200/90 text-[#EA580C]'
+                            : 'bg-slate-100/90 border-slate-200 text-[#1E293B]'
                         }`}
                       >
                         {m.type === 'Machine' ? (
@@ -1020,6 +1259,12 @@ export function ProductionView({
                         </div>
                         <p className="text-xs text-[#475569] truncate mt-0.5 font-mono tabular-nums">
                           {m.description || 'No description'} · {count} note{count === 1 ? '' : 's'}
+                          {qtySummary.hasParsedQty && (
+                            <span className="text-[#C2410C] font-bold">
+                              {' '}
+                              · Qty: {formatParsedQty(qtySummary.totalQty)}
+                            </span>
+                          )}
                         </p>
                       </div>
                     </button>
@@ -1040,7 +1285,7 @@ export function ProductionView({
                           setSubView('machine-notes');
                         }}
                         aria-label={`Open ${m.name}`}
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#D97706] flex items-center justify-center cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </button>
@@ -1057,13 +1302,53 @@ export function ProductionView({
       {subView === 'machine-notes' && selectedMachine && (
         <div className="space-y-4">
           {selectedMachine.description && (
-            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl px-4 py-3 text-xs text-[#475569] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl px-4 py-3 text-xs text-[#475569] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <span className="font-semibold text-[#0F172A]">Description:</span>{' '}
               {selectedMachine.description}
             </div>
           )}
 
-          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          {/* Machine Previous Day Total Summary Card */}
+          {machineNotesByDate.length > 0 && (
+            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
+                    {previousDayMachineSummary.isYesterday
+                      ? 'Previous Day Total'
+                      : 'Latest Prior Day Total'}
+                  </p>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[11px] font-mono font-semibold text-slate-200 tabular-nums">
+                    <Calendar className="w-3 h-3 text-[#F4B476]" />
+                    {previousDayMachineSummary.displayDate}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-1.5">
+                  {previousDayMachineSummary.group
+                    ? previousDayMachineSummary.group.hasParsedQty
+                      ? `${previousDayMachineSummary.group.matchedLineCount} parsed ${
+                          previousDayMachineSummary.group.matchedLineCount === 1 ? 'line' : 'lines'
+                        } · ${previousDayMachineSummary.group.lineCount} ${
+                          previousDayMachineSummary.group.lineCount === 1 ? 'item' : 'items'
+                        } logged on ${previousDayMachineSummary.displayDate}`
+                      : `Logged on ${previousDayMachineSummary.displayDate} · Add "= qty" on lines to auto-sum`
+                    : `No entry logged for ${previousDayMachineSummary.displayDate} or earlier`}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-white leading-none">
+                  {previousDayMachineSummary.group?.hasParsedQty
+                    ? formatParsedQty(previousDayMachineSummary.group.dayTotalQty)
+                    : '0'}
+                </p>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 mt-1">
+                  Day Total
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {machineNotesByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No date-wise notes yet</p>
@@ -1072,7 +1357,7 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/75">
+              <div className="divide-y divide-slate-200/80">
                 {machineNotesByDate.map((group) => {
                   const isExpanded = Boolean(expandedNoteDates[group.date]);
                   const entryLabel = `${group.entries.length} ${
@@ -1088,11 +1373,11 @@ export function ProductionView({
                         onClick={() => toggleNoteDateGroup(group.date)}
                         aria-expanded={isExpanded}
                         className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isExpanded ? 'bg-slate-50/75' : 'bg-transparent hover:bg-white/70'
+                          isExpanded ? 'bg-slate-50/90' : 'bg-transparent hover:bg-slate-50/70'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-orange-50/90 border border-orange-200/90 text-[#C2410C] flex items-center justify-center shrink-0">
                             {isExpanded ? (
                               <ChevronDown className="w-4 h-4" />
                             ) : (
@@ -1101,7 +1386,7 @@ export function ProductionView({
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <Calendar className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                              <Calendar className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
                               <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
                                 {group.displayDate}
                               </span>
@@ -1112,43 +1397,82 @@ export function ProductionView({
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <p className="text-xs font-semibold text-[#B45309]">
+                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                          {group.hasParsedQty && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-orange-50/90 border border-orange-200/90 text-[#C2410C] font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap">
+                              Day Total: {formatParsedQty(group.dayTotalQty)}
+                            </span>
+                          )}
+                          <p className="text-[11px] font-semibold text-[#475569]">
                             {isExpanded ? 'Hide entries' : 'View entries'}
                           </p>
                         </div>
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-slate-200/75 bg-slate-50/65 divide-y divide-slate-200/75">
-                          {group.entries.map((n) => (
-                            <div
-                              key={n.id}
-                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/80 transition-colors flex items-start justify-between gap-3"
-                            >
-                              <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed min-w-0">
-                                {n.note}
-                              </p>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditNote(n)}
-                                  aria-label="Edit note"
-                                  className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#B45309] hover:bg-[#FEF3C7] flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <Edit3 className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteNote(n)}
-                                  aria-label="Delete note"
-                                  className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                        <div className="border-t border-slate-200/80 bg-slate-50/75 divide-y divide-slate-200/80">
+                          {group.entries.map((n) => {
+                            const entryParsed = parseNoteQuantities(n.note);
+                            return (
+                              <div
+                                key={n.id}
+                                className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/85 transition-colors flex items-start justify-between gap-3"
+                              >
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed">
+                                    {n.note}
+                                  </p>
+                                  {entryParsed.hasParsedQty && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[#334155] font-mono text-[11px] font-bold tabular-nums">
+                                        <Calculator className="w-3 h-3 text-[#EA580C]" />
+                                        {group.entries.length > 1 ? 'Entry Qty:' : 'Parsed Qty:'}{' '}
+                                        {formatParsedQty(entryParsed.totalQty)}
+                                      </span>
+                                      <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
+                                        {entryParsed.matchedLineCount}{' '}
+                                        {entryParsed.matchedLineCount === 1 ? 'line' : 'lines'} with =
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditNote(n)}
+                                    aria-label="Edit note"
+                                    className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#C2410C] hover:bg-orange-50 flex items-center justify-center transition-colors cursor-pointer"
+                                  >
+                                    <Edit3 className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteNote(n)}
+                                    aria-label="Delete note"
+                                    className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
                               </div>
+                            );
+                          })}
+
+                          {group.hasParsedQty && (
+                            <div className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-2.5 bg-white/90 flex items-center justify-between gap-3">
+                              <span className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
+                                <Calculator className="w-3.5 h-3.5 text-[#EA580C]" />
+                                Day Total ({group.displayDate})
+                                <span className="font-mono font-normal text-[#64748B] tabular-nums">
+                                  · {group.matchedLineCount}{' '}
+                                  {group.matchedLineCount === 1 ? 'line' : 'lines'}
+                                </span>
+                              </span>
+                              <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
+                                {formatParsedQty(group.dayTotalQty)}
+                              </span>
                             </div>
-                          ))}
+                          )}
                         </div>
                       )}
                     </div>
@@ -1164,23 +1488,23 @@ export function ProductionView({
       {subView === 'assembly' && activeDivision && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)] flex flex-col justify-between">
-              <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex flex-col justify-between">
+              <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
                 Total Output ({activeDivision})
               </p>
               <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 text-white">
                 {divisionAssemblyUnits}
               </p>
-              <p className="text-xs text-[#94A3B8] mt-1">Units produced</p>
+              <p className="text-xs text-slate-300 mt-1">Units produced</p>
             </div>
-            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                   Date-Wise Units
                 </p>
                 <div className="flex items-center gap-1.5">
                   <div className="relative flex items-center">
-                    <Calendar className="w-3.5 h-3.5 text-[#D97706] pointer-events-none absolute left-2.5" />
+                    <Calendar className="w-3.5 h-3.5 text-[#EA580C] pointer-events-none absolute left-2.5" />
                     <input
                       type="date"
                       aria-label="Select date for Date-Wise Units"
@@ -1188,14 +1512,14 @@ export function ProductionView({
                       onChange={(e) => {
                         if (e.target.value) setSelectedSummaryDate(e.target.value);
                       }}
-                      className="min-h-[34px] pl-7 pr-2 rounded-lg border border-slate-200/90 bg-white/80 hover:border-slate-300 focus:border-[#D97706] focus:bg-white focus:outline-none text-xs font-mono tabular-nums font-semibold text-[#0F172A] cursor-pointer"
+                      className="min-h-[34px] pl-7 pr-2 rounded-lg border border-slate-200 bg-slate-50/85 hover:border-[#EA580C]/60 focus:border-[#EA580C] focus:bg-white focus:outline-none text-xs font-mono tabular-nums font-semibold text-[#0F172A] cursor-pointer"
                     />
                   </div>
                   {selectedSummaryDate !== yesterdayIsoDate && (
                     <button
                       type="button"
                       onClick={() => setSelectedSummaryDate(yesterdayIsoDate)}
-                      className="min-h-[34px] px-2.5 rounded-lg border border-[#FDE68A] bg-[#FEF3C7]/90 hover:bg-[#FDE68A] text-[11px] font-bold text-[#B45309] transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 rounded-lg border border-orange-200/90 bg-orange-50/90 hover:bg-orange-100 text-[11px] font-bold text-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Prev Day
                     </button>
@@ -1225,7 +1549,7 @@ export function ProductionView({
                       <button
                         type="button"
                         onClick={() => setSelectedSummaryDate(latestAssemblyDateRow.date)}
-                        className="text-[11px] font-semibold text-[#B45309] hover:text-[#92400E] underline underline-offset-2 font-mono tabular-nums cursor-pointer"
+                        className="text-[11px] font-semibold text-[#C2410C] hover:text-[#9A3412] underline underline-offset-2 font-mono tabular-nums cursor-pointer"
                       >
                         Latest: {latestAssemblyDateRow.displayDate} (
                         {latestAssemblyDateRow.totalUnits})
@@ -1236,7 +1560,7 @@ export function ProductionView({
             </div>
           </div>
 
-          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {divisionWorkers.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">
@@ -1247,14 +1571,14 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/75">
+              <div className="divide-y divide-slate-200/80">
                 {divisionWorkers.map((w) => {
                   const logs = assemblyLogs.filter((l) => l.workerId === w.id);
                   const totalUnits = logs.reduce((s, l) => s + l.units, 0);
                   return (
                     <div
                       key={w.id}
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
                     >
                       <button
                         type="button"
@@ -1264,7 +1588,7 @@ export function ProductionView({
                         }}
                         className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center font-bold text-sm shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#F0FDF4]/90 border border-[#BBF7D0] text-[#15803D] flex items-center justify-center font-bold text-sm shrink-0">
                           {w.name.slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -1292,7 +1616,7 @@ export function ProductionView({
                             setSubView('worker-logs');
                           }}
                           aria-label={`Open ${w.name}`}
-                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#D97706] flex items-center justify-center cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
                         >
                           <ChevronRight className="w-5 h-5" />
                         </button>
@@ -1310,16 +1634,16 @@ export function ProductionView({
       {subView === 'worker-logs' && selectedWorker && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3.5">
-            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)]">
-              <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
+            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)]">
+              <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
                 Total Output
               </p>
               <p className="text-3xl font-bold font-mono tabular-nums mt-1.5 text-white">
                 {workerTotalOutput}
               </p>
-              <p className="text-xs text-[#94A3B8] mt-1">Units produced</p>
+              <p className="text-xs text-slate-300 mt-1">Units produced</p>
             </div>
-            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
               <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                 Total Entries
               </p>
@@ -1330,7 +1654,7 @@ export function ProductionView({
             </div>
           </div>
 
-          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {workerLogsByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No output entries yet</p>
@@ -1339,7 +1663,7 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/75">
+              <div className="divide-y divide-slate-200/80">
                 {workerLogsByDate.map((group) => {
                   const isExpanded = Boolean(expandedLogDates[group.date]);
                   const entryCountLabel = `${group.entries.length} ${
@@ -1352,11 +1676,11 @@ export function ProductionView({
                         onClick={() => toggleDateGroup(group.date)}
                         aria-expanded={isExpanded}
                         className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isExpanded ? 'bg-slate-50/75' : 'bg-transparent hover:bg-white/70'
+                          isExpanded ? 'bg-slate-50/90' : 'bg-transparent hover:bg-slate-50/70'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-orange-50/90 border border-orange-200/90 text-[#C2410C] flex items-center justify-center shrink-0">
                             {isExpanded ? (
                               <ChevronDown className="w-4 h-4" />
                             ) : (
@@ -1365,7 +1689,7 @@ export function ProductionView({
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <Calendar className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                              <Calendar className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
                               <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
                                 {group.displayDate}
                               </span>
@@ -1377,7 +1701,7 @@ export function ProductionView({
                         </div>
 
                         <div className="text-right shrink-0">
-                          <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#B45309]">
+                          <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#C2410C]">
                             {group.totalUnits}{' '}
                             <span className="text-xs font-semibold text-[#475569]">
                               {group.totalUnits === 1 ? 'unit' : 'units'}
@@ -1390,11 +1714,11 @@ export function ProductionView({
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-slate-200/75 bg-slate-50/65 divide-y divide-slate-200/75">
+                        <div className="border-t border-slate-200/80 bg-slate-50/75 divide-y divide-slate-200/80">
                           {group.entries.map((log) => (
                             <div
                               key={log.id}
-                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white/80 transition-colors flex items-center justify-between gap-3"
+                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white/85 transition-colors flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0">
                                 <p className="text-sm font-semibold text-[#0F172A] break-words">
@@ -1434,21 +1758,21 @@ export function ProductionView({
           <form
             onSubmit={handleSaveMachine}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Add Machine / Operator
                 </h3>
-                <p className="text-xs text-[#B45309] font-semibold mt-0.5">
+                <p className="text-xs text-[#C2410C] font-semibold mt-0.5">
                   Division: {activeDivision}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddMachine(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1466,13 +1790,13 @@ export function ProductionView({
                   value={machName}
                   onChange={(e) => setMachName(e.target.value)}
                   placeholder="e.g. CNC Router 1 or Rajesh"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-[#334155] mb-1.5">TYPE</label>
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-200/80 rounded-lg">
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
                   {(['Machine', 'Operator'] as MachineType[]).map((t) => (
                     <button
                       key={t}
@@ -1500,23 +1824,23 @@ export function ProductionView({
                   value={machDesc}
                   onChange={(e) => setMachDesc(e.target.value)}
                   placeholder="Optional bay, model, or shift details"
-                  className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                  className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddMachine(false)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1534,16 +1858,16 @@ export function ProductionView({
           <form
             onSubmit={handleSaveNote}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 {editingNote ? 'Edit Note' : 'Add Date-Wise Note'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1557,7 +1881,7 @@ export function ProductionView({
                   required
                   value={noteDate}
                   onChange={(e) => setNoteDate(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                 />
               </div>
 
@@ -1575,24 +1899,71 @@ export function ProductionView({
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
                   onKeyDown={handleNoteKeyDown}
-                  placeholder={'* 12 teak sofa frames cut\n* 6 dining chairs drilled'}
-                  className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                  placeholder={'* Chair legs drilled = 94\n* Side patti = 9'}
+                  className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
                 />
+
+                {/* Live Automatic `=` Quantity Sum Preview */}
+                <div
+                  className={`mt-2.5 rounded-lg border px-3 py-2.5 text-xs transition-colors ${
+                    liveNoteParsed.hasParsedQty || sameDayOtherNotesSummary.hasParsedQty
+                      ? 'bg-orange-50/90 border-orange-200/90'
+                      : 'bg-slate-50/85 border-slate-200'
+                  }`}
+                >
+                  {liveNoteParsed.hasParsedQty || sameDayOtherNotesSummary.hasParsedQty ? (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#334155] flex items-center gap-1.5">
+                          <Calculator className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                          <span>
+                            Note Qty ({liveNoteParsed.matchedLineCount}{' '}
+                            {liveNoteParsed.matchedLineCount === 1 ? 'line' : 'lines'} with =)
+                          </span>
+                        </span>
+                        <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
+                          {formatParsedQty(liveNoteParsed.totalQty)}
+                        </span>
+                      </div>
+                      {sameDayOtherNotesSummary.hasParsedQty && (
+                        <div className="pt-1 border-t border-orange-200/80 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[#475569]">
+                            Day Total ({formatDisplayDate(noteDate)}) incl. saved entries
+                          </span>
+                          <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                            {formatParsedQty(
+                              sameDayOtherNotesSummary.totalQty + liveNoteParsed.totalQty
+                            )}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[#475569] flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                      <span>
+                        Tip: Write <span className="font-mono font-bold text-[#0F172A]">= 94</span>{' '}
+                        or <span className="font-mono font-bold text-[#0F172A]">=94</span> on note
+                        lines to auto-calculate Day Total.
+                      </span>
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1610,21 +1981,21 @@ export function ProductionView({
           <form
             onSubmit={handleSaveWorker}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Add Assembly Worker
                 </h3>
-                <p className="text-xs text-[#0F766E] font-semibold mt-0.5">
+                <p className="text-xs text-[#15803D] font-semibold mt-0.5">
                   Division: {activeDivision}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddWorker(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1642,7 +2013,7 @@ export function ProductionView({
                   value={workerName}
                   onChange={(e) => setWorkerName(e.target.value)}
                   placeholder="e.g. Suresh Patil"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                 />
               </div>
 
@@ -1660,23 +2031,23 @@ export function ProductionView({
                       ? 'e.g. Sofa Upholstery & Foam Fitting'
                       : 'e.g. Dining Chairs & Sofas'
                   }
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddWorker(false)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1694,16 +2065,16 @@ export function ProductionView({
           <form
             onSubmit={handleSaveLog}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 Log Assembly Output
               </h3>
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1718,7 +2089,7 @@ export function ProductionView({
                     required
                     value={logDate}
                     onChange={(e) => setLogDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                    className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                   />
                 </div>
                 <div>
@@ -1732,7 +2103,7 @@ export function ProductionView({
                     required
                     value={logUnits}
                     onChange={(e) => setLogUnits(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                    className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                   />
                 </div>
               </div>
@@ -1751,7 +2122,7 @@ export function ProductionView({
                       value={logBreakdown}
                       onChange={(e) => setLogBreakdown(e.target.value)}
                       placeholder="e.g. Royal Sofa"
-                      className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                      className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                     />
                     <datalist id="solidwood-stock-item-names">
                       {stockItems.map((item) => (
@@ -1760,7 +2131,7 @@ export function ProductionView({
                     </datalist>
                     {logBreakdown.trim().length > 0 && (
                       matchedSolidwoodStockItem ? (
-                        <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50/80 p-3 space-y-2.5">
+                        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/85 p-3 space-y-2.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-semibold text-[#0F172A] truncate">
                               Stock Match:{' '}
@@ -1801,7 +2172,7 @@ export function ProductionView({
                           </div>
 
                           {addToMatchingStock ? (
-                            <p className="text-xs font-medium text-[#15803D] bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg px-2.5 py-1.5">
+                            <p className="text-xs font-medium text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-2.5 py-1.5">
                               Stock will increase:{' '}
                               <span className="font-mono font-bold tabular-nums">
                                 {matchedSolidwoodStockItem.quantity} →{' '}
@@ -1811,7 +2182,7 @@ export function ProductionView({
                               units on save.
                             </p>
                           ) : (
-                            <p className="text-xs font-medium text-[#334155] bg-[#F1F5F9] border border-slate-200/90 rounded-lg px-2.5 py-1.5">
+                            <p className="text-xs font-medium text-[#334155] bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5">
                               Direct to Polish — Assembly will be logged, and Stock Inventory will
                               stay at{' '}
                               <span className="font-mono font-bold tabular-nums">
@@ -1822,7 +2193,7 @@ export function ProductionView({
                           )}
                         </div>
                       ) : (
-                        <p className="mt-2 text-xs font-medium text-[#B45309] bg-[#FEF3C7] border border-[#FDE68A] rounded-lg px-3 py-2">
+                        <p className="mt-2 text-xs font-medium text-[#C2410C] bg-orange-50/90 border border-orange-200/90 rounded-lg px-3 py-2">
                           No matching item found in Stock Inventory — this assembly entry will save
                           without modifying stock.
                         </p>
@@ -1841,29 +2212,242 @@ export function ProductionView({
                         ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
                         : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
                     }
-                    className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                    className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
                   />
                 )}
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Logging...' : 'Save Log'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: Custom Date-Range Excel/CSV Export */}
+      {exportScope && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setExportScope(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+          >
+            <div className="px-5 sm:px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-[#0F172A] flex items-center gap-2">
+                  <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                  <span>Export Excel (.csv)</span>
+                </h3>
+                <p className="text-xs text-[#475569] mt-0.5 truncate">{exportScope.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportScope(null)}
+                aria-label="Close export modal"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4">
+              {/* Quick Date Range Presets */}
+              <div>
+                <label className="block text-xs font-bold text-[#334155] mb-2">
+                  QUICK RANGE
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExportAllDates(true)}
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      exportAllDates
+                        ? 'bg-[#131C26] text-white border-[#131C26]'
+                        : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]'
+                    }`}
+                  >
+                    All Dates
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const t = formatTodayDate();
+                      setExportAllDates(false);
+                      setExportFromDate(t);
+                      setExportToDate(t);
+                    }}
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      !exportAllDates &&
+                      exportFromDate === formatTodayDate() &&
+                      exportToDate === formatTodayDate()
+                        ? 'bg-[#131C26] text-white border-[#131C26]'
+                        : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]'
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportAllDates(false);
+                      setExportFromDate(formatOffsetDate(-6));
+                      setExportToDate(formatTodayDate());
+                    }}
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      !exportAllDates &&
+                      exportFromDate === formatOffsetDate(-6) &&
+                      exportToDate === formatTodayDate()
+                        ? 'bg-[#131C26] text-white border-[#131C26]'
+                        : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]'
+                    }`}
+                  >
+                    Last 7 Days
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportAllDates(false);
+                      setExportFromDate(formatMonthStartDate());
+                      setExportToDate(formatTodayDate());
+                    }}
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      !exportAllDates &&
+                      exportFromDate === formatMonthStartDate() &&
+                      exportToDate === formatTodayDate()
+                        ? 'bg-[#131C26] text-white border-[#131C26]'
+                        : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]'
+                    }`}
+                  >
+                    This Month
+                  </button>
+                </div>
+              </div>
+
+              {/* Custom From / To Date Pickers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="prod-export-from-date"
+                    className="block text-xs font-bold text-[#334155] mb-1.5"
+                  >
+                    FROM DATE
+                  </label>
+                  <input
+                    id="prod-export-from-date"
+                    type="date"
+                    value={exportFromDate}
+                    onChange={(e) => {
+                      setExportFromDate(e.target.value);
+                      setExportAllDates(false);
+                    }}
+                    className={`w-full h-11 px-3 rounded-lg border text-sm font-mono tabular-nums focus:outline-none focus:bg-white focus:border-[#EA580C] ${
+                      exportAllDates
+                        ? 'border-slate-200 bg-slate-50/70 text-[#64748B]'
+                        : 'border-slate-300 bg-white text-[#0F172A]'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="prod-export-to-date"
+                    className="block text-xs font-bold text-[#334155] mb-1.5"
+                  >
+                    TO DATE
+                  </label>
+                  <input
+                    id="prod-export-to-date"
+                    type="date"
+                    value={exportToDate}
+                    onChange={(e) => {
+                      setExportToDate(e.target.value);
+                      setExportAllDates(false);
+                    }}
+                    className={`w-full h-11 px-3 rounded-lg border text-sm font-mono tabular-nums focus:outline-none focus:bg-white focus:border-[#EA580C] ${
+                      exportAllDates
+                        ? 'border-slate-200 bg-slate-50/70 text-[#64748B]'
+                        : 'border-slate-300 bg-white text-[#0F172A]'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {isInvalidExportRange && (
+                <p className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+                  From Date cannot be later than To Date.
+                </p>
+              )}
+
+              {/* Live Export Summary */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/90 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#475569]">Date Range</span>
+                  <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                    {exportAllDates
+                      ? 'All Dates'
+                      : `${exportFromDate ? formatDisplayDate(exportFromDate) : 'Start'} → ${
+                          exportToDate ? formatDisplayDate(exportToDate) : 'End'
+                        }`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#475569]">Matching Records</span>
+                  <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                    {exportPreview?.totalItemCount ?? 0}{' '}
+                    {(exportPreview?.totalItemCount ?? 0) === 1 ? 'item' : 'items'} ·{' '}
+                    {exportPreview?.uniqueDatesCount ?? 0}{' '}
+                    {(exportPreview?.uniqueDatesCount ?? 0) === 1 ? 'date' : 'dates'}
+                  </span>
+                </div>
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#334155]">Grand Total Quantity</span>
+                  <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
+                    {formatParsedQty(exportPreview?.totalQty ?? 0)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#64748B] pt-1 leading-snug">
+                  UTF-8 Excel CSV: Report header, date-grouped blocks (Sr., ITEM / NOTE, QTY, Day
+                  Total + item counts), Day-wise Summary &amp; Grand Total
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 sm:px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setExportScope(null)}
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  isInvalidExportRange || !exportPreview || exportPreview.totalItemCount === 0
+                }
+                onClick={handleConfirmExportCsv}
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download CSV</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

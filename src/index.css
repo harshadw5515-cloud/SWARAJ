@@ -6,21 +6,21 @@
   --font-ui: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-espresso: #1a1613;
-  --color-espresso-soft: #2a241f;
-  --color-walnut: #b47b44;
-  --color-walnut-dark: #966332;
-  --color-walnut-tint: #f5ece2;
-  --color-stone-bg: #f6f3ee;
-  --color-stone-border: #e6dfd5;
-  --color-stone-muted: #6b6259;
+  --color-slate-ink: #0f172a;
+  --color-slate-soft: #1e293b;
+  --color-brand-orange: #e08a3c;
+  --color-brand-orange-dark: #c2410c;
+  --color-brand-orange-tint: #fff7ed;
+  --color-slate-bg: #eef2f6;
+  --color-slate-border: #cbd5e1;
+  --color-slate-muted: #64748b;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f6f3ee;
-    color: #1a1613;
+    background-color: #eef2f6;
+    color: #0f172a;
   }
 
   h1, h2, .font-display {
@@ -37,10 +37,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Post-login Cool Slate / Midnight Mist enterprise UI system (Login screen remains untouched) */
+/* Post-login clean neutral Light / Slate + Orange frosted architectural UI system (Login screen remains untouched) */
 .swaraj-app-shell {
   font-family: var(--font-ui);
-  background: linear-gradient(180deg, #eef2f6 0%, #e6ecf2 100%);
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
   color: #0f172a;
 }
 
@@ -63,17 +63,17 @@
   background-color: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(203, 213, 225, 0.75);
+  border: 1px solid rgba(203, 213, 225, 0.8);
   border-radius: 12px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
     0 1px 2px rgba(15, 23, 42, 0.04),
     0 10px 24px -16px rgba(15, 23, 42, 0.12);
 }
 
 .swaraj-hero {
   background: linear-gradient(135deg, #131c26 0%, #182534 52%, #1e2d3d 100%);
-  border: 1px solid rgba(51, 65, 85, 0.8);
+  border: 1px solid rgba(42, 59, 77, 0.9);
   border-radius: 12px;
 }
 

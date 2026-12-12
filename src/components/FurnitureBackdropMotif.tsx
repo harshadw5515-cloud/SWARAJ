@@ -11,12 +11,12 @@ export function FurnitureBackdropMotif() {
       aria-hidden="true"
       className="fixed inset-0 pointer-events-none z-0 overflow-hidden select-none print:hidden"
     >
-      {/* Subtle Cool Slate-Teal & Copper Ambient Depth Gradient */}
+      {/* Subtle Neutral Slate & Signature Orange Ambient Depth Gradient */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 86% 10%, rgba(224, 138, 60, 0.065), transparent 44%), radial-gradient(circle at 12% 86%, rgba(15, 118, 110, 0.06), transparent 46%), radial-gradient(circle at 50% 0%, rgba(30, 45, 61, 0.045), transparent 52%)',
+            'radial-gradient(circle at 86% 10%, rgba(224, 138, 60, 0.065), transparent 44%), radial-gradient(circle at 12% 86%, rgba(30, 45, 61, 0.055), transparent 46%), radial-gradient(circle at 50% 0%, rgba(15, 23, 42, 0.035), transparent 52%)',
         }}
       />
 
@@ -34,7 +34,7 @@ export function FurnitureBackdropMotif() {
         viewBox="0 0 460 360"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="absolute -bottom-8 -right-10 sm:right-2 w-[300px] sm:w-[400px] lg:w-[460px] h-auto text-[#1E3A5F] opacity-[0.065]"
+        className="absolute -bottom-8 -right-10 sm:right-2 w-[300px] sm:w-[400px] lg:w-[460px] h-auto text-[#1E293B] opacity-[0.06]"
       >
         {/* Lounge Chair Backrest */}
         <path
@@ -154,7 +154,7 @@ export function FurnitureBackdropMotif() {
         viewBox="0 0 520 260"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="hidden md:block absolute top-24 -left-16 w-[380px] lg:w-[440px] h-auto text-[#0F4C5C] opacity-[0.055]"
+        className="hidden md:block absolute top-24 -left-16 w-[380px] lg:w-[440px] h-auto text-[#334155] opacity-[0.05]"
       >
         {/* Back Frame */}
         <path

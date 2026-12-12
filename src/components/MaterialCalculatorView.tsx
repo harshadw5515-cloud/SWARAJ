@@ -59,22 +59,22 @@ const ROLE_OPTIONS: {
   {
     value: 'length',
     label: 'Front/Back',
-    badgeClass: 'bg-[#F0FDFA] border-[#99F6E4] text-[#0F766E]',
+    badgeClass: 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]',
   },
   {
     value: 'width',
     label: 'Side',
-    badgeClass: 'bg-[#EEF2FF] border-[#C7D2FE] text-[#3730A3]',
+    badgeClass: 'bg-slate-100 border-slate-200 text-[#1E293B]',
   },
   {
     value: 'both',
     label: 'Both',
-    badgeClass: 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309]',
+    badgeClass: 'bg-orange-50/90 border-orange-200/90 text-[#C2410C]',
   },
   {
     value: 'fixed',
     label: 'Fixed',
-    badgeClass: 'bg-[#F1F5F9] border-[#CBD5E1] text-[#475569]',
+    badgeClass: 'bg-slate-50 border-slate-200 text-[#475569]',
   },
 ];
 
@@ -749,7 +749,7 @@ export function MaterialCalculatorView({
   if (!isAdmin) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-        <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           <h1 className="text-xl font-bold text-[#0F172A]">Admin Access Required</h1>
           <p className="text-sm text-[#475569] mt-2">
             Material Calculator is restricted strictly to Admin accounts.
@@ -1014,7 +1014,7 @@ export function MaterialCalculatorView({
             type="button"
             onClick={onBack}
             aria-label="Back to dashboard"
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#0F766E]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -1031,7 +1031,7 @@ export function MaterialCalculatorView({
         <button
           type="button"
           onClick={() => openCreateModal()}
-          className="min-h-[44px] px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          className="min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
         >
           <Plus className="w-4 h-4" />
           Save Furniture Item
@@ -1040,7 +1040,7 @@ export function MaterialCalculatorView({
 
       {/* Mode Switcher: Single Item Calculator vs Multi-Item Batch */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div className="inline-flex items-center gap-1 p-1 bg-white/75 backdrop-blur-md border border-slate-200/80 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="inline-flex items-center gap-1 p-1 bg-white/80 backdrop-blur-md border border-slate-200/85 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <button
             type="button"
             onClick={() => setMode('single')}
@@ -1074,8 +1074,8 @@ export function MaterialCalculatorView({
 
       {/* Empty State if no templates saved yet */}
       {templates.length === 0 ? (
-        <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-8 sm:p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-          <div className="w-12 h-12 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center mx-auto mb-4">
+        <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-8 sm:p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="w-12 h-12 rounded-lg bg-orange-50/90 border border-orange-200/90 text-[#EA580C] flex items-center justify-center mx-auto mb-4">
             <Calculator className="w-6 h-6" />
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-[#0F172A]">
@@ -1090,7 +1090,7 @@ export function MaterialCalculatorView({
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="min-h-[44px] px-5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap transition-colors"
+              className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" />
               Create Blank Item
@@ -1100,7 +1100,7 @@ export function MaterialCalculatorView({
                 key={preset.label}
                 type="button"
                 onClick={() => openCreateModal(preset.draft)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-[#CCFBF1]/60 hover:border-[#0F766E]/60 text-[#0F172A] text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-orange-50/70 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap transition-colors"
               >
                 + {preset.label}
               </button>
@@ -1111,7 +1111,7 @@ export function MaterialCalculatorView({
         /* SINGLE ITEM MODE: Saved Items Catalog + Clean Custom Size & Breakdown */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Rail: Saved Regular Furniture Items */}
-          <div className="lg:col-span-4 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="lg:col-span-4 bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             <div className="relative mb-3">
               <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1119,7 +1119,7 @@ export function MaterialCalculatorView({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search saved furniture..."
-                className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200/80 bg-white/75 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
+                className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
               />
             </div>
 
@@ -1147,15 +1147,15 @@ export function MaterialCalculatorView({
                       onClick={() => setSelectedTemplateId(tpl.id)}
                       className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#F0FDFA]/90 border-[#0F766E]'
-                          : 'bg-white/65 border-transparent hover:bg-white/95 hover:border-slate-200/90'
+                          ? 'bg-orange-50/90 border-[#EA580C]'
+                          : 'bg-white/70 border-transparent hover:bg-white hover:border-slate-200'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-bold text-[#0F172A] leading-snug break-words">
                           {tpl.itemName}
                         </p>
-                        <span className="font-mono text-[11px] font-semibold text-[#0F766E] tabular-nums shrink-0">
+                        <span className="font-mono text-[11px] font-semibold text-[#C2410C] tabular-nums shrink-0">
                           {tplParts.length}p
                         </span>
                       </div>
@@ -1175,15 +1175,15 @@ export function MaterialCalculatorView({
             {activeTemplate && (
               <>
                 {/* Item Spec Header, Quantity Multiplier & Custom Size Controls */}
-                <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-200/75">
+                <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-200/80">
                     <div className="min-w-0">
                       <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#0F172A] break-words">
                         {activeTemplate.itemName}
                       </h2>
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#475569]">
                         <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#334155] tabular-nums">
-                          <Ruler className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <Ruler className="w-3.5 h-3.5 text-[#EA580C]" />
                           Base: {baseSizeLabel}
                         </span>
                         {activeTemplate.category && (
@@ -1208,16 +1208,16 @@ export function MaterialCalculatorView({
                       <button
                         type="button"
                         onClick={() => openEditModal(activeTemplate)}
-                        className="min-h-[38px] px-3 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-[#0F766E]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white/85 hover:bg-slate-50 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        <Pencil className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <Pencil className="w-3.5 h-3.5 text-[#EA580C]" />
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteTemplate(activeTemplate)}
                         aria-label={`Delete ${activeTemplate.itemName}`}
-                        className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200/80 bg-white/80 hover:bg-[#FEF2F2] hover:border-[#FECACA] text-[#64748B] hover:text-[#B91C1C] flex items-center justify-center cursor-pointer transition-colors"
+                        className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 bg-white/85 hover:bg-[#FEF2F2] hover:border-[#FECACA] text-[#64748B] hover:text-[#DC2626] flex items-center justify-center cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1234,7 +1234,7 @@ export function MaterialCalculatorView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex items-center rounded-lg border border-slate-200/80 bg-slate-50/75 p-0.5">
+                      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/85 p-0.5">
                         <button
                           type="button"
                           onClick={() => setMultiplierQty((q) => Math.max(1, q - 1))}
@@ -1244,7 +1244,7 @@ export function MaterialCalculatorView({
                           <Minus className="w-4 h-4" />
                         </button>
                         <div className="flex items-center px-1">
-                          <span className="text-xs font-bold text-[#0F766E] mr-1">×</span>
+                          <span className="text-xs font-bold text-[#EA580C] mr-1">×</span>
                           <input
                             type="number"
                             min={1}
@@ -1256,7 +1256,7 @@ export function MaterialCalculatorView({
                               )
                             }
                             aria-label="Quantity multiplier"
-                            className="w-16 h-9 text-center font-mono text-base font-bold text-[#0F172A] bg-white rounded-md border border-slate-200/80 tabular-nums focus:outline-none focus:border-[#0F766E]"
+                            className="w-16 h-9 text-center font-mono text-base font-bold text-[#0F172A] bg-white rounded-md border border-slate-200 tabular-nums focus:outline-none focus:border-[#EA580C]"
                           />
                         </div>
                         <button
@@ -1278,7 +1278,7 @@ export function MaterialCalculatorView({
                             className={`h-9 px-2.5 rounded-lg font-mono text-xs font-bold tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
                               multiplierQty === q
                                 ? 'bg-[#131C26] text-white'
-                                : 'bg-slate-100/80 border border-slate-200/70 text-[#334155] hover:bg-slate-200/80'
+                                : 'bg-slate-100/85 border border-slate-200 text-[#334155] hover:bg-slate-200/80'
                             }`}
                           >
                             ×{q}
@@ -1289,10 +1289,10 @@ export function MaterialCalculatorView({
                   </div>
 
                   {/* Custom Size Scaling (Clean Measurement + Explicit Unit Dropdown) */}
-                  <div className="mt-4 pt-4 border-t border-slate-200/75">
+                  <div className="mt-4 pt-4 border-t border-slate-200/80">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                       <div className="flex items-center gap-1.5">
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#EA580C]" />
                         <p className="text-xs font-bold text-[#334155]">Custom Size Scaling</p>
                         <span className="text-xs text-[#64748B]">· Saved specs stay unchanged</span>
                       </div>
@@ -1307,9 +1307,9 @@ export function MaterialCalculatorView({
                             setCustomDim2Unit(activeBaseDims.baseDim2Unit);
                             setPartScaleOverrides({});
                           }}
-                          className="h-8 px-2.5 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <RotateCcw className="w-3.5 h-3.5 text-[#EA580C]" />
                           Reset to Base
                         </button>
                       )}
@@ -1329,13 +1329,13 @@ export function MaterialCalculatorView({
                             value={customDim1Input}
                             onChange={(e) => setCustomDim1Input(e.target.value)}
                             placeholder={formatNum(activeBaseDims.baseDim1)}
-                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200/90 bg-white/80 font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-slate-50/85 font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#EA580C]"
                           />
                           <select
                             value={customDim1Unit}
                             aria-label="Custom Length Unit"
                             onChange={(e) => setCustomDim1Unit(e.target.value as MeasurementUnit)}
-                            className="h-10 px-2.5 rounded-lg border border-slate-200/90 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                            className="h-10 px-2.5 rounded-lg border border-slate-200 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                           >
                             {MEASUREMENT_UNITS.map((u) => (
                               <option key={u} value={u}>
@@ -1359,13 +1359,13 @@ export function MaterialCalculatorView({
                             value={customDim2Input}
                             onChange={(e) => setCustomDim2Input(e.target.value)}
                             placeholder={formatNum(activeBaseDims.baseDim2)}
-                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200/90 bg-white/80 font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-slate-50/85 font-mono text-sm font-bold text-[#0F172A] tabular-nums focus:outline-none focus:bg-white focus:border-[#EA580C]"
                           />
                           <select
                             value={customDim2Unit}
                             aria-label="Custom Width Unit"
                             onChange={(e) => setCustomDim2Unit(e.target.value as MeasurementUnit)}
-                            className="h-10 px-2.5 rounded-lg border border-slate-200/90 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                            className="h-10 px-2.5 rounded-lg border border-slate-200 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                           >
                             {MEASUREMENT_UNITS.map((u) => (
                               <option key={u} value={u}>
@@ -1380,15 +1380,15 @@ export function MaterialCalculatorView({
                 </div>
 
                 {/* Part-Wise Material Breakdown Table */}
-                <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-                  <div className="px-5 py-3.5 border-b border-slate-200/75 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+                  <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/85 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base font-bold text-[#0F172A]">
                         Part-Wise Material Breakdown (×{' '}
                         <span className="font-mono tabular-nums">{multiplierQty}</span>)
                       </h3>
                       {isCustomSizeActive && (
-                        <p className="text-xs font-mono font-semibold text-[#0F766E] mt-0.5 tabular-nums">
+                        <p className="text-xs font-mono font-semibold text-[#C2410C] mt-0.5 tabular-nums">
                           Custom Size: {customSizeLabel}
                         </p>
                       )}
@@ -1397,21 +1397,21 @@ export function MaterialCalculatorView({
                       <button
                         type="button"
                         onClick={handleCopySingleSummary}
-                        className="min-h-[34px] px-3 rounded-lg border border-slate-200/80 bg-white/85 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[34px] px-3 rounded-lg border border-slate-200 bg-white/90 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         {copiedKey === 'single' ? (
                           <Check className="w-3.5 h-3.5 text-[#15803D]" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5 text-[#0F766E]" />
+                          <Copy className="w-3.5 h-3.5 text-[#EA580C]" />
                         )}
                         {copiedKey === 'single' ? 'Copied' : 'Copy List'}
                       </button>
                       <button
                         type="button"
                         onClick={() => window.print()}
-                        className="min-h-[34px] px-3 rounded-lg border border-slate-200/80 bg-white/85 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[34px] px-3 rounded-lg border border-slate-200 bg-white/90 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        <Printer className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <Printer className="w-3.5 h-3.5 text-[#EA580C]" />
                         Print
                       </button>
                     </div>
@@ -1420,7 +1420,7 @@ export function MaterialCalculatorView({
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200/75 text-[11px] font-bold text-[#475569] bg-slate-50/60">
+                        <tr className="border-b border-slate-200/80 text-[11px] font-bold text-[#475569] bg-slate-50/75">
                           <th className="py-3 px-4">Part</th>
                           <th className="py-3 px-3">Material</th>
                           <th className="py-3 px-3">Role</th>
@@ -1428,12 +1428,12 @@ export function MaterialCalculatorView({
                             {isCustomSizeActive ? 'New Cut Size' : 'Cut Size'}
                           </th>
                           <th className="py-3 px-3 text-right whitespace-nowrap">Per Unit</th>
-                          <th className="py-3 px-4 text-right whitespace-nowrap text-[#0F766E]">
+                          <th className="py-3 px-4 text-right whitespace-nowrap text-[#C2410C]">
                             Total (× {multiplierQty})
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200/75 text-sm">
+                      <tbody className="divide-y divide-slate-200/80 text-sm">
                         {computedScaledParts.map((row) => {
                           const {
                             part,
@@ -1447,7 +1447,7 @@ export function MaterialCalculatorView({
                           } = row;
                           const roleMeta = getRoleMeta(effectiveScaleMode);
                           return (
-                            <tr key={part.id} className="hover:bg-white/70 transition-colors">
+                            <tr key={part.id} className="hover:bg-slate-50/75 transition-colors">
                               <td className="py-3.5 px-4 font-semibold text-[#0F172A]">
                                 {part.partName}
                               </td>
@@ -1468,7 +1468,7 @@ export function MaterialCalculatorView({
                                       return next;
                                     });
                                   }}
-                                  className={`h-7 px-2 rounded-md border text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 ${roleMeta.badgeClass}`}
+                                  className={`h-7 px-2 rounded-md border text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#EA580C]/20 ${roleMeta.badgeClass}`}
                                 >
                                   {ROLE_OPTIONS.map((opt) => (
                                     <option
@@ -1485,7 +1485,7 @@ export function MaterialCalculatorView({
                                 <span
                                   className={
                                     cutSizeChanged
-                                      ? 'font-bold text-[#0F766E]'
+                                      ? 'font-bold text-[#C2410C]'
                                       : 'font-medium text-[#334155]'
                                   }
                                 >
@@ -1501,7 +1501,7 @@ export function MaterialCalculatorView({
                                 <span
                                   className={
                                     qtyChanged
-                                      ? 'font-bold text-[#0F766E]'
+                                      ? 'font-bold text-[#C2410C]'
                                       : 'font-medium text-[#475569]'
                                   }
                                 >
@@ -1510,7 +1510,7 @@ export function MaterialCalculatorView({
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono text-sm font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
                                 {formatNum(scaledTotal)}{' '}
-                                <span className="text-xs font-semibold text-[#0F766E]">
+                                <span className="text-xs font-semibold text-[#C2410C]">
                                   {part.unit}
                                 </span>
                               </td>
@@ -1523,8 +1523,8 @@ export function MaterialCalculatorView({
                 </div>
 
                 {/* Consolidated Total Materials Summary */}
-                <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/75">
+                <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
                     <div>
                       <h3 className="text-base font-bold text-[#0F172A]">
                         Total Materials Required (×{' '}
@@ -1536,13 +1536,13 @@ export function MaterialCalculatorView({
                           : 'Combined totals grouped by material & unit'}
                       </p>
                     </div>
-                    <span className="font-mono text-xs font-semibold text-[#0F766E] tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-[#C2410C] tabular-nums">
                       {singleConsolidated.length} material
                       {singleConsolidated.length === 1 ? '' : 's'}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-slate-200/75 mt-1">
+                  <div className="divide-y divide-slate-200/80 mt-1">
                     {singleConsolidated.map((row) => (
                       <div
                         key={row.key}
@@ -1555,7 +1555,7 @@ export function MaterialCalculatorView({
                           </p>
                         </div>
                         <div className="text-left sm:text-right shrink-0">
-                          <p className="font-mono text-lg font-bold text-[#0F766E] tabular-nums leading-none">
+                          <p className="font-mono text-lg font-bold text-[#C2410C] tabular-nums leading-none">
                             {formatNum(row.grandTotal)}{' '}
                             <span className="text-xs font-semibold text-[#475569]">{row.unit}</span>
                           </p>
@@ -1574,8 +1574,8 @@ export function MaterialCalculatorView({
       ) : (
         /* MULTI-ITEM BATCH MODE: Combine Quantities Across Multiple Saved Items */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/75">
+          <div className="lg:col-span-5 bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/80">
               <div>
                 <h2 className="text-base font-bold text-[#0F172A]">Select Batch Quantities</h2>
                 <p className="text-xs text-[#475569]">
@@ -1586,7 +1586,7 @@ export function MaterialCalculatorView({
                 <button
                   type="button"
                   onClick={() => setBatchQuantities({})}
-                  className="text-xs font-bold text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
+                  className="text-xs font-bold text-[#DC2626] hover:underline cursor-pointer whitespace-nowrap"
                 >
                   Clear All
                 </button>
@@ -1609,8 +1609,8 @@ export function MaterialCalculatorView({
                     key={tpl.id}
                     className={`p-3 rounded-lg border flex items-center justify-between gap-3 transition-colors ${
                       qty > 0
-                        ? 'bg-[#F0FDFA]/90 border-[#0F766E]'
-                        : 'bg-white/70 border-slate-200/75'
+                        ? 'bg-orange-50/85 border-[#EA580C]'
+                        : 'bg-white/75 border-slate-200'
                     }`}
                   >
                     <div className="min-w-0">
@@ -1628,7 +1628,7 @@ export function MaterialCalculatorView({
                           }))
                         }
                         aria-label={`Decrease ${tpl.itemName}`}
-                        className="w-8 h-8 rounded-lg border border-slate-200/90 bg-white hover:bg-[#CCFBF1]/60 flex items-center justify-center text-[#0F172A] cursor-pointer"
+                        className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-orange-50/80 flex items-center justify-center text-[#0F172A] cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
@@ -1647,7 +1647,7 @@ export function MaterialCalculatorView({
                           }))
                         }
                         aria-label={`Batch quantity for ${tpl.itemName}`}
-                        className="w-12 h-8 text-center font-mono text-sm font-bold text-[#0F172A] bg-white rounded-lg border border-slate-200/90 tabular-nums focus:outline-none focus:border-[#0F766E]"
+                        className="w-12 h-8 text-center font-mono text-sm font-bold text-[#0F172A] bg-white rounded-lg border border-slate-300 tabular-nums focus:outline-none focus:border-[#EA580C]"
                       />
                       <button
                         type="button"
@@ -1658,7 +1658,7 @@ export function MaterialCalculatorView({
                           }))
                         }
                         aria-label={`Increase ${tpl.itemName}`}
-                        className="w-8 h-8 rounded-lg border border-slate-200/90 bg-white hover:bg-[#CCFBF1]/60 flex items-center justify-center text-[#0F172A] cursor-pointer"
+                        className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-orange-50/80 flex items-center justify-center text-[#0F172A] cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -1669,8 +1669,8 @@ export function MaterialCalculatorView({
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-200/75">
+          <div className="lg:col-span-7 bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-200/80">
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
                   Combined Batch Material Totals
@@ -1687,12 +1687,12 @@ export function MaterialCalculatorView({
                 <button
                   type="button"
                   onClick={handleCopyBatchSummary}
-                  className="min-h-[36px] px-3 rounded-lg border border-slate-200/80 bg-white/85 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[36px] px-3 rounded-lg border border-slate-300 bg-white/90 hover:bg-white text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {copiedKey === 'batch' ? (
                     <Check className="w-3.5 h-3.5 text-[#15803D]" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#0F766E]" />
+                    <Copy className="w-3.5 h-3.5 text-[#EA580C]" />
                   )}
                   {copiedKey === 'batch' ? 'Copied' : 'Copy Totals'}
                 </button>
@@ -1708,7 +1708,7 @@ export function MaterialCalculatorView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/75 mt-2">
+              <div className="divide-y divide-slate-200/80 mt-2">
                 {batchConsolidated.map((row) => (
                   <div
                     key={row.key}
@@ -1722,7 +1722,7 @@ export function MaterialCalculatorView({
                         ))}
                       </ul>
                     </div>
-                    <p className="font-mono text-lg font-bold text-[#0F766E] tabular-nums shrink-0 whitespace-nowrap">
+                    <p className="font-mono text-lg font-bold text-[#C2410C] tabular-nums shrink-0 whitespace-nowrap">
                       {formatNum(row.grandTotal)}{' '}
                       <span className="text-xs font-semibold text-[#475569]">{row.unit}</span>
                     </p>
@@ -1743,10 +1743,10 @@ export function MaterialCalculatorView({
           <form
             onSubmit={handleSaveTemplate}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
+            className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-300 ring-1 ring-inset ring-white/75 rounded-xl shadow-2xl overflow-hidden"
           >
             {/* Modal Header */}
-            <div className="px-5 sm:px-6 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
                   {editingTemplateId ? 'Edit Furniture Material Spec' : 'Save Furniture Item'}
@@ -1760,7 +1760,7 @@ export function MaterialCalculatorView({
                 disabled={saving}
                 onClick={() => setShowEditorModal(false)}
                 aria-label="Close modal"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1770,7 +1770,7 @@ export function MaterialCalculatorView({
             <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
               {/* Quick Preset Loader (when creating new) */}
               {!editingTemplateId && (
-                <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200/75">
+                <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200">
                   <span className="text-xs font-semibold text-[#475569]">Quick fill example:</span>
                   {STARTER_PRESETS.map((preset) => (
                     <button
@@ -1782,7 +1782,7 @@ export function MaterialCalculatorView({
                           parts: preset.draft.parts.map((p) => ({ ...p })),
                         })
                       }
-                      className="h-8 px-3 rounded-lg border border-slate-200/90 bg-slate-50/80 hover:bg-[#CCFBF1]/60 hover:border-[#0F766E] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap transition-colors"
+                      className="h-8 px-3 rounded-lg border border-slate-300 bg-slate-50/90 hover:bg-orange-50/90 hover:border-[#EA580C] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap transition-colors"
                     >
                       {preset.label}
                     </button>
@@ -1803,7 +1803,7 @@ export function MaterialCalculatorView({
                     value={draft.itemName}
                     onChange={(e) => setDraft({ ...draft, itemName: e.target.value })}
                     placeholder="e.g., Dining Table (6-Seater) or Sofa 3-Seater"
-                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-300 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
                   />
                 </div>
 
@@ -1816,7 +1816,7 @@ export function MaterialCalculatorView({
                     value={draft.category}
                     onChange={(e) => setDraft({ ...draft, category: e.target.value })}
                     placeholder="e.g., Dining, Sofa"
-                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-300 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
                   />
                   <datalist id="material-category-list">
                     {CATEGORY_PRESETS.map((c) => (
@@ -1827,7 +1827,7 @@ export function MaterialCalculatorView({
               </div>
 
               {/* Base Size (Explicit Numeric Inputs + ft / inch / mm Dropdowns) */}
-              <div className="p-4 rounded-lg border border-slate-200/80 bg-slate-50/75 space-y-3">
+              <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/85 space-y-3">
                 <div>
                   <p className="text-xs font-bold text-[#0F172A]">Base Size *</p>
                   <p className="text-[11px] text-[#475569] mt-0.5">
@@ -1856,7 +1856,7 @@ export function MaterialCalculatorView({
                           }));
                         }}
                         placeholder="e.g., 6"
-                        className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                        className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-300 bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#EA580C]"
                       />
                       <select
                         value={draft.baseDim1Unit || 'ft'}
@@ -1867,7 +1867,7 @@ export function MaterialCalculatorView({
                             baseDim1Unit: e.target.value as MeasurementUnit,
                           }))
                         }
-                        className="h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                        className="h-10 px-2.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                       >
                         {MEASUREMENT_UNITS.map((u) => (
                           <option key={u} value={u}>
@@ -1898,7 +1898,7 @@ export function MaterialCalculatorView({
                           }));
                         }}
                         placeholder="e.g., 4"
-                        className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                        className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-300 bg-white font-mono text-sm font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#EA580C]"
                       />
                       <select
                         value={draft.baseDim2Unit || 'ft'}
@@ -1909,7 +1909,7 @@ export function MaterialCalculatorView({
                             baseDim2Unit: e.target.value as MeasurementUnit,
                           }))
                         }
-                        className="h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                        className="h-10 px-2.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                       >
                         {MEASUREMENT_UNITS.map((u) => (
                           <option key={u} value={u}>
@@ -1933,7 +1933,7 @@ export function MaterialCalculatorView({
                   value={draft.notes}
                   onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
                   placeholder="e.g., Teak wood legs, 40D seat foam"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-300 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
                 />
               </div>
 
@@ -1952,17 +1952,17 @@ export function MaterialCalculatorView({
                   {draft.parts.map((part, idx) => (
                     <div
                       key={idx}
-                      className="p-3.5 rounded-lg border border-slate-200/80 bg-slate-50/75 space-y-3"
+                      className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-[#0F766E]">
+                        <span className="font-mono text-xs font-bold text-[#EA580C]">
                           Part #{idx + 1}
                         </span>
                         {draft.parts.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeDraftPart(idx)}
-                            className="text-xs font-semibold text-[#64748B] hover:text-[#B91C1C] flex items-center gap-1 cursor-pointer"
+                            className="text-xs font-semibold text-[#64748B] hover:text-[#DC2626] flex items-center gap-1 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                             Remove
@@ -1983,7 +1983,7 @@ export function MaterialCalculatorView({
                             value={part.partName}
                             onChange={(e) => updateDraftPart(idx, { partName: e.target.value })}
                             placeholder="e.g., Front Patti, Leg Wood"
-                            className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F766E]"
+                            className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
                           />
                         </div>
 
@@ -1998,7 +1998,7 @@ export function MaterialCalculatorView({
                             value={part.materialName}
                             onChange={(e) => updateDraftPart(idx, { materialName: e.target.value })}
                             placeholder="e.g., Teak Wood, 18mm Ply"
-                            className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F766E]"
+                            className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
                           />
                         </div>
 
@@ -2013,7 +2013,7 @@ export function MaterialCalculatorView({
                                 scaleMode: e.target.value as MaterialScaleMode,
                               })
                             }
-                            className="w-full h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                            className="w-full h-10 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                           >
                             {ROLE_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -2044,7 +2044,7 @@ export function MaterialCalculatorView({
                                 });
                               }}
                               placeholder="e.g., 5.8"
-                              className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                              className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#EA580C]"
                             />
                             <select
                               value={part.cutDim1Unit || 'ft'}
@@ -2054,7 +2054,7 @@ export function MaterialCalculatorView({
                                   cutDim1Unit: e.target.value as MeasurementUnit,
                                 })
                               }
-                              className="h-10 px-2 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                              className="h-10 px-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                             >
                               {MEASUREMENT_UNITS.map((u) => (
                                 <option key={u} value={u}>
@@ -2083,7 +2083,7 @@ export function MaterialCalculatorView({
                                 });
                               }}
                               placeholder="e.g., 200"
-                              className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                              className="flex-1 min-w-0 h-10 px-2.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-semibold text-[#0F172A] tabular-nums focus:outline-none focus:border-[#EA580C]"
                             />
                             <select
                               value={part.cutDim2Unit || 'mm'}
@@ -2093,7 +2093,7 @@ export function MaterialCalculatorView({
                                   cutDim2Unit: e.target.value as MeasurementUnit,
                                 })
                               }
-                              className="h-10 px-2 rounded-lg border border-[#CBD5E1] bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#0F766E]"
+                              className="h-10 px-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-[#334155] cursor-pointer focus:outline-none focus:border-[#EA580C]"
                             >
                               {MEASUREMENT_UNITS.map((u) => (
                                 <option key={u} value={u}>
@@ -2120,7 +2120,7 @@ export function MaterialCalculatorView({
                                 qtyPerUnit: parseFloat(e.target.value) || 0,
                               })
                             }
-                            className="w-full h-10 px-2 rounded-lg border border-[#CBD5E1] bg-white text-sm font-mono font-semibold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#0F766E]"
+                            className="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-mono font-semibold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#EA580C]"
                           />
                         </div>
 
@@ -2136,7 +2136,7 @@ export function MaterialCalculatorView({
                             value={part.unit}
                             onChange={(e) => updateDraftPart(idx, { unit: e.target.value })}
                             placeholder="pcs, sq.ft"
-                            className="w-full h-10 px-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                            className="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                           />
                         </div>
                       </div>
@@ -2158,7 +2158,7 @@ export function MaterialCalculatorView({
                       parts: [...prev.parts, createEmptyPartDraft()],
                     }))
                   }
-                  className="w-full min-h-[42px] rounded-lg border border-dashed border-slate-300 hover:border-[#0F766E] bg-slate-50/75 hover:bg-[#CCFBF1]/50 text-[#0F766E] text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[42px] rounded-lg border border-dashed border-slate-300 hover:border-[#EA580C] bg-slate-50/75 hover:bg-orange-50/70 text-[#EA580C] text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   Add Another Part Material
@@ -2167,19 +2167,19 @@ export function MaterialCalculatorView({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 sm:px-6 py-4 border-t border-slate-200/75 bg-slate-50/80 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-5 sm:px-6 py-4 border-t border-slate-200 bg-slate-50/90 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setShowEditorModal(false)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : editingTemplateId ? 'Save Changes' : 'Save Furniture Item'}
               </button>

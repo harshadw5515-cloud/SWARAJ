@@ -173,12 +173,12 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/75 rounded-xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-slate-200/80 bg-slate-50/85 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#E0E7FF] border border-[#C7D2FE] text-[#3730A3] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-orange-50 border border-orange-200/90 text-[#EA580C] flex items-center justify-center shrink-0">
               <QrCode className="w-5 h-5" />
             </div>
             <div>
@@ -197,7 +197,7 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
               onClose();
             }}
             aria-label="Close scanner"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -217,9 +217,9 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
 
             {cameraState === 'unavailable' && (
               <div className="px-6 text-center space-y-2">
-                <Camera className="w-9 h-9 text-[#E08A3C] mx-auto opacity-85" />
+                <Camera className="w-9 h-9 text-[#E08A3C] mx-auto opacity-90" />
                 <p className="text-xs font-semibold text-[#F8FAFC]">Camera Preview Unavailable</p>
-                <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                <p className="text-[11px] text-slate-300 leading-relaxed">
                   Type or paste the Sub-order ID or Order No below to jump directly to the order.
                 </p>
               </div>
@@ -239,24 +239,24 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
           </div>
 
           {/* Scanner Status Strip */}
-          <div className="rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#334155]">
+          <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#334155]">
             {cameraState === 'scanning' ? (
               <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
             )}
             <p className="leading-snug">{statusMessage}</p>
           </div>
 
           {scanError && (
-            <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 flex items-start gap-2 text-xs font-semibold text-[#B91C1C]">
+            <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 flex items-start gap-2 text-xs font-semibold text-[#B91C1C]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p>{scanError}</p>
             </div>
           )}
 
           {/* Manual Code Input Fallback */}
-          <form onSubmit={handleManualSubmit} className="space-y-2 pt-3 border-t border-[#E2E8F0]">
+          <form onSubmit={handleManualSubmit} className="space-y-2 pt-3 border-t border-slate-200/80">
             <label className="block text-[11px] font-bold text-[#334155]">
               MANUAL CODE ENTRY (SUB-ORDER ID OR ORDER NO)
             </label>
@@ -271,12 +271,12 @@ export function QrScannerModal({ onCodeDetected, onClose }: QrScannerModalProps)
                     if (scanError) setScanError('');
                   }}
                   placeholder="e.g. 001-A or 001"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] focus:bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#3730A3]"
+                  className="w-full h-11 pl-9 pr-3 rounded-lg border border-slate-200/90 bg-slate-50/75 focus:bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
                 />
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] px-4 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
               >
                 Open
               </button>

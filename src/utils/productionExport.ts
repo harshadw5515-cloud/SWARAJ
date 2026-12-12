@@ -1,0 +1,704 @@
+import type {
+  AssemblyLog,
+  MachineItem,
+  MachineNote,
+  ProductionDivision,
+  WorkerItem,
+} from '../types';
+
+export interface ParsedNoteLine {
+  rawLine: string;
+  cleanLine: string;
+  parsedQty: number | null;
+}
+
+export interface ParsedNoteSummary {
+  lines: ParsedNoteLine[];
+  totalQty: number;
+  matchedLineCount: number;
+  hasParsedQty: boolean;
+}
+
+/**
+ * Formats an ISO date string (YYYY-MM-DD) into DD-MM-YYYY for UI display.
+ */
+export function formatProductionDisplayDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || '').trim());
+  if (!match) return isoDate || '';
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+/**
+ * Formats an ISO date string (YYYY-MM-DD) into DD/MM/YYYY for CSV report headers and date blocks.
+ */
+export function formatProductionSlashDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || '').trim());
+  if (!match) return isoDate || '';
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+/**
+ * Formats parsed numeric quantities cleanly (integers stay integers; decimals trim trailing zeros).
+ */
+export function formatParsedQty(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 1000) / 1000;
+  return String(rounded);
+}
+
+/**
+ * Parses numeric values placed after `=` in a single note line (e.g., "= 94", "=94", "= 9", "= 12.5").
+ * Sums all `= <number>` occurrences on the line and returns null if none are found.
+ */
+export function parseLineEqualsQty(line: string): number | null {
+  const regex = /=\s*(\d+(?:\.\d+)?)/g;
+  let match: RegExpExecArray | null;
+  let sum = 0;
+  let found = false;
+
+  while ((match = regex.exec(line)) !== null) {
+    const num = Number(match[1]);
+    if (Number.isFinite(num)) {
+      sum += num;
+      found = true;
+    }
+  }
+
+  return found ? Math.round(sum * 1000) / 1000 : null;
+}
+
+/**
+ * Parses a multi-line machine/production note and computes per-line quantities and total quantity.
+ */
+export function parseNoteQuantities(noteText: string): ParsedNoteSummary {
+  const rawLines = (noteText || '').split(/\r?\n/);
+  const lines: ParsedNoteLine[] = [];
+  let totalQty = 0;
+  let matchedLineCount = 0;
+
+  for (const rawLine of rawLines) {
+    const cleanLine = rawLine.replace(/^\s*\*\s*/, '').trim();
+    if (!cleanLine) continue;
+
+    const parsedQty = parseLineEqualsQty(cleanLine);
+    if (parsedQty !== null) {
+      totalQty += parsedQty;
+      matchedLineCount += 1;
+    }
+
+    lines.push({
+      rawLine,
+      cleanLine,
+      parsedQty,
+    });
+  }
+
+  return {
+    lines,
+    totalQty: Math.round(totalQty * 1000) / 1000,
+    matchedLineCount,
+    hasParsedQty: matchedLineCount > 0,
+  };
+}
+
+/**
+ * Computes combined parsed quantity summary across multiple MachineNote entries (e.g. a full day).
+ */
+export function sumMachineNotesQuantities(notes: MachineNote[]): {
+  totalQty: number;
+  matchedLineCount: number;
+  hasParsedQty: boolean;
+} {
+  let totalQty = 0;
+  let matchedLineCount = 0;
+
+  for (const n of notes) {
+    const parsed = parseNoteQuantities(n.note);
+    totalQty += parsed.totalQty;
+    matchedLineCount += parsed.matchedLineCount;
+  }
+
+  return {
+    totalQty: Math.round(totalQty * 1000) / 1000,
+    matchedLineCount,
+    hasParsedQty: matchedLineCount > 0,
+  };
+}
+
+export interface ProductionExportItemLine {
+  sr: number;
+  itemNote: string;
+  qty: number | null;
+}
+
+export interface ProductionDateBlock {
+  isoDate: string;
+  displayDate: string;
+  unit: string;
+  category: string;
+  machineOrOperator: string;
+  lines: ProductionExportItemLine[];
+  dayTotal: number;
+  hasAnyQty: boolean;
+}
+
+export interface ProductionExportReportMetadata {
+  unitLabel: string;
+  sectionLabel: string;
+  entityNameLabel: string;
+  dateRangeLabel: string;
+  isMultiEntity: boolean;
+  includeUnitInBlockHeader: boolean;
+}
+
+export interface ProductionDailySummaryRow {
+  isoDate: string;
+  displayDate: string;
+  itemsCount: number;
+  dayTotal: number;
+  hasAnyQty: boolean;
+}
+
+export interface ProductionExportReport {
+  metadata: ProductionExportReportMetadata;
+  blocks: ProductionDateBlock[];
+  dailySummary: ProductionDailySummaryRow[];
+  totalItemCount: number;
+  uniqueDatesCount: number;
+  totalQty: number;
+  hasAnyQty: boolean;
+}
+
+export interface ProductionExportScope {
+  title: string;
+  filenameSlug: string;
+  mode:
+    | 'single-machine'
+    | 'division-machines'
+    | 'single-worker'
+    | 'division-assembly'
+    | 'division-all'
+    | 'all-production';
+  division?: ProductionDivision;
+  machineId?: string;
+  workerId?: string;
+}
+
+export interface DateRangeFilter {
+  allDates: boolean;
+  fromDate: string;
+  toDate: string;
+}
+
+function isIsoDateInRange(isoDate: string, filter: DateRangeFilter): boolean {
+  if (filter.allDates) return true;
+  const d = (isoDate || '').trim();
+  if (!d) return false;
+  if (filter.fromDate && d < filter.fromDate) return false;
+  if (filter.toDate && d > filter.toDate) return false;
+  return true;
+}
+
+function resolveReportMetadata(params: {
+  scope: ProductionExportScope;
+  filter: DateRangeFilter;
+  machineMap: Map<string, MachineItem>;
+  workerMap: Map<string, WorkerItem>;
+  firstIsoDate: string | null;
+  lastIsoDate: string | null;
+}): ProductionExportReportMetadata {
+  const { scope, filter, machineMap, workerMap, firstIsoDate, lastIsoDate } = params;
+
+  const selectedMachine = scope.machineId ? machineMap.get(scope.machineId) : undefined;
+  const selectedWorker = scope.workerId ? workerMap.get(scope.workerId) : undefined;
+
+  let unitLabel = 'All (Particle / Solidwood / Cushion)';
+  if (scope.mode === 'single-machine' && selectedMachine) {
+    unitLabel = selectedMachine.division;
+  } else if (scope.mode === 'single-worker' && selectedWorker) {
+    unitLabel = selectedWorker.division;
+  } else if (scope.division) {
+    unitLabel = scope.division;
+  }
+
+  let sectionLabel = 'All';
+  if (scope.mode === 'single-machine' || scope.mode === 'division-machines') {
+    sectionLabel = 'Machine / Operator';
+  } else if (scope.mode === 'single-worker' || scope.mode === 'division-assembly') {
+    sectionLabel = 'Assembly';
+  }
+
+  let entityNameLabel = 'All';
+  if (scope.mode === 'single-machine' && selectedMachine) {
+    entityNameLabel = selectedMachine.name;
+  } else if (scope.mode === 'single-worker' && selectedWorker) {
+    entityNameLabel = selectedWorker.name;
+  }
+
+  let dateRangeLabel: string;
+  if (filter.allDates) {
+    if (firstIsoDate && lastIsoDate) {
+      dateRangeLabel = `${formatProductionSlashDate(firstIsoDate)} to ${formatProductionSlashDate(
+        lastIsoDate
+      )} (All Dates)`;
+    } else {
+      dateRangeLabel = 'All Dates';
+    }
+  } else {
+    const fromLabel = filter.fromDate
+      ? formatProductionSlashDate(filter.fromDate)
+      : firstIsoDate
+        ? formatProductionSlashDate(firstIsoDate)
+        : 'Start';
+    const toLabel = filter.toDate
+      ? formatProductionSlashDate(filter.toDate)
+      : lastIsoDate
+        ? formatProductionSlashDate(lastIsoDate)
+        : 'End';
+    dateRangeLabel = `${fromLabel} to ${toLabel}`;
+  }
+
+  const isMultiEntity = scope.mode !== 'single-machine' && scope.mode !== 'single-worker';
+  const includeUnitInBlockHeader = scope.mode === 'all-production';
+
+  return {
+    unitLabel,
+    sectionLabel,
+    entityNameLabel,
+    dateRangeLabel,
+    isMultiEntity,
+    includeUnitInBlockHeader,
+  };
+}
+
+/**
+ * Strips trailing `= <number>` (including surrounding spaces and trailing unit text right after `=`)
+ * from an item/note line so CSV `ITEM / NOTE` shows only the item description and dimensions.
+ */
+export function stripEqualsQtyFromItemNote(line: string): string {
+  const cleaned = (line || '').replace(/^\s*\*\s*/, '').trim();
+  if (!cleaned) return '';
+
+  const matches = cleaned.match(/=\s*\d+(?:\.\d+)?/g);
+  if (!matches || matches.length === 0) {
+    return cleaned;
+  }
+
+  let stripped: string;
+  if (matches.length === 1) {
+    stripped = cleaned.replace(/\s*=\s*\d+(?:\.\d+)?[^=]*$/, '').trim();
+    if (stripped === cleaned) {
+      stripped = cleaned.replace(/\s*=\s*\d+(?:\.\d+)?/, '').replace(/\s{2,}/g, ' ').trim();
+    }
+  } else {
+    stripped = cleaned
+      .replace(/\s*=\s*\d+(?:\.\d+)?/g, '')
+      .replace(/\s+,/g, ',')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  return stripped || cleaned;
+}
+
+/**
+ * Builds a clean, date-grouped production report ready for Excel (.csv) export.
+ */
+export function buildProductionExportReport(params: {
+  scope: ProductionExportScope;
+  filter: DateRangeFilter;
+  machines: MachineItem[];
+  machineNotes: MachineNote[];
+  workers: WorkerItem[];
+  assemblyLogs: AssemblyLog[];
+}): ProductionExportReport {
+  const { scope, filter, machines, machineNotes, workers, assemblyLogs } = params;
+
+  const includeMachines =
+    scope.mode === 'single-machine' ||
+    scope.mode === 'division-machines' ||
+    scope.mode === 'division-all' ||
+    scope.mode === 'all-production';
+
+  const includeAssembly =
+    scope.mode === 'single-worker' ||
+    scope.mode === 'division-assembly' ||
+    scope.mode === 'division-all' ||
+    scope.mode === 'all-production';
+
+  const machineMap = new Map<string, MachineItem>();
+  machines.forEach((m) => machineMap.set(m.id, m));
+
+  const workerMap = new Map<string, WorkerItem>();
+  workers.forEach((w) => workerMap.set(w.id, w));
+
+  interface GroupedBucket {
+    isoDate: string;
+    unit: string;
+    category: string;
+    machineOrOperator: string;
+    lines: { itemNote: string; qty: number | null }[];
+    dayTotal: number;
+    hasAnyQty: boolean;
+  }
+
+  const buckets = new Map<string, GroupedBucket>();
+
+  if (includeMachines) {
+    const filteredNotes = machineNotes
+      .filter((note) => {
+        const machine = machineMap.get(note.machineId);
+        if (!machine) return false;
+        if (scope.mode === 'single-machine' && machine.id !== scope.machineId) return false;
+        if (
+          (scope.mode === 'division-machines' || scope.mode === 'division-all') &&
+          scope.division &&
+          machine.division !== scope.division
+        ) {
+          return false;
+        }
+        return isIsoDateInRange(note.date, filter);
+      })
+      .sort((a, b) => {
+        const dateCmp = a.date.localeCompare(b.date);
+        if (dateCmp !== 0) return dateCmp;
+        return a.createdAt.getTime() - b.createdAt.getTime();
+      });
+
+    for (const note of filteredNotes) {
+      const machine = machineMap.get(note.machineId);
+      if (!machine) continue;
+
+      const parsed = parseNoteQuantities(note.note);
+      const bucketKey = `M|${note.date}|${machine.division}|${machine.id}`;
+      let bucket = buckets.get(bucketKey);
+      if (!bucket) {
+        bucket = {
+          isoDate: note.date,
+          unit: machine.division,
+          category: machine.type,
+          machineOrOperator: machine.name,
+          lines: [],
+          dayTotal: 0,
+          hasAnyQty: false,
+        };
+        buckets.set(bucketKey, bucket);
+      }
+
+      if (parsed.lines.length === 0) {
+        const fallbackText = stripEqualsQtyFromItemNote(note.note);
+        if (fallbackText) {
+          bucket.lines.push({ itemNote: fallbackText, qty: null });
+        }
+      } else {
+        for (const line of parsed.lines) {
+          bucket.lines.push({
+            itemNote: stripEqualsQtyFromItemNote(line.cleanLine),
+            qty: line.parsedQty,
+          });
+          if (line.parsedQty !== null) {
+            bucket.dayTotal += line.parsedQty;
+            bucket.hasAnyQty = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (includeAssembly) {
+    const filteredLogs = assemblyLogs
+      .filter((log) => {
+        const worker = workerMap.get(log.workerId);
+        if (!worker) return false;
+        if (scope.mode === 'single-worker' && worker.id !== scope.workerId) return false;
+        if (
+          (scope.mode === 'division-assembly' || scope.mode === 'division-all') &&
+          scope.division &&
+          worker.division !== scope.division
+        ) {
+          return false;
+        }
+        return isIsoDateInRange(log.date, filter);
+      })
+      .sort((a, b) => {
+        const dateCmp = a.date.localeCompare(b.date);
+        if (dateCmp !== 0) return dateCmp;
+        return a.createdAt.getTime() - b.createdAt.getTime();
+      });
+
+    for (const log of filteredLogs) {
+      const worker = workerMap.get(log.workerId);
+      if (!worker) continue;
+
+      const bucketKey = `A|${log.date}|${worker.division}|${worker.id}`;
+      let bucket = buckets.get(bucketKey);
+      if (!bucket) {
+        bucket = {
+          isoDate: log.date,
+          unit: worker.division,
+          category: 'Assembly',
+          machineOrOperator: worker.name,
+          lines: [],
+          dayTotal: 0,
+          hasAnyQty: false,
+        };
+        buckets.set(bucketKey, bucket);
+      }
+
+      const qty = Number.isFinite(log.units) ? log.units : 0;
+      const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
+      bucket.lines.push({
+        itemNote: cleanBreakdown || 'Assembly Output',
+        qty,
+      });
+      bucket.dayTotal += qty;
+      bucket.hasAnyQty = true;
+    }
+  }
+
+  const sortedBuckets = Array.from(buckets.values())
+    .filter((b) => b.lines.length > 0)
+    .sort((a, b) => {
+      const dateCmp = a.isoDate.localeCompare(b.isoDate);
+      if (dateCmp !== 0) return dateCmp;
+      const unitCmp = a.unit.localeCompare(b.unit);
+      if (unitCmp !== 0) return unitCmp;
+      const catCmp = a.category.localeCompare(b.category);
+      if (catCmp !== 0) return catCmp;
+      return a.machineOrOperator.localeCompare(b.machineOrOperator);
+    });
+
+  const blocks: ProductionDateBlock[] = [];
+  const dailySummaryMap = new Map<string, ProductionDailySummaryRow>();
+  let totalItemCount = 0;
+  let totalQty = 0;
+  let hasAnyQty = false;
+
+  for (const bucket of sortedBuckets) {
+    const roundedDayTotal = Math.round(bucket.dayTotal * 1000) / 1000;
+    if (bucket.hasAnyQty) {
+      totalQty += roundedDayTotal;
+      hasAnyQty = true;
+    }
+
+    const numberedLines: ProductionExportItemLine[] = bucket.lines.map((line, index) => ({
+      sr: index + 1,
+      itemNote: line.itemNote,
+      qty: line.qty,
+    }));
+
+    const displayDate = formatProductionSlashDate(bucket.isoDate);
+    totalItemCount += numberedLines.length;
+
+    const existingSummary = dailySummaryMap.get(bucket.isoDate);
+    if (existingSummary) {
+      existingSummary.itemsCount += numberedLines.length;
+      if (bucket.hasAnyQty) {
+        existingSummary.dayTotal =
+          Math.round((existingSummary.dayTotal + roundedDayTotal) * 1000) / 1000;
+        existingSummary.hasAnyQty = true;
+      }
+    } else {
+      dailySummaryMap.set(bucket.isoDate, {
+        isoDate: bucket.isoDate,
+        displayDate,
+        itemsCount: numberedLines.length,
+        dayTotal: bucket.hasAnyQty ? roundedDayTotal : 0,
+        hasAnyQty: bucket.hasAnyQty,
+      });
+    }
+
+    blocks.push({
+      isoDate: bucket.isoDate,
+      displayDate,
+      unit: bucket.unit,
+      category: bucket.category,
+      machineOrOperator: bucket.machineOrOperator,
+      lines: numberedLines,
+      dayTotal: roundedDayTotal,
+      hasAnyQty: bucket.hasAnyQty,
+    });
+  }
+
+  const dailySummary = Array.from(dailySummaryMap.values()).sort((a, b) =>
+    a.isoDate.localeCompare(b.isoDate)
+  );
+
+  const firstIsoDate = blocks.length > 0 ? blocks[0].isoDate : null;
+  const lastIsoDate = blocks.length > 0 ? blocks[blocks.length - 1].isoDate : null;
+
+  const metadata = resolveReportMetadata({
+    scope,
+    filter,
+    machineMap,
+    workerMap,
+    firstIsoDate,
+    lastIsoDate,
+  });
+
+  return {
+    metadata,
+    blocks,
+    dailySummary,
+    totalItemCount,
+    uniqueDatesCount: dailySummary.length,
+    totalQty: Math.round(totalQty * 1000) / 1000,
+    hasAnyQty,
+  };
+}
+
+function escapeCsvCell(value: string, isNumeric = false): string {
+  const safeValue =
+    !isNumeric && /^[=+\-@\t\r]/.test(value) ? ` ${value}` : value;
+  if (/[",\r\n]/.test(safeValue)) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
+  }
+  return safeValue;
+}
+
+function formatCsvRow(cells: Array<{ value: string; isNumeric?: boolean }>): string {
+  return cells.map((cell) => escapeCsvCell(cell.value, Boolean(cell.isNumeric))).join(',');
+}
+
+function sanitizeFilenameSegment(input: string): string {
+  return (
+    input
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'production-logs'
+  );
+}
+
+/**
+ * Generates and downloads a UTF-8 BOM Excel (.csv) file in a clean, date-grouped block format:
+ *
+ * Row 1: SWARAJ FURNITURE - PRODUCTION LOG REPORT
+ * Row 2: Unit / Department: <Unit>
+ * Row 3: Section: <Section>
+ * Row 4: Machine / Worker Name: <Name or All>
+ * Row 5: Date Range: <From> to <To>
+ * (blank row)
+ * DATE: <DD/MM/YYYY>
+ * [Machine / Worker: <Name>]  (when exporting multiple machines/workers)
+ * Sr.,ITEM / NOTE,QTY,Day Total
+ * 1,<Item / Note>,<Qty>,
+ * ...
+ * ,Day Total,Items: <count>,<Day Total>
+ * (blank row)
+ * ...
+ * DAY-WISE SUMMARY
+ * Date,Items Count,Day Total
+ * <DD/MM/YYYY>,<count>,<Day Total>
+ * Grand Total,<Total Items>,<Grand Total>
+ */
+export function downloadProductionCsv(
+  report: ProductionExportReport,
+  filenameSlug: string,
+  filter: DateRangeFilter
+): string {
+  const { metadata, blocks, dailySummary, totalItemCount, totalQty, hasAnyQty } = report;
+  const csvLines: string[] = [];
+
+  // 1. Top Report Summary Header
+  csvLines.push(escapeCsvCell('SWARAJ FURNITURE - PRODUCTION LOG REPORT'));
+  csvLines.push(escapeCsvCell(`Unit / Department: ${metadata.unitLabel}`));
+  csvLines.push(escapeCsvCell(`Section: ${metadata.sectionLabel}`));
+  csvLines.push(escapeCsvCell(`Machine / Worker Name: ${metadata.entityNameLabel}`));
+  csvLines.push(escapeCsvCell(`Date Range: ${metadata.dateRangeLabel}`));
+  csvLines.push('');
+
+  // 2. Date-by-Date Grouped Blocks
+  blocks.forEach((block) => {
+    csvLines.push(escapeCsvCell(`DATE: ${block.displayDate}`));
+
+    if (metadata.isMultiEntity) {
+      const entityDetail = metadata.includeUnitInBlockHeader
+        ? `${block.machineOrOperator} (${block.unit} · ${block.category})`
+        : `${block.machineOrOperator} (${block.category})`;
+      csvLines.push(escapeCsvCell(`Machine / Worker: ${entityDetail}`));
+    }
+
+    csvLines.push(
+      formatCsvRow([
+        { value: 'Sr.' },
+        { value: 'ITEM / NOTE' },
+        { value: 'QTY' },
+        { value: 'Day Total' },
+      ])
+    );
+
+    block.lines.forEach((line) => {
+      csvLines.push(
+        formatCsvRow([
+          { value: String(line.sr), isNumeric: true },
+          { value: line.itemNote },
+          { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+          { value: '' },
+        ])
+      );
+    });
+
+    csvLines.push(
+      formatCsvRow([
+        { value: '' },
+        { value: 'Day Total' },
+        { value: `Items: ${block.lines.length}` },
+        {
+          value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
+          isNumeric: true,
+        },
+      ])
+    );
+
+    // Blank separator row after each date block
+    csvLines.push('');
+  });
+
+  // 3. Day-wise Summary / Comparison Section followed by Grand Total
+  csvLines.push(escapeCsvCell('DAY-WISE SUMMARY'));
+  csvLines.push(
+    formatCsvRow([
+      { value: 'Date' },
+      { value: 'Items Count' },
+      { value: 'Day Total' },
+    ])
+  );
+
+  dailySummary.forEach((day) => {
+    csvLines.push(
+      formatCsvRow([
+        { value: day.displayDate },
+        { value: String(day.itemsCount), isNumeric: true },
+        { value: day.hasAnyQty ? formatParsedQty(day.dayTotal) : '0', isNumeric: true },
+      ])
+    );
+  });
+
+  csvLines.push(
+    formatCsvRow([
+      { value: 'Grand Total' },
+      { value: String(totalItemCount), isNumeric: true },
+      { value: hasAnyQty ? formatParsedQty(totalQty) : '0', isNumeric: true },
+    ])
+  );
+
+  const csvContent = '\uFEFF' + csvLines.join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const rangeSuffix = filter.allDates
+    ? 'All-Dates'
+    : `${filter.fromDate || 'Start'}-to-${filter.toDate || 'End'}`;
+  const filename = `Swaraj-${sanitizeFilenameSegment(filenameSlug)}-${rangeSuffix}.csv`;
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  return filename;
+}
