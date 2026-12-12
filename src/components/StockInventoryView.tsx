@@ -305,7 +305,7 @@ export function StockInventoryView({
               type="button"
               onClick={() => setSelectedItemId(null)}
               aria-label="Back to stock inventory"
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#0F766E] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#0F766E]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -328,7 +328,7 @@ export function StockInventoryView({
               type="button"
               onClick={handleOpenRename}
               aria-label={`Rename ${selectedItem.name}`}
-              className="min-h-[42px] min-w-[42px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#0F766E] text-[#475569] hover:text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center cursor-pointer transition-colors"
+              className="min-h-[42px] min-w-[42px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#0F766E]/60 text-[#475569] hover:text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center cursor-pointer transition-colors"
             >
               <Edit3 className="w-4 h-4" />
             </button>
@@ -336,7 +336,7 @@ export function StockInventoryView({
               type="button"
               onClick={() => handleDeleteItem(selectedItem)}
               aria-label={`Delete ${selectedItem.name}`}
-              className="min-h-[42px] min-w-[42px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] text-[#475569] hover:text-[#DC2626] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center cursor-pointer transition-colors"
+              className="min-h-[42px] min-w-[42px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-[#FEF2F2]/95 hover:border-[#FECACA] text-[#475569] hover:text-[#DC2626] shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center cursor-pointer transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -344,8 +344,8 @@ export function StockInventoryView({
         </div>
 
         {/* Current Quantity & Add / Dispatch Actions */}
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] mb-6">
-          <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] mb-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-slate-200/75">
             <div>
               <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                 Current Available Stock
@@ -358,14 +358,14 @@ export function StockInventoryView({
               </div>
             </div>
 
-            <div className="flex items-center gap-5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-4 py-2.5">
+            <div className="flex items-center gap-5 text-xs bg-slate-50/75 border border-slate-200/75 rounded-lg px-4 py-2.5">
               <div>
                 <p className="text-[#64748B] font-medium">Total Added</p>
                 <p className="font-mono font-bold text-[#15803D] text-sm tabular-nums mt-0.5">
                   +{totalAdded}
                 </p>
               </div>
-              <div className="h-7 w-px bg-[#CBD5E1]" />
+              <div className="h-7 w-px bg-slate-200/80" />
               <div>
                 <p className="text-[#64748B] font-medium">Total Dispatched</p>
                 <p className="font-mono font-bold text-[#DC2626] text-sm tabular-nums mt-0.5">
@@ -380,7 +380,7 @@ export function StockInventoryView({
             <button
               type="button"
               onClick={() => handleOpenAdjust('add')}
-              className="min-h-[48px] px-4 rounded-xl bg-[#0F766E] hover:bg-[#115E59] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap"
+              className="min-h-[48px] px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               Add Stock (+)
@@ -388,7 +388,7 @@ export function StockInventoryView({
             <button
               type="button"
               onClick={() => handleOpenAdjust('dispatch')}
-              className="min-h-[48px] px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap"
+              className="min-h-[48px] px-4 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
               <Minus className="w-4 h-4 stroke-[2.5]" />
               Dispatch Stock (-)
@@ -408,7 +408,7 @@ export function StockInventoryView({
             </span>
           </div>
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {selectedItemLogs.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No stock history yet</p>
@@ -417,20 +417,20 @@ export function StockInventoryView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-slate-200/75">
                 {selectedItemLogs.map((log) => {
                   const isAdd = log.action === 'add';
                   return (
                     <div
                       key={log.id}
-                      className="px-4 sm:px-5 py-3.5 hover:bg-[#F8FAFC] transition-colors flex items-start justify-between gap-3"
+                      className="px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors flex items-start justify-between gap-3"
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <div
-                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
+                          className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
                             isAdd
-                              ? 'bg-[#CCFBF1] border-[#99F6E4] text-[#0F766E]'
-                              : 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
+                              ? 'bg-[#CCFBF1]/85 border-[#99F6E4] text-[#0F766E]'
+                              : 'bg-[#FEF2F2]/85 border-[#FECACA] text-[#DC2626]'
                           }`}
                         >
                           {isAdd ? (
@@ -490,11 +490,9 @@ export function StockInventoryView({
             <form
               onSubmit={handleSubmitAdjust}
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 ${
-                adjustAction === 'add' ? 'border-l-[#0F766E]' : 'border-l-[#DC2626]'
-              } rounded-2xl overflow-hidden shadow-2xl`}
+              className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
             >
-              <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold text-[#0F172A]">
                     {adjustAction === 'add' ? 'Add Stock (+)' : 'Dispatch Stock (-)'}
@@ -506,7 +504,7 @@ export function StockInventoryView({
                 <button
                   type="button"
                   onClick={() => setAdjustAction(null)}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -523,7 +521,7 @@ export function StockInventoryView({
                       onClick={() =>
                         setAdjustAmount(String(Math.max(1, (parseInt(adjustAmount, 10) || 1) - 1)))
                       }
-                      className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/90 bg-slate-50/80 hover:bg-slate-100 flex items-center justify-center text-[#0F172A] cursor-pointer"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -537,14 +535,14 @@ export function StockInventoryView({
                         setAdjustAmount(e.target.value);
                         setAdjustError('');
                       }}
-                      className="flex-1 h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-center text-base font-bold font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                      className="flex-1 h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-center text-base font-bold font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
                       onClick={() =>
                         setAdjustAmount(String((parseInt(adjustAmount, 10) || 0) + 1))
                       }
-                      className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/90 bg-slate-50/80 hover:bg-slate-100 flex items-center justify-center text-[#0F172A] cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -560,7 +558,7 @@ export function StockInventoryView({
                           setAdjustAmount(String(preset));
                           setAdjustError('');
                         }}
-                        className="flex-1 min-h-[34px] rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#E2E8F0] text-xs font-mono font-bold text-[#0F172A] cursor-pointer transition-colors"
+                        className="flex-1 min-h-[34px] rounded-lg border border-slate-200/90 bg-slate-50/80 hover:bg-slate-200/75 text-xs font-mono font-bold text-[#0F172A] cursor-pointer transition-colors"
                       >
                         {adjustAction === 'add' ? `+${preset}` : `-${preset}`}
                       </button>
@@ -569,7 +567,7 @@ export function StockInventoryView({
                 </div>
 
                 {/* Resulting Stock Preview */}
-                <div className="rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] px-3.5 py-2.5 flex items-center justify-between text-xs">
+                <div className="rounded-lg bg-slate-50/80 border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#475569]">Updated Stock Balance</span>
                   <span className="font-mono font-bold text-[#0F172A] tabular-nums">
                     {selectedItem.quantity}{' '}
@@ -598,29 +596,29 @@ export function StockInventoryView({
                         ? 'e.g. Received from Assembly / New Batch'
                         : 'e.g. Dispatched to Order #001 / Showroom'
                     }
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
                   />
                 </div>
 
                 {adjustError && (
-                  <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]">
+                  <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]">
                     {adjustError}
                   </div>
                 )}
               </div>
 
-              <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setAdjustAction(null)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving || (adjustAction === 'dispatch' && selectedItem.quantity <= 0)}
-                  className={`min-h-[44px] px-5 rounded-xl text-white text-sm font-bold cursor-pointer disabled:opacity-50 ${
+                  className={`min-h-[44px] px-5 rounded-lg text-white text-sm font-bold cursor-pointer disabled:opacity-50 ${
                     adjustAction === 'add'
                       ? 'bg-[#0F766E] hover:bg-[#115E59]'
                       : 'bg-[#DC2626] hover:bg-[#B91C1C]'
@@ -646,16 +644,16 @@ export function StockInventoryView({
             <form
               onSubmit={handleSaveRename}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl overflow-hidden shadow-2xl"
+              className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
             >
-              <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Rename Category
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowRenameModal(false)}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -671,22 +669,22 @@ export function StockInventoryView({
                   maxLength={100}
                   value={renameText}
                   onChange={(e) => setRenameText(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
 
-              <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowRenameModal(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save Name'}
                 </button>
@@ -708,7 +706,7 @@ export function StockInventoryView({
             type="button"
             onClick={onBack}
             aria-label="Back to dashboard"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#0F766E] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#0F766E]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -732,7 +730,7 @@ export function StockInventoryView({
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="min-h-[44px] px-4 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-sm flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-sm flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           Add
@@ -740,7 +738,7 @@ export function StockInventoryView({
       </div>
 
       {/* Deep Charcoal-Indigo to Slate-Teal Summary Strip */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-5 sm:p-6 shadow-[0_16px_36px_-16px_rgba(15,23,42,0.55)] mb-5">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 sm:p-6 shadow-[0_16px_36px_-16px_rgba(15,23,42,0.55)] mb-5">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-20 -right-12 w-56 h-56 rounded-full bg-[#0F766E]/25 blur-3xl"
@@ -783,12 +781,12 @@ export function StockInventoryView({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search item by name..."
-          className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
+          className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:bg-white/95 focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/15"
         />
       </div>
 
       {/* Stock List */}
-      <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+      <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
         {filteredItems.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-semibold text-[#0F172A]">
@@ -801,14 +799,14 @@ export function StockInventoryView({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#E2E8F0]">
+          <div className="divide-y divide-slate-200/75">
             {filteredItems.map((item) => {
               const inStock = item.quantity > 0;
               const logCount = stockLogs.filter((l) => l.stockItemId === item.id).length;
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#F8FAFC] transition-colors"
+                  className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors"
                 >
                   <button
                     type="button"
@@ -845,7 +843,7 @@ export function StockInventoryView({
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-1 shrink-0 pl-2 border-l border-[#E2E8F0]">
+                  <div className="flex items-center gap-1 shrink-0 pl-2 border-l border-slate-200/75">
                     <button
                       type="button"
                       onClick={() => handleDeleteItem(item)}
@@ -879,16 +877,16 @@ export function StockInventoryView({
           <form
             onSubmit={handleCreateCategory}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 Add Stock Category
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -906,7 +904,7 @@ export function StockInventoryView({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Chair, Teak Sofa Frame, Dining Table"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
 
@@ -920,23 +918,23 @@ export function StockInventoryView({
                   max={1000000}
                   value={newQty}
                   onChange={(e) => setNewQty(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Creating...' : 'Create Category'}
               </button>

@@ -60,17 +60,21 @@
 }
 
 .swaraj-card {
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  border-radius: 12px;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 10px 24px -14px rgba(15, 23, 42, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 24px -16px rgba(15, 23, 42, 0.12);
 }
 
 .swaraj-hero {
   background: linear-gradient(135deg, #131c26 0%, #182534 52%, #1e2d3d 100%);
-  border: 1px solid #2a3b4d;
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  border-radius: 12px;
 }
 
 @media print {

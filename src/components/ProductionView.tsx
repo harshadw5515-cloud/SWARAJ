@@ -680,7 +680,7 @@ export function ProductionView({
             type="button"
             onClick={handleStepBack}
             aria-label="Go back"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#D97706] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#D97706]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -717,7 +717,7 @@ export function ProductionView({
               if (!requireEdit()) return;
               setShowAddMachine(true);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -728,7 +728,7 @@ export function ProductionView({
           <button
             type="button"
             onClick={openAddNote}
-            className="min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -742,7 +742,7 @@ export function ProductionView({
               if (!requireEdit()) return;
               setShowAddWorker(true);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -760,7 +760,7 @@ export function ProductionView({
               setAddToMatchingStock(true);
               setShowLogModal(true);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
             Log
@@ -775,17 +775,17 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Particle')}
-            className="group text-left bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] hover:border-[#94A3B8] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_16px_30px_-14px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#FDE68A] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                <span className="px-2 py-0.5 rounded-md bg-[#FEF3C7]/90 border border-[#FDE68A] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
                   Board
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
@@ -800,7 +800,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-[#E2E8F0] flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Particle.unitsLogged}
@@ -822,17 +822,17 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Solidwood')}
-            className="group text-left bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] hover:border-[#94A3B8] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_16px_30px_-14px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#FFEDD5] border border-[#FED7AA] text-[#B45309] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#FFEDD5]/90 border border-[#FED7AA] text-[#B45309] flex items-center justify-center shrink-0">
                 <Hammer className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#FFEDD5] border border-[#FED7AA] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                <span className="px-2 py-0.5 rounded-md bg-[#FFEDD5]/90 border border-[#FED7AA] text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
                   Joinery
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
@@ -847,7 +847,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-[#E2E8F0] flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Solidwood.unitsLogged}
@@ -869,24 +869,24 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => handleOpenDivision('Cushion')}
-            className="group text-left bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] hover:border-[#94A3B8] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_16px_30px_-14px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-5"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#0F766E]/55 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#CCFBF1] border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
                 <Sofa className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1] border border-[#99F6E4] text-[10px] font-bold uppercase tracking-wider text-[#0F766E]">
+                <span className="px-2 py-0.5 rounded-md bg-[#CCFBF1]/90 border border-[#99F6E4] text-[10px] font-bold uppercase tracking-wider text-[#0F766E]">
                   Assembly
                 </span>
-                <span className="w-8 h-8 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
+                <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#B45309] transition-colors">
+              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#0F766E] transition-colors">
                 Cushion
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
@@ -894,7 +894,7 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-[#E2E8F0] flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/75 flex items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
                   {divisionStats.Cushion.unitsLogged}
@@ -918,10 +918,10 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => setSubView('machines')}
-            className="group text-left bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] hover:border-[#94A3B8] rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_16px_30px_-14px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#D97706]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
           >
             <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
                 <Cog className="w-5 h-5" />
               </div>
               <div>
@@ -936,7 +936,7 @@ export function ProductionView({
                 </p>
               </div>
             </div>
-            <span className="w-8 h-8 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
+            <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
               <ChevronRight className="w-4 h-4" />
             </span>
           </button>
@@ -944,10 +944,10 @@ export function ProductionView({
           <button
             type="button"
             onClick={() => setSubView('assembly')}
-            className="group text-left bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] hover:border-[#94A3B8] rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_16px_30px_-14px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 hover:bg-white/90 hover:border-[#0F766E]/55 rounded-xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex items-center justify-between gap-4"
           >
             <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-xl bg-[#CCFBF1] border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center shrink-0">
                 <Users className="w-5 h-5" />
               </div>
               <div>
@@ -962,7 +962,7 @@ export function ProductionView({
                 </p>
               </div>
             </div>
-            <span className="w-8 h-8 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
+            <span className="w-8 h-8 rounded-lg bg-slate-100/80 border border-slate-200/80 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#E08A3C] flex items-center justify-center shrink-0 transition-colors">
               <ChevronRight className="w-4 h-4" />
             </span>
           </button>
@@ -971,7 +971,7 @@ export function ProductionView({
 
       {/* MACHINE / OPERATOR LIST (Scoped to Particle or Solidwood) */}
       {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           {divisionMachines.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-sm font-semibold text-[#0F172A]">
@@ -982,13 +982,13 @@ export function ProductionView({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="divide-y divide-slate-200/75">
               {divisionMachines.map((m) => {
                 const count = machineNotes.filter((n) => n.machineId === m.id).length;
                 return (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#F8FAFC] transition-colors"
+                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors"
                   >
                     <button
                       type="button"
@@ -999,10 +999,10 @@ export function ProductionView({
                       className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
                     >
                       <div
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
                           m.type === 'Machine'
-                            ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#D97706]'
-                            : 'bg-[#E0E7FF] border-[#C7D2FE] text-[#3730A3]'
+                            ? 'bg-[#FEF3C7]/90 border-[#FDE68A] text-[#D97706]'
+                            : 'bg-[#E0E7FF]/90 border-[#C7D2FE] text-[#3730A3]'
                         }`}
                       >
                         {m.type === 'Machine' ? (
@@ -1057,13 +1057,13 @@ export function ProductionView({
       {subView === 'machine-notes' && selectedMachine && (
         <div className="space-y-4">
           {selectedMachine.description && (
-            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-xl px-4 py-3 text-xs text-[#475569] shadow-xs">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl px-4 py-3 text-xs text-[#475569] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <span className="font-semibold text-[#0F172A]">Description:</span>{' '}
               {selectedMachine.description}
             </div>
           )}
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {machineNotesByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No date-wise notes yet</p>
@@ -1072,7 +1072,7 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-slate-200/75">
                 {machineNotesByDate.map((group) => {
                   const isExpanded = Boolean(expandedNoteDates[group.date]);
                   const entryLabel = `${group.entries.length} ${
@@ -1088,11 +1088,11 @@ export function ProductionView({
                         onClick={() => toggleNoteDateGroup(group.date)}
                         aria-expanded={isExpanded}
                         className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isExpanded ? 'bg-[#F8FAFC]' : 'bg-white hover:bg-[#F8FAFC]'
+                          isExpanded ? 'bg-slate-50/75' : 'bg-transparent hover:bg-white/70'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
                             {isExpanded ? (
                               <ChevronDown className="w-4 h-4" />
                             ) : (
@@ -1120,11 +1120,11 @@ export function ProductionView({
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/80 divide-y divide-[#E2E8F0]">
+                        <div className="border-t border-slate-200/75 bg-slate-50/65 divide-y divide-slate-200/75">
                           {group.entries.map((n) => (
                             <div
                               key={n.id}
-                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white transition-colors flex items-start justify-between gap-3"
+                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/80 transition-colors flex items-start justify-between gap-3"
                             >
                               <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed min-w-0">
                                 {n.note}
@@ -1164,7 +1164,7 @@ export function ProductionView({
       {subView === 'assembly' && activeDivision && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)] flex flex-col justify-between">
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)] flex flex-col justify-between">
               <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
                 Total Output ({activeDivision})
               </p>
@@ -1173,7 +1173,7 @@ export function ProductionView({
               </p>
               <p className="text-xs text-[#94A3B8] mt-1">Units produced</p>
             </div>
-            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                   Date-Wise Units
@@ -1188,14 +1188,14 @@ export function ProductionView({
                       onChange={(e) => {
                         if (e.target.value) setSelectedSummaryDate(e.target.value);
                       }}
-                      className="min-h-[34px] pl-7 pr-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#94A3B8] focus:border-[#D97706] focus:bg-white focus:outline-none text-xs font-mono tabular-nums font-semibold text-[#0F172A] cursor-pointer"
+                      className="min-h-[34px] pl-7 pr-2 rounded-lg border border-slate-200/90 bg-white/80 hover:border-slate-300 focus:border-[#D97706] focus:bg-white focus:outline-none text-xs font-mono tabular-nums font-semibold text-[#0F172A] cursor-pointer"
                     />
                   </div>
                   {selectedSummaryDate !== yesterdayIsoDate && (
                     <button
                       type="button"
                       onClick={() => setSelectedSummaryDate(yesterdayIsoDate)}
-                      className="min-h-[34px] px-2.5 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] hover:bg-[#FDE68A] text-[11px] font-bold text-[#B45309] transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 rounded-lg border border-[#FDE68A] bg-[#FEF3C7]/90 hover:bg-[#FDE68A] text-[11px] font-bold text-[#B45309] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Prev Day
                     </button>
@@ -1236,7 +1236,7 @@ export function ProductionView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {divisionWorkers.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">
@@ -1247,14 +1247,14 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-slate-200/75">
                 {divisionWorkers.map((w) => {
                   const logs = assemblyLogs.filter((l) => l.workerId === w.id);
                   const totalUnits = logs.reduce((s, l) => s + l.units, 0);
                   return (
                     <div
                       key={w.id}
-                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#F8FAFC] transition-colors"
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-white/70 transition-colors"
                     >
                       <button
                         type="button"
@@ -1264,7 +1264,7 @@ export function ProductionView({
                         }}
                         className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
                       >
-                        <div className="w-10 h-10 rounded-xl bg-[#CCFBF1] border border-[#99F6E4] text-[#0F766E] flex items-center justify-center font-bold text-sm shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#CCFBF1]/90 border border-[#99F6E4] text-[#0F766E] flex items-center justify-center font-bold text-sm shrink-0">
                           {w.name.slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -1310,7 +1310,7 @@ export function ProductionView({
       {subView === 'worker-logs' && selectedWorker && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3.5">
-            <div className="bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)]">
+            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.55)]">
               <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
                 Total Output
               </p>
@@ -1319,7 +1319,7 @@ export function ProductionView({
               </p>
               <p className="text-xs text-[#94A3B8] mt-1">Units produced</p>
             </div>
-            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
               <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                 Total Entries
               </p>
@@ -1330,7 +1330,7 @@ export function ProductionView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {workerLogsByDate.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No output entries yet</p>
@@ -1339,7 +1339,7 @@ export function ProductionView({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-slate-200/75">
                 {workerLogsByDate.map((group) => {
                   const isExpanded = Boolean(expandedLogDates[group.date]);
                   const entryCountLabel = `${group.entries.length} ${
@@ -1352,11 +1352,11 @@ export function ProductionView({
                         onClick={() => toggleDateGroup(group.date)}
                         aria-expanded={isExpanded}
                         className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isExpanded ? 'bg-[#F8FAFC]' : 'bg-white hover:bg-[#F8FAFC]'
+                          isExpanded ? 'bg-slate-50/75' : 'bg-transparent hover:bg-white/70'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#FEF3C7]/90 border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
                             {isExpanded ? (
                               <ChevronDown className="w-4 h-4" />
                             ) : (
@@ -1390,11 +1390,11 @@ export function ProductionView({
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/80 divide-y divide-[#E2E8F0]">
+                        <div className="border-t border-slate-200/75 bg-slate-50/65 divide-y divide-slate-200/75">
                           {group.entries.map((log) => (
                             <div
                               key={log.id}
-                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white transition-colors flex items-center justify-between gap-3"
+                              className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white/80 transition-colors flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0">
                                 <p className="text-sm font-semibold text-[#0F172A] break-words">
@@ -1434,9 +1434,9 @@ export function ProductionView({
           <form
             onSubmit={handleSaveMachine}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Add Machine / Operator
@@ -1448,7 +1448,7 @@ export function ProductionView({
               <button
                 type="button"
                 onClick={() => setShowAddMachine(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1466,19 +1466,19 @@ export function ProductionView({
                   value={machName}
                   onChange={(e) => setMachName(e.target.value)}
                   placeholder="e.g. CNC Router 1 or Rajesh"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-[#334155] mb-1.5">TYPE</label>
-                <div className="grid grid-cols-2 gap-2 p-1 bg-[#E2E8F0] rounded-xl">
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-200/80 rounded-lg">
                   {(['Machine', 'Operator'] as MachineType[]).map((t) => (
                     <button
                       key={t}
                       type="button"
                       onClick={() => setMachType(t)}
-                      className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[40px] rounded-md text-sm font-semibold transition-colors cursor-pointer ${
                         machType === t
                           ? 'bg-[#131C26] text-white shadow-xs'
                           : 'text-[#475569] hover:text-[#0F172A]'
@@ -1500,23 +1500,23 @@ export function ProductionView({
                   value={machDesc}
                   onChange={(e) => setMachDesc(e.target.value)}
                   placeholder="Optional bay, model, or shift details"
-                  className="w-full p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                  className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddMachine(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1534,16 +1534,16 @@ export function ProductionView({
           <form
             onSubmit={handleSaveNote}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 {editingNote ? 'Edit Note' : 'Add Date-Wise Note'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1557,7 +1557,7 @@ export function ProductionView({
                   required
                   value={noteDate}
                   onChange={(e) => setNoteDate(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                 />
               </div>
 
@@ -1576,23 +1576,23 @@ export function ProductionView({
                   onChange={(e) => setNoteText(e.target.value)}
                   onKeyDown={handleNoteKeyDown}
                   placeholder={'* 12 teak sofa frames cut\n* 6 dining chairs drilled'}
-                  className="w-full p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                  className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1610,9 +1610,9 @@ export function ProductionView({
           <form
             onSubmit={handleSaveWorker}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Add Assembly Worker
@@ -1624,7 +1624,7 @@ export function ProductionView({
               <button
                 type="button"
                 onClick={() => setShowAddWorker(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1642,7 +1642,7 @@ export function ProductionView({
                   value={workerName}
                   onChange={(e) => setWorkerName(e.target.value)}
                   placeholder="e.g. Suresh Patil"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                 />
               </div>
 
@@ -1660,23 +1660,23 @@ export function ProductionView({
                       ? 'e.g. Sofa Upholstery & Foam Fitting'
                       : 'e.g. Dining Chairs & Sofas'
                   }
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddWorker(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
@@ -1694,16 +1694,16 @@ export function ProductionView({
           <form
             onSubmit={handleSaveLog}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-200/75 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 Log Assembly Output
               </h3>
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1718,7 +1718,7 @@ export function ProductionView({
                     required
                     value={logDate}
                     onChange={(e) => setLogDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                    className="w-full h-11 px-3 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                   />
                 </div>
                 <div>
@@ -1732,7 +1732,7 @@ export function ProductionView({
                     required
                     value={logUnits}
                     onChange={(e) => setLogUnits(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                    className="w-full h-11 px-3 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                   />
                 </div>
               </div>
@@ -1751,7 +1751,7 @@ export function ProductionView({
                       value={logBreakdown}
                       onChange={(e) => setLogBreakdown(e.target.value)}
                       placeholder="e.g. Royal Sofa"
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
+                      className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706]"
                     />
                     <datalist id="solidwood-stock-item-names">
                       {stockItems.map((item) => (
@@ -1760,7 +1760,7 @@ export function ProductionView({
                     </datalist>
                     {logBreakdown.trim().length > 0 && (
                       matchedSolidwoodStockItem ? (
-                        <div className="mt-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+                        <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50/80 p-3 space-y-2.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-semibold text-[#0F172A] truncate">
                               Stock Match:{' '}
@@ -1773,12 +1773,12 @@ export function ProductionView({
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#E2E8F0] rounded-xl">
+                          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/80 rounded-lg">
                             <button
                               type="button"
                               onClick={() => setAddToMatchingStock(true)}
                               aria-pressed={addToMatchingStock}
-                              className={`min-h-[38px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                              className={`min-h-[38px] px-2.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                                 addToMatchingStock
                                   ? 'bg-[#15803D] text-white shadow-xs'
                                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -1790,7 +1790,7 @@ export function ProductionView({
                               type="button"
                               onClick={() => setAddToMatchingStock(false)}
                               aria-pressed={!addToMatchingStock}
-                              className={`min-h-[38px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                              className={`min-h-[38px] px-2.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                                 !addToMatchingStock
                                   ? 'bg-[#131C26] text-white shadow-xs'
                                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -1811,7 +1811,7 @@ export function ProductionView({
                               units on save.
                             </p>
                           ) : (
-                            <p className="text-xs font-medium text-[#334155] bg-[#F1F5F9] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+                            <p className="text-xs font-medium text-[#334155] bg-[#F1F5F9] border border-slate-200/90 rounded-lg px-2.5 py-1.5">
                               Direct to Polish — Assembly will be logged, and Stock Inventory will
                               stay at{' '}
                               <span className="font-mono font-bold tabular-nums">
@@ -1841,24 +1841,24 @@ export function ProductionView({
                         ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
                         : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
                     }
-                    className="w-full p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
+                    className="w-full p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#D97706] resize-none"
                   />
                 )}
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/75 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] px-5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Logging...' : 'Save Log'}
               </button>

@@ -280,9 +280,9 @@ function SubOrderDraftCard({
   ];
 
   return (
-    <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl p-4 space-y-3.5">
+    <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3.5">
       {/* Sub-Card Header */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/75">
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#E0E7FF] text-[#3730A3] tabular-nums">
             {codeLabel}
@@ -314,7 +314,7 @@ function SubOrderDraftCard({
             value={draft.productId}
             onChange={(e) => onChange({ ...draft, productId: e.target.value })}
             placeholder="e.g., CH-31"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200/90 bg-white text-sm font-mono font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
         <div className="sm:col-span-7">
@@ -328,7 +328,7 @@ function SubOrderDraftCard({
             value={draft.itemName}
             onChange={(e) => onChange({ ...draft, itemName: e.target.value })}
             placeholder="e.g., DUSTER CHAIR"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200/90 bg-white text-sm font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
         <div className="sm:col-span-2">
@@ -347,7 +347,7 @@ function SubOrderDraftCard({
                 quantity: Math.max(1, parseInt(e.target.value, 10) || 1),
               })
             }
-            className="w-full h-10 px-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-2.5 rounded-lg border border-slate-200/90 bg-white text-sm font-mono font-bold text-center text-[#0F172A] tabular-nums focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
       </div>
@@ -364,7 +364,7 @@ function SubOrderDraftCard({
             value={draft.size}
             onChange={(e) => onChange({ ...draft, size: e.target.value })}
             placeholder="e.g., REGULAR or 6x4 FT"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200/90 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
           <div className="flex flex-wrap gap-1 mt-1.5">
             {SIZE_QUICK_OPTIONS.map((opt) => {
@@ -377,7 +377,7 @@ function SubOrderDraftCard({
                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#3730A3] text-white border-[#3730A3]'
-                      : 'bg-white text-[#475569] border-[#CBD5E1] hover:border-[#3730A3] hover:text-[#3730A3]'
+                      : 'bg-white text-[#475569] border-slate-200/90 hover:border-[#3730A3] hover:text-[#3730A3]'
                   }`}
                 >
                   {opt}
@@ -397,7 +397,7 @@ function SubOrderDraftCard({
             value={draft.woodType}
             onChange={(e) => onChange({ ...draft, woodType: e.target.value })}
             placeholder="e.g., BEECHWOOD"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200/90 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
           <div className="flex flex-wrap gap-1 mt-1.5">
             {WOOD_QUICK_OPTIONS.map((opt) => {
@@ -410,7 +410,7 @@ function SubOrderDraftCard({
                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#D97706] text-white border-[#D97706]'
-                      : 'bg-white text-[#475569] border-[#CBD5E1] hover:border-[#D97706] hover:text-[#B45309]'
+                      : 'bg-white text-[#475569] border-slate-200/90 hover:border-[#D97706] hover:text-[#B45309]'
                   }`}
                 >
                   {opt}
@@ -430,14 +430,14 @@ function SubOrderDraftCard({
             value={draft.polishSpec}
             onChange={(e) => onChange({ ...draft, polishSpec: e.target.value })}
             placeholder="e.g., WALNUT"
-            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200/90 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
       </div>
 
       {/* 3. Dedicated Cushion / Fabric Specifications Sub-Box */}
-      <div className="rounded-xl bg-white border border-[#CBD5E1] p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+      <div className="rounded-lg bg-white border border-slate-200/80 p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/75">
           <div className="flex items-center gap-1.5">
             <Sofa className="w-3.5 h-3.5 text-[#3730A3] shrink-0" />
             <span className="text-[11px] font-bold uppercase tracking-wide text-[#0F172A]">
@@ -512,7 +512,7 @@ function SubOrderDraftCard({
           value={draft.specialNote}
           onChange={(e) => onChange({ ...draft, specialNote: e.target.value })}
           placeholder="Enter any custom size, design changes, or special notes for this item..."
-          className="w-full p-3 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15 resize-none"
+          className="w-full p-3 rounded-lg border border-slate-200/90 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15 resize-none"
         />
       </div>
 
@@ -523,13 +523,13 @@ function SubOrderDraftCard({
         </label>
 
         {draft.referencePhoto ? (
-          <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#CBD5E1] bg-white">
+          <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200/90 bg-white">
             <div className="flex items-center gap-3 min-w-0">
               <img
                 src={draft.referencePhoto}
                 alt={`Reference preview for ${draft.itemName || codeLabel}`}
                 referrerPolicy="no-referrer"
-                className="w-14 h-14 rounded-lg object-cover border border-[#CBD5E1] shrink-0"
+                className="w-14 h-14 rounded-lg object-cover border border-slate-200/90 shrink-0"
               />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-[#0F172A] truncate">
@@ -547,13 +547,13 @@ function SubOrderDraftCard({
                 onChange({ ...draft, referencePhoto: '' });
               }}
               aria-label="Remove reference photo"
-              className="min-h-[38px] min-w-[38px] rounded-lg border border-[#CBD5E1] text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] hover:border-[#FECACA] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200/90 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] hover:border-[#FECACA] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         ) : (
-          <label className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-dashed border-[#CBD5E1] hover:border-[#3730A3] bg-white hover:bg-[#EEF2FF]/60 text-xs font-bold text-[#3730A3] cursor-pointer transition-colors">
+          <label className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-dashed border-slate-300 hover:border-[#3730A3] bg-white hover:bg-[#EEF2FF]/60 text-xs font-bold text-[#3730A3] cursor-pointer transition-colors">
             <ImagePlus className="w-4 h-4 shrink-0" />
             <span>{photoBusy ? 'Processing Photo...' : '+ Add Reference Photo'}</span>
             <input
@@ -1287,7 +1287,7 @@ export function OrderTrackingView({
               type="button"
               onClick={() => setSelectedOrderId(null)}
               aria-label="Back to orders"
-              className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
+              className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#3730A3]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
             >
               <ArrowLeft className="w-5 h-5 shrink-0" />
             </button>
@@ -1332,7 +1332,7 @@ export function OrderTrackingView({
               }}
               aria-label="Share on WhatsApp"
               title="Share on WhatsApp"
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]/90 backdrop-blur-md hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">WhatsApp</span>
@@ -1341,7 +1341,7 @@ export function OrderTrackingView({
             <button
               type="button"
               onClick={() => setShowOrderForm(true)}
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#FFFBEB] hover:border-[#D97706] text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#D97706]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <FileText className="w-4 h-4 text-[#B45309] shrink-0" />
               <span>Order Form</span>
@@ -1355,7 +1355,7 @@ export function OrderTrackingView({
                   items: selectedOrderSubs,
                 })
               }
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#3730A3]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <Tag className="w-4 h-4 text-[#3730A3] shrink-0" />
               <span>Sticker</span>
@@ -1374,7 +1374,7 @@ export function OrderTrackingView({
                   setNewSubDraft(createEmptyDraft());
                   setShowAddSubModal(true);
                 }}
-                className="min-h-[40px] sm:min-h-[44px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.12)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] sm:min-h-[44px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.12)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>Add Item</span>
@@ -1384,7 +1384,7 @@ export function OrderTrackingView({
         </div>
 
         {/* Single Main Order QR Code Card */}
-        <div className="bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-4 sm:p-5 mb-5 shadow-[0_14px_32px_-18px_rgba(15,23,42,0.55)] flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 mb-5 shadow-[0_14px_32px_-18px_rgba(15,23,42,0.55)] flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#E08A3C]">
               Order QR Code
@@ -1397,7 +1397,7 @@ export function OrderTrackingView({
               {selectedOrderSubs.length === 1 ? '' : 's'}
             </p>
           </div>
-          <div className="flex flex-col items-center rounded-xl border border-[#334155] bg-white p-2 shrink-0">
+          <div className="flex flex-col items-center rounded-lg border border-[#334155] bg-white p-2 shrink-0">
             <QrCodeImage value={selectedOrder.orderNo} size={84} />
             <span className="mt-1 font-mono text-[11px] font-bold text-[#0F172A] tabular-nums">
               #{selectedOrder.orderNo}
@@ -1408,7 +1408,7 @@ export function OrderTrackingView({
         {/* Sub-Order Cards */}
         <div className="space-y-4">
           {selectedOrderSubs.length === 0 ? (
-            <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+            <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <p className="text-sm font-semibold text-[#0F172A]">No sub-orders in this order</p>
             </div>
           ) : (
@@ -1442,12 +1442,12 @@ export function OrderTrackingView({
                 <div
                   key={sub.id}
                   id={`sub-card-${sub.id}`}
-                  className={`bg-white rounded-2xl p-4 sm:p-5 border-l-4 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] transition-all ${
+                  className={`bg-white/85 backdrop-blur-md ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] transition-all ${
                     isHighlighted
-                      ? 'border-2 border-[#3730A3] border-l-4 border-l-[#3730A3] ring-4 ring-[#3730A3]/15'
+                      ? 'border-2 border-[#3730A3] ring-4 ring-[#3730A3]/15'
                       : aging?.isDelayed
-                        ? 'border border-[#FECACA] border-l-[#DC2626]'
-                        : 'border border-[#CBD5E1] border-l-[#3730A3]'
+                        ? 'border border-red-300/90 hover:border-red-400'
+                        : 'border border-slate-200/80 hover:border-slate-300/90'
                   }`}
                 >
                   {/* Top Row: Code, Product ID, Product Name, Units, Stage & Edit/Sticker/History/Delete Controls */}
@@ -1500,7 +1500,7 @@ export function OrderTrackingView({
                         <button
                           type="button"
                           onClick={() => handleOpenEditSubOrder(sub)}
-                          className="min-h-[38px] px-2.5 rounded-xl border border-[#CBD5E1] hover:bg-[#EEF2FF] hover:border-[#3730A3] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                          className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/80 bg-white/75 hover:bg-[#EEF2FF] hover:border-[#3730A3]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5 text-[#3730A3]" />
                           Edit
@@ -1514,7 +1514,7 @@ export function OrderTrackingView({
                             items: selectedOrderSubs,
                           })
                         }
-                        className="min-h-[38px] px-2.5 rounded-xl border border-[#CBD5E1] hover:bg-[#F8FAFC] hover:border-[#3730A3] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/80 bg-white/75 hover:bg-white hover:border-[#3730A3]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <Tag className="w-3.5 h-3.5 text-[#3730A3]" />
                         Sticker
@@ -1522,7 +1522,7 @@ export function OrderTrackingView({
                       <button
                         type="button"
                         onClick={() => setHistorySubOrder(sub)}
-                        className="min-h-[38px] px-2.5 rounded-xl border border-[#CBD5E1] hover:bg-[#F8FAFC] hover:border-[#3730A3] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/80 bg-white/75 hover:bg-white hover:border-[#3730A3]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <History className="w-3.5 h-3.5 text-[#3730A3]" />
                         View History
@@ -1531,7 +1531,7 @@ export function OrderTrackingView({
                         type="button"
                         onClick={() => handleDeleteSubOrder(sub)}
                         aria-label={`Delete ${sub.subOrderCode}`}
-                        className="min-h-[38px] min-w-[38px] rounded-xl text-[#94A3B8] hover:text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
+                        className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1540,7 +1540,7 @@ export function OrderTrackingView({
 
                   {/* Manufacturing Specifications & Reference Photo (Visible across all departments) */}
                   {hasSpecs && (
-                    <div className="mt-4 pt-3.5 border-t border-[#E2E8F0] flex flex-col sm:flex-row gap-4">
+                    <div className="mt-4 pt-3.5 border-t border-slate-200/75 flex flex-col sm:flex-row gap-4">
                       {sub.referencePhoto && (
                         <button
                           type="button"
@@ -1551,7 +1551,7 @@ export function OrderTrackingView({
                               subtitle: `Reference Photo · ${sub.customerName}`,
                             })
                           }
-                          className="group relative w-full sm:w-28 h-40 sm:h-28 rounded-xl overflow-hidden border border-[#CBD5E1] bg-[#F8FAFC] shrink-0 cursor-pointer"
+                          className="group relative w-full sm:w-28 h-40 sm:h-28 rounded-lg overflow-hidden border border-slate-200/80 bg-slate-50/75 shrink-0 cursor-pointer"
                           aria-label={`View reference photo for ${sub.itemName}`}
                         >
                           <img
@@ -1572,7 +1572,7 @@ export function OrderTrackingView({
                         {(sub.productId || sub.size || sub.woodType || sub.polishSpec) && (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {sub.productId && (
-                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                              <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
                                   <Hash className="w-3 h-3 text-[#3730A3] shrink-0" />
                                   Product ID
@@ -1584,7 +1584,7 @@ export function OrderTrackingView({
                             )}
 
                             {sub.size && (
-                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                              <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
                                   <Ruler className="w-3 h-3 text-[#3730A3] shrink-0" />
                                   Size
@@ -1596,7 +1596,7 @@ export function OrderTrackingView({
                             )}
 
                             {sub.woodType && (
-                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                              <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] flex items-center gap-1">
                                   <Trees className="w-3 h-3 shrink-0" />
                                   Type of Wood
@@ -1608,7 +1608,7 @@ export function OrderTrackingView({
                             )}
 
                             {sub.polishSpec && (
-                              <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                              <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] flex items-center gap-1">
                                   <Paintbrush className="w-3 h-3 shrink-0" />
                                   Polish
@@ -1623,14 +1623,14 @@ export function OrderTrackingView({
 
                         {/* Cushion / Fabric Specifications Box */}
                         {(hasStructuredFabric || sub.cushionSpec) && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2.5">
+                          <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2.5">
                             <div className="flex items-center justify-between gap-2 mb-1.5">
                               <p className="text-[11px] font-bold uppercase tracking-wider text-[#3730A3] flex items-center gap-1.5">
                                 <Sofa className="w-3.5 h-3.5 shrink-0" />
                                 Cushion / Fabric Specifications
                               </p>
                               {allFabricNA && (
-                                <span className="px-2 py-0.5 rounded-md bg-[#E2E8F0] text-[#475569] font-mono text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-[#475569] font-mono text-[10px] font-bold">
                                   ALL N/A
                                 </span>
                               )}
@@ -1650,7 +1650,7 @@ export function OrderTrackingView({
                                       key={f.label}
                                       className={`rounded-lg px-2.5 py-1.5 border ${
                                         isNa
-                                          ? 'bg-white/70 border-[#E2E8F0]'
+                                          ? 'bg-white/70 border-slate-200/75'
                                           : 'bg-[#EEF2FF]/60 border-[#C7D2FE]'
                                       }`}
                                     >
@@ -1679,7 +1679,7 @@ export function OrderTrackingView({
                         )}
 
                         {sub.specialNote && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                          <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 px-3 py-2">
                             <p className="text-[11px] font-bold text-[#475569] flex items-center gap-1.5">
                               <FileText className="w-3 h-3 shrink-0" />
                               Special / Customization Note
@@ -1694,7 +1694,7 @@ export function OrderTrackingView({
                   )}
 
                   {/* Chronological Order / Sub-Order Timeline */}
-                  <div className="mt-4 pt-3.5 border-t border-[#E2E8F0]">
+                  <div className="mt-4 pt-3.5 border-t border-slate-200/75">
                     <div className="flex items-center justify-between gap-2 mb-3">
                       <p className="text-xs font-bold tracking-wide text-[#334155] uppercase flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#3730A3]" />
@@ -1705,7 +1705,7 @@ export function OrderTrackingView({
                         logged
                       </span>
                     </div>
-                    <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3.5 sm:p-4">
+                    <div className="rounded-lg bg-slate-50/75 border border-slate-200/75 p-3.5 sm:p-4">
                       <OrderTimeline
                         subOrder={sub}
                         events={subEvents}
@@ -1717,7 +1717,7 @@ export function OrderTrackingView({
                   </div>
 
                   {/* Stage Workflow Action Buttons (Always visible for stage, Denied if unauthorized role) */}
-                  <div className="mt-4 pt-3.5 border-t border-[#E2E8F0] flex flex-wrap items-center gap-2.5">
+                  <div className="mt-4 pt-3.5 border-t border-slate-200/75 flex flex-wrap items-center gap-2.5">
                     {sub.stage === 'Awaiting' && (
                       <button
                         type="button"
@@ -1725,7 +1725,7 @@ export function OrderTrackingView({
                         onClick={() =>
                           handleRequestStageAction(sub, 'Assembly', 'Accepted into Production')
                         }
-                        className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <CheckCircle2 className="w-4 h-4 text-[#E08A3C]" />
                         ACCEPT ORDER
@@ -1739,7 +1739,7 @@ export function OrderTrackingView({
                         onClick={() =>
                           handleRequestStageAction(sub, 'Polish', 'Forwarded to Polish')
                         }
-                        className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <Camera className="w-4 h-4 shrink-0" />
                         Forward to Polish
@@ -1755,7 +1755,7 @@ export function OrderTrackingView({
                           onClick={() =>
                             handleRequestStageAction(sub, 'Polish', 'Accepted into Polish')
                           }
-                          className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <CheckCircle2 className="w-4 h-4 text-[#E08A3C]" />
                           ACCEPT IN POLISH
@@ -1768,7 +1768,7 @@ export function OrderTrackingView({
                             onClick={() =>
                               handleRequestStageAction(sub, 'Cushion', 'Forwarded to Cushion')
                             }
-                            className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
                           >
                             <Camera className="w-4 h-4 shrink-0" />
                             Forward to Cushion
@@ -1784,7 +1784,7 @@ export function OrderTrackingView({
                                 'Polish Completed · Ready for Dispatch'
                               )
                             }
-                            className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
                           >
                             <Camera className="w-4 h-4 shrink-0" />
                             Complete
@@ -1800,7 +1800,7 @@ export function OrderTrackingView({
                           onClick={() =>
                             handleRequestStageAction(sub, 'Cushion', 'Accepted into Cushion')
                           }
-                          className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <CheckCircle2 className="w-4 h-4 text-[#E08A3C]" />
                           ACCEPT IN CUSHION
@@ -1812,7 +1812,7 @@ export function OrderTrackingView({
                           onClick={() =>
                             handleRequestStageAction(sub, 'Completed', 'Ready for Dispatch')
                           }
-                          className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <Camera className="w-4 h-4 shrink-0" />
                           Complete
@@ -1824,7 +1824,7 @@ export function OrderTrackingView({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleRequestStageAction(sub, 'Delivered', 'Dispatched')}
-                        className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <Camera className="w-4 h-4 text-[#E08A3C] shrink-0" />
                         <Truck className="w-4 h-4 text-[#E08A3C] shrink-0" />
@@ -1833,7 +1833,7 @@ export function OrderTrackingView({
                     )}
 
                     {sub.stage === 'Delivered' && (
-                      <div className="w-full py-2.5 px-3 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5">
+                      <div className="w-full py-2.5 px-3 rounded-lg bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
                         Delivered &amp; Dispatched
                       </div>
@@ -1846,11 +1846,11 @@ export function OrderTrackingView({
         </div>
 
         {/* Delete Order & All Items */}
-        <div className="mt-6 pt-5 border-t border-[#CBD5E1]">
+        <div className="mt-6 pt-5 border-t border-slate-200/80">
           <button
             type="button"
             onClick={() => handleDeleteOrder(selectedOrder)}
-            className="w-full min-h-[46px] rounded-xl border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[46px] rounded-lg border border-[#FECACA] bg-[#FEF2F2]/90 backdrop-blur-md hover:bg-[#FEE2E2] text-[#B91C1C] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             Delete Order &amp; All Items
@@ -1866,9 +1866,9 @@ export function OrderTrackingView({
             <form
               onSubmit={handleConfirmStageTransition}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
             >
-              <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-start justify-between gap-3">
+              <div className="px-5 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="text-lg font-bold text-[#0F172A]">
                     {pendingTransition.eventTitle}
@@ -1884,7 +1884,7 @@ export function OrderTrackingView({
                   type="button"
                   onClick={() => setPendingTransition(null)}
                   aria-label="Close handover modal"
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1892,7 +1892,7 @@ export function OrderTrackingView({
 
               <div className="p-5 space-y-4">
                 {/* Actor & Auto-Timestamp Summary */}
-                <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="rounded-lg bg-slate-50/80 border border-slate-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
                     <User className="w-3.5 h-3.5 text-[#3730A3]" />
                     {session.label} ({session.role})
@@ -2040,11 +2040,11 @@ export function OrderTrackingView({
                 )}
               </div>
 
-              <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2">
+              <div className="px-5 py-4 border-t border-slate-200/75 bg-slate-50/80 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setPendingTransition(null)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2054,7 +2054,7 @@ export function OrderTrackingView({
                     handoverPhotoBusy ||
                     (pendingTransition.requiresPhoto && !handoverPhoto.trim())
                   }
-                  className="min-h-[44px] px-5 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
+                  className="min-h-[44px] px-5 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
                 >
                   {!pendingTransition.requiresPhoto
                     ? 'Confirm Accept'
@@ -2077,9 +2077,9 @@ export function OrderTrackingView({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl bg-white border border-[#CBD5E1] rounded-2xl overflow-hidden shadow-2xl"
+              className="w-full max-w-xl bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl overflow-hidden shadow-2xl"
             >
-              <div className="px-5 py-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
+              <div className="px-5 py-3.5 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[#0F172A] truncate">
                     {photoLightbox.title}
@@ -2092,7 +2092,7 @@ export function OrderTrackingView({
                   type="button"
                   onClick={() => setPhotoLightbox(null)}
                   aria-label="Close photo preview"
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2102,7 +2102,7 @@ export function OrderTrackingView({
                   src={photoLightbox.src}
                   alt={photoLightbox.title}
                   referrerPolicy="no-referrer"
-                  className="max-w-full max-h-[68vh] object-contain rounded-xl"
+                  className="max-w-full max-h-[68vh] object-contain rounded-lg"
                 />
               </div>
             </div>
@@ -2117,9 +2117,9 @@ export function OrderTrackingView({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
             >
-              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between shrink-0">
+              <div className="px-6 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-lg font-bold text-[#0F172A]">
                     Complete Timeline ·{' '}
@@ -2134,7 +2134,7 @@ export function OrderTrackingView({
                   type="button"
                   onClick={() => setHistorySubOrder(null)}
                   aria-label="Close history modal"
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2162,16 +2162,16 @@ export function OrderTrackingView({
             <form
               onSubmit={handleAddSubOrder}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
             >
-              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between shrink-0">
+              <div className="px-6 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between shrink-0">
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   Add Sub-Order to <span className="font-mono text-[#3730A3]">#{selectedOrder.orderNo}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowAddSubModal(false)}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2186,18 +2186,18 @@ export function OrderTrackingView({
                 />
               </div>
 
-              <div className="px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2 shrink-0">
+              <div className="px-6 py-4 border-t border-slate-200/75 bg-slate-50/80 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowAddSubModal(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Adding...' : 'Add Sub-Order'}
                 </button>
@@ -2215,9 +2215,9 @@ export function OrderTrackingView({
             <form
               onSubmit={handleSaveEditSubOrder}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
             >
-              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between shrink-0">
+              <div className="px-6 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-lg font-bold text-[#0F172A]">
                     Edit Specifications ·{' '}
@@ -2230,7 +2230,7 @@ export function OrderTrackingView({
                 <button
                   type="button"
                   onClick={() => setEditingSubOrder(null)}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2245,18 +2245,18 @@ export function OrderTrackingView({
                 />
               </div>
 
-              <div className="px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2 shrink-0">
+              <div className="px-6 py-4 border-t border-slate-200/75 bg-slate-50/80 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setEditingSubOrder(null)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -2273,11 +2273,11 @@ export function OrderTrackingView({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#15803D] rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
             >
-              <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
                     <MessageSquare className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -2295,25 +2295,25 @@ export function OrderTrackingView({
                   type="button"
                   onClick={() => setWhatsappPreview(null)}
                   aria-label="Close WhatsApp alert"
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="p-5 overflow-y-auto flex-1">
-                <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
+                <pre className="whitespace-pre-wrap break-words rounded-lg bg-slate-50/80 border border-slate-200/80 p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
                   {buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)}
                 </pre>
               </div>
 
-              <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <div className="px-5 py-4 border-t border-slate-200/75 bg-slate-50/80 flex flex-wrap items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() =>
                     handleCopyWhatsAppSummary(whatsappPreview.order, whatsappPreview.items)
                   }
-                  className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {whatsappCopied ? (
                     <Check className="w-4 h-4 text-[#15803D]" />
@@ -2328,7 +2328,7 @@ export function OrderTrackingView({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[42px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
+                  className="min-h-[42px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Open in WhatsApp</span>
@@ -2370,7 +2370,7 @@ export function OrderTrackingView({
             type="button"
             onClick={onBack}
             aria-label="Back to dashboard"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#3730A3]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -2389,7 +2389,7 @@ export function OrderTrackingView({
             type="button"
             onClick={handleExportCsv}
             aria-label="Export orders CSV"
-            className="min-h-[42px] px-3 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] text-[#0F172A] text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            className="min-h-[42px] px-3 rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#3730A3]/60 text-[#0F172A] text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <Download className="w-4 h-4 text-[#475569]" />
             <span className="hidden sm:inline">Export</span>
@@ -2399,7 +2399,7 @@ export function OrderTrackingView({
             type="button"
             onClick={() => setShowNotifications(true)}
             aria-label="Recent handover notifications"
-            className="relative min-h-[42px] min-w-[42px] rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] hover:border-[#3730A3] text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.05)] flex items-center justify-center cursor-pointer transition-colors"
+            className="relative min-h-[42px] min-w-[42px] rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#3730A3]/60 text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center cursor-pointer transition-colors"
           >
             <Bell className="w-4 h-4" />
             {recentNotifications.length > 0 && (
@@ -2412,7 +2412,7 @@ export function OrderTrackingView({
           <button
             type="button"
             onClick={handleOpenNewOrder}
-            className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap transition-colors"
+            className="min-h-[42px] px-3.5 sm:px-4 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap transition-colors"
           >
             <Plus className="w-4 h-4" />
             New
@@ -2422,19 +2422,19 @@ export function OrderTrackingView({
 
       {/* Top 3 Counters */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-4">
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           <p className="text-2xl sm:text-3xl font-bold text-[#3730A3] font-mono tabular-nums">
             {activeCount}
           </p>
           <p className="text-xs font-semibold text-[#475569] mt-0.5">Active</p>
         </div>
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#15803D] rounded-2xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           <p className="text-2xl sm:text-3xl font-bold text-[#15803D] font-mono tabular-nums">
             {completedCount}
           </p>
           <p className="text-xs font-semibold text-[#475569] mt-0.5">Completed</p>
         </div>
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#131C26] rounded-2xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-3.5 sm:p-4 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           <p className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-mono tabular-nums">
             {deliveredCount}
           </p>
@@ -2443,7 +2443,7 @@ export function OrderTrackingView({
       </div>
 
       {/* Segmented Tabs */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-[#E2E8F0] border border-[#CBD5E1] rounded-xl mb-4">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-white/75 backdrop-blur-md border border-slate-200/80 rounded-xl mb-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         {(
           [
             { key: 'Active', label: 'Active Orders' },
@@ -2475,13 +2475,13 @@ export function OrderTrackingView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by order no, customer, or item..."
-            className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+            className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-200/80 bg-white/80 backdrop-blur-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:bg-white/95 focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
           />
         </div>
         <button
           type="button"
           onClick={() => setShowScanner(true)}
-          className="h-11 px-3.5 sm:px-4 rounded-xl bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          className="h-11 px-3.5 sm:px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.12)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
         >
           <QrCode className="w-4 h-4 text-[#E08A3C]" />
           <span>Scan Code</span>
@@ -2491,7 +2491,7 @@ export function OrderTrackingView({
       {/* Main Orders List */}
       <div className="space-y-3">
         {filteredOrders.length === 0 ? (
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             <p className="text-sm font-semibold text-[#0F172A]">
               No {activeTab.toLowerCase()} orders found
             </p>
@@ -2513,10 +2513,10 @@ export function OrderTrackingView({
             return (
               <div
                 key={order.id}
-                className={`bg-white hover:border-[#3730A3] rounded-2xl p-4 sm:p-5 border-l-4 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_26px_-14px_rgba(15,23,42,0.18)] transition-all ${
+                className={`bg-white/80 backdrop-blur-md ring-1 ring-inset ring-white/60 hover:bg-white/90 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_26px_-14px_rgba(15,23,42,0.16)] transition-all ${
                   longestDelayed
-                    ? 'border border-[#FECACA] border-l-[#DC2626]'
-                    : 'border border-[#CBD5E1] border-l-[#3730A3]'
+                    ? 'border border-red-300/90 hover:border-red-400'
+                    : 'border border-slate-200/80 hover:border-[#3730A3]/55'
                 }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2542,7 +2542,7 @@ export function OrderTrackingView({
                       <span className="px-2 py-0.5 rounded-md font-bold bg-[#EEF2FF] text-[#3730A3] whitespace-nowrap">
                         {order.status}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md font-bold bg-[#F1F5F9] text-[#334155] font-mono tabular-nums whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-md font-bold bg-slate-100/90 text-[#334155] font-mono tabular-nums whitespace-nowrap">
                         {subs.length} item{subs.length === 1 ? '' : 's'}
                       </span>
                       {longestDelayed && (
@@ -2567,13 +2567,13 @@ export function OrderTrackingView({
                     )}
                   </button>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E2E8F0] shrink-0">
+                  <div className="flex items-center justify-between sm:justify-end gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/75 shrink-0">
                     {/* Single Main Order QR Code */}
                     <button
                       type="button"
                       onClick={() => setSelectedOrderId(order.id)}
                       aria-label={`Order #${order.orderNo} QR Code`}
-                      className="flex flex-col items-center p-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#3730A3] cursor-pointer shrink-0 transition-colors"
+                      className="flex flex-col items-center p-1.5 rounded-lg border border-slate-200/80 bg-white/90 hover:border-[#3730A3]/60 cursor-pointer shrink-0 transition-colors"
                     >
                       <QrCodeImage value={order.orderNo} size={52} />
                       <span className="mt-1 font-mono text-[10px] font-bold text-[#0F172A] tabular-nums leading-none">
@@ -2592,7 +2592,7 @@ export function OrderTrackingView({
                           });
                         }}
                         aria-label={`WhatsApp Order Alert for Order ${order.orderNo}`}
-                        className="min-h-[40px] px-2.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-xs font-bold text-[#15803D] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[40px] px-2.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]/90 hover:bg-[#DCFCE7] text-xs font-bold text-[#15803D] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <MessageSquare className="w-3.5 h-3.5" />
                         <span className="hidden md:inline">WhatsApp</span>
@@ -2606,7 +2606,7 @@ export function OrderTrackingView({
                           })
                         }
                         aria-label={`Open Sticker for Order ${order.orderNo}`}
-                        className="min-h-[40px] px-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EEF2FF] hover:border-[#3730A3] text-xs font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[40px] px-3 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-[#EEF2FF] hover:border-[#3730A3]/60 text-xs font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <Tag className="w-3.5 h-3.5 text-[#3730A3]" />
                         <span>Sticker</span>
@@ -2615,7 +2615,7 @@ export function OrderTrackingView({
                         type="button"
                         onClick={() => handleDeleteOrder(order)}
                         aria-label={`Delete Order ${order.orderNo}`}
-                        className="min-h-[40px] px-2.5 rounded-xl text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                        className="min-h-[40px] px-2.5 rounded-lg text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                         <span className="hidden sm:inline">Delete</span>
@@ -2624,7 +2624,7 @@ export function OrderTrackingView({
                         type="button"
                         onClick={() => setSelectedOrderId(order.id)}
                         aria-label={`Open Order ${order.orderNo}`}
-                        className="min-h-[40px] min-w-[40px] rounded-xl text-[#94A3B8] hover:text-[#3730A3] flex items-center justify-center cursor-pointer transition-colors"
+                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#3730A3] flex items-center justify-center cursor-pointer transition-colors"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </button>
@@ -2646,10 +2646,10 @@ export function OrderTrackingView({
           <form
             onSubmit={handleCreateOrder}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[92vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[92vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
           >
             {/* Modal Sticky Header */}
-            <div className="px-5 sm:px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0 bg-[#F8FAFC]">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200/75 flex items-center justify-between shrink-0 bg-slate-50/80">
               <div>
                 <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
                   Create New Order
@@ -2664,7 +2664,7 @@ export function OrderTrackingView({
                 type="button"
                 onClick={() => setShowNewOrderModal(false)}
                 aria-label="Close modal"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2685,7 +2685,7 @@ export function OrderTrackingView({
                     value={orderNo}
                     onChange={(e) => setOrderNo(e.target.value)}
                     placeholder="001"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono font-semibold text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono font-semibold text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
                   />
                 </div>
                 <div>
@@ -2699,7 +2699,7 @@ export function OrderTrackingView({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="e.g. harshad"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
                   />
                 </div>
                 <div>
@@ -2711,7 +2711,7 @@ export function OrderTrackingView({
                     required
                     value={targetDate}
                     onChange={(e) => setTargetDate(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200/90 bg-slate-50/75 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/15"
                   />
                 </div>
               </div>
@@ -2750,7 +2750,7 @@ export function OrderTrackingView({
                 <button
                   type="button"
                   onClick={() => setDraftItems((prev) => [...prev, createEmptyDraft()])}
-                  className="w-full min-h-[44px] rounded-xl border border-dashed border-[#CBD5E1] hover:border-[#3730A3] bg-[#F8FAFC] hover:bg-[#EEF2FF]/60 text-[#3730A3] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] rounded-lg border border-dashed border-slate-300 hover:border-[#3730A3] bg-slate-50/75 hover:bg-[#EEF2FF]/60 text-[#3730A3] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   Add Another Item
@@ -2759,7 +2759,7 @@ export function OrderTrackingView({
             </div>
 
             {/* Modal Sticky Footer */}
-            <div className="px-5 sm:px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 sm:px-6 py-4 border-t border-slate-200/75 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
               <span className="text-xs text-[#475569] font-mono tabular-nums">
                 {draftItems.length} item{draftItems.length === 1 ? '' : 's'} ·{' '}
                 {draftItems.reduce((sum, i) => sum + (i.quantity || 0), 0)} total units
@@ -2768,14 +2768,14 @@ export function OrderTrackingView({
                 <button
                   type="button"
                   onClick={() => setShowNewOrderModal(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#334155] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-sm font-semibold text-[#334155] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Creating...' : 'Create Order'}
                 </button>
@@ -2793,16 +2793,16 @@ export function OrderTrackingView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl shadow-2xl overflow-hidden"
+            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
                 Recent Order Handovers
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNotifications(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2816,7 +2816,7 @@ export function OrderTrackingView({
                   {recentNotifications.map((n) => (
                     <div
                       key={n.id}
-                      className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+                      className="p-3 rounded-lg bg-slate-50/80 border border-slate-200/80"
                     >
                       <p className="text-xs font-bold text-[#0F172A]">
                         <span className="font-mono text-[#3730A3]">{n.code}</span> · {n.item}
@@ -2839,11 +2839,11 @@ export function OrderTrackingView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white border border-[#CBD5E1] border-l-4 border-l-[#15803D] rounded-2xl shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/70 rounded-xl shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 py-4 border-b border-slate-200/75 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
                   <MessageSquare className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -2861,25 +2861,25 @@ export function OrderTrackingView({
                 type="button"
                 onClick={() => setWhatsappPreview(null)}
                 aria-label="Close WhatsApp alert"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/75 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 overflow-y-auto flex-1">
-              <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
+              <pre className="whitespace-pre-wrap break-words rounded-lg bg-slate-50/80 border border-slate-200/80 p-4 text-xs sm:text-sm font-mono text-[#0F172A] leading-relaxed select-all">
                 {buildWhatsAppOrderSummary(whatsappPreview.order, whatsappPreview.items)}
               </pre>
             </div>
 
-            <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <div className="px-5 py-4 border-t border-slate-200/75 bg-slate-50/80 flex flex-wrap items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() =>
                   handleCopyWhatsAppSummary(whatsappPreview.order, whatsappPreview.items)
                 }
-                className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[42px] px-4 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {whatsappCopied ? (
                   <Check className="w-4 h-4 text-[#15803D]" />
@@ -2894,7 +2894,7 @@ export function OrderTrackingView({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[42px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
+                className="min-h-[42px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>Open in WhatsApp</span>

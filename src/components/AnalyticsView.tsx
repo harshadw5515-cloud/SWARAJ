@@ -747,13 +747,13 @@ export function AnalyticsView({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Executive Charcoal-Indigo Hero Header + Time Filter */}
-      <div className="bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] border border-[#2A3B4D] rounded-2xl p-5 sm:p-6 mb-6 text-white shadow-[0_14px_32px_-18px_rgba(15,23,42,0.55)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 sm:p-6 mb-6 text-white shadow-[0_14px_32px_-18px_rgba(15,23,42,0.5)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back to dashboard"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#334155] bg-[#1E293B]/80 hover:border-[#E08A3C] hover:bg-[#1E293B] flex items-center justify-center text-white cursor-pointer shrink-0 transition-colors"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-[#334155] bg-[#1E293B]/80 hover:border-[#E08A3C] hover:bg-[#1E293B] flex items-center justify-center text-white cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -769,13 +769,13 @@ export function AnalyticsView({
         </div>
 
         {/* Segmented Time Filter: Today / This Week / This Month / All Time */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-[#0F172A]/70 border border-[#334155] rounded-xl shrink-0">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-[#0F172A]/75 border border-[#334155] rounded-lg shrink-0">
           {FILTER_OPTIONS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setFilter(tab.key)}
-              className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 filter === tab.key
                   ? 'bg-[#E08A3C] text-[#0F172A] shadow-xs'
                   : 'text-[#CBD5E1] hover:text-white'
@@ -790,17 +790,17 @@ export function AnalyticsView({
       {/* 1. Summary Metrics Strip */}
       <section className="mb-6">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#B45309] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Total Orders</p>
-              <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FEF3C7]/90 text-[#B45309] border border-[#FDE68A] flex items-center justify-center shrink-0">
                 <ClipboardList className="w-4 h-4" />
               </div>
             </div>
             <p className="text-3xl sm:text-[32px] font-bold text-[#0F172A] font-mono tabular-nums mt-3 leading-none">
               {totalOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>
                 {filteredSubOrders.length} item{filteredSubOrders.length === 1 ? '' : 's'}
               </span>
@@ -808,39 +808,39 @@ export function AnalyticsView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Completed</p>
-              <div className="w-8 h-8 rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#99F6E4] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#CCFBF1]/90 text-[#0F766E] border border-[#99F6E4] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
             <p className="text-3xl sm:text-[32px] font-bold text-[#0F766E] font-mono tabular-nums mt-3 leading-none">
               {completedOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>{finishedUnitsOrdered} units</span>
               <span className="font-sans font-semibold text-[#0F766E]">Done</span>
             </div>
           </div>
 
-          <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+          <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#475569]">Pending</p>
-              <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#EEF2FF]/90 text-[#3730A3] border border-[#C7D2FE] flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
             </div>
             <p className="text-3xl sm:text-[32px] font-bold text-[#3730A3] font-mono tabular-nums mt-3 leading-none">
               {pendingOrders}
             </p>
-            <div className="mt-3 pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/75 flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#475569]">
               <span>{Math.max(0, totalUnitsOrdered - finishedUnitsOrdered)} active</span>
               <span className="font-sans font-semibold text-[#3730A3]">In Progress</span>
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-[#131C26] via-[#182534] to-[#1E2D3D] text-white border border-[#2A3B4D] rounded-2xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.5)] flex flex-col justify-between">
+          <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.45)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[#E08A3C]">Completion Rate</p>
               <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#E08A3C] border border-[#334155] flex items-center justify-center shrink-0">
@@ -868,7 +868,7 @@ export function AnalyticsView({
       {/* 2. Visual Analytics Grid: Donut Chart + Vertical/Grouped Bar Chart */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
         {/* Donut / Ring Chart: Order Completion & Stage Progress */}
-        <div className="lg:col-span-5 bg-white border border-[#CBD5E1] border-l-4 border-l-[#B45309] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
           <div className="mb-4">
             <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
               Order Completion &amp; Stage Progress
@@ -999,7 +999,7 @@ export function AnalyticsView({
         </div>
 
         {/* Grouped / Vertical Bar Chart: Ordered, Assembly Output, Delivered/Ready & Stock */}
-        <div className="lg:col-span-7 bg-white border border-[#CBD5E1] border-l-4 border-l-[#B45309] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
@@ -1268,7 +1268,7 @@ export function AnalyticsView({
 
       {/* Secondary Volume KPI Row */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#D97706] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Ordered Units</p>
             <TrendingUp className="w-4 h-4 text-[#D97706] shrink-0" />
@@ -1279,7 +1279,7 @@ export function AnalyticsView({
           <p className="text-[11px] text-[#64748B] mt-1.5">Furniture units in orders</p>
         </div>
 
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#3730A3] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Assembly Output</p>
             <Factory className="w-4 h-4 text-[#3730A3] shrink-0" />
@@ -1292,7 +1292,7 @@ export function AnalyticsView({
           </p>
         </div>
 
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#0F766E] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Delivered / Ready</p>
             <PackageCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
@@ -1303,7 +1303,7 @@ export function AnalyticsView({
           <p className="text-[11px] text-[#64748B] mt-1.5">Finished or dispatched</p>
         </div>
 
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#475569] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#475569]">Machine / Op Logs</p>
             <Wrench className="w-4 h-4 text-[#475569] shrink-0" />
@@ -1319,8 +1319,8 @@ export function AnalyticsView({
 
       {/* 3. Department & Material Breakdown Chart (Solid Wood, Particle/Board, Cushion/Fabric) */}
       <section className="mb-6">
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#B45309] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)] space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E2E8F0]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/75">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
                 Department &amp; Material Breakdown
@@ -1408,7 +1408,7 @@ export function AnalyticsView({
               return (
                 <div
                   key={row.category}
-                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 sm:p-4"
+                  className="rounded-lg border border-slate-200/80 bg-white/70 p-3.5 sm:p-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1425,21 +1425,22 @@ export function AnalyticsView({
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums">
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5E1] text-[#334155]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-[#334155]">
+                      <span>
                         <strong className="text-[#0F172A]">{row.floorUnits}</strong> floor
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5E1] text-[#334155]">
+                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span>
                         <strong className="text-[#0F172A]">{row.orderedUnits}</strong> ordered
                       </span>
                       {row.machineNotesCount > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-[#CBD5E1] text-[#475569]">
-                          {row.machineNotesCount} logs
-                        </span>
+                        <>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="text-[#475569]">{row.machineNotesCount} logs</span>
+                        </>
                       )}
-                      <span className={`px-2 py-0.5 rounded-md border font-bold ${row.pillClass}`}>
-                        {sharePct}%
-                      </span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="font-bold text-[#0F172A]">{sharePct}%</span>
                     </div>
                   </div>
 
@@ -1447,7 +1448,7 @@ export function AnalyticsView({
                   <div className="space-y-1.5">
                     <div className="grid grid-cols-[62px_1fr] items-center gap-2.5">
                       <span className="text-[11px] font-semibold text-[#475569]">Floor</span>
-                      <div className="h-2.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -1459,7 +1460,7 @@ export function AnalyticsView({
                     </div>
                     <div className="grid grid-cols-[62px_1fr] items-center gap-2.5">
                       <span className="text-[11px] font-semibold text-[#475569]">Ordered</span>
-                      <div className="h-2 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -1477,20 +1478,20 @@ export function AnalyticsView({
           </div>
 
           {/* Finishing & Work Spec Mix */}
-          <div className="pt-4 border-t border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-xl bg-[#FEF3C7]/60 border border-[#FDE68A] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-slate-200/75 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg bg-[#FEF3C7]/65 border border-[#FDE68A] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="font-semibold text-[#334155]">Polish Work Items</span>
               <span className="font-mono font-bold text-[#B45309] tabular-nums">
                 {specMix.polishUnits}u · {specMix.polishLines} lines
               </span>
             </div>
-            <div className="rounded-xl bg-[#CCFBF1]/60 border border-[#99F6E4] px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-lg bg-[#CCFBF1]/65 border border-[#99F6E4] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="font-semibold text-[#115E59]">Cushion / Fabric Specs</span>
               <span className="font-mono font-bold text-[#0F766E] tabular-nums">
                 {specMix.cushionUnits}u · {specMix.cushionLines} lines
               </span>
             </div>
-            <div className="rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-lg bg-white/70 border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="font-semibold text-[#334155]">Custom Spec Orders</span>
               <span className="font-mono font-bold text-[#0F172A] tabular-nums">
                 {specMix.customNoteLines} line{specMix.customNoteLines === 1 ? '' : 's'}
@@ -1502,8 +1503,8 @@ export function AnalyticsView({
 
       {/* 4. Best-Selling Items & Top Products (Ordered Units + Stock Deducted Units) */}
       <section>
-        <div className="bg-white border border-[#CBD5E1] border-l-4 border-l-[#B45309] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.12)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[#E2E8F0]">
+        <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 ring-1 ring-inset ring-white/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/75">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
                 Best-Selling Items &amp; Top Products
