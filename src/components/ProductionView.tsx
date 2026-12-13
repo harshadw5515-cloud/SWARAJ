@@ -19,6 +19,7 @@ import {
   FileText,
   Loader2,
   Calculator,
+  Search,
 } from 'lucide-react';
 import {
   addAssemblyLog,
@@ -193,6 +194,8 @@ export function ProductionView({
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
+  const [machineSearch, setMachineSearch] = useState('');
+  const [workerSearch, setWorkerSearch] = useState('');
   const [saving, setSaving] = useState(false);
 
   const canEdit = canManageProduction(session.role);
@@ -207,6 +210,8 @@ export function ProductionView({
     setExportScope(null);
     setExpandedNoteDates({});
     setExpandedLogDates({});
+    setMachineSearch('');
+    setWorkerSearch('');
     setSelectedSummaryDate(formatYesterdayDate());
   }, [activeDivision, subView, selectedMachineId, selectedWorkerId]);
 
@@ -259,6 +264,19 @@ export function ProductionView({
     return machines.filter((m) => m.division === activeDivision);
   }, [machines, activeDivision]);
 
+  const filteredDivisionMachines = useMemo(() => {
+    const q = machineSearch.trim().toLowerCase();
+    if (!q) return divisionMachines;
+    return divisionMachines.filter((m) => {
+      if (m.name.toLowerCase().includes(q)) return true;
+      if (m.type.toLowerCase().includes(q)) return true;
+      if (m.description.toLowerCase().includes(q)) return true;
+      return machineNotes.some(
+        (n) => n.machineId === m.id && (n.operatorName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [divisionMachines, machineSearch, machineNotes]);
+
   const divisionMachineNotesCount = useMemo(() => {
     const ids = new Set(divisionMachines.map((m) => m.id));
     return machineNotes.filter((n) => ids.has(n.machineId)).length;
@@ -268,6 +286,16 @@ export function ProductionView({
     if (!activeDivision) return [];
     return workers.filter((w) => w.division === activeDivision);
   }, [workers, activeDivision]);
+
+  const filteredDivisionWorkers = useMemo(() => {
+    const q = workerSearch.trim().toLowerCase();
+    if (!q) return divisionWorkers;
+    return divisionWorkers.filter(
+      (w) =>
+        w.name.toLowerCase().includes(q) ||
+        (w.roleNote || '').toLowerCase().includes(q)
+    );
+  }, [divisionWorkers, workerSearch]);
 
   const divisionAssemblyUnits = useMemo(() => {
     const ids = new Set(divisionWorkers.map((w) => w.id));
@@ -1345,98 +1373,146 @@ export function ProductionView({
 
       {/* MACHINE / OPERATOR LIST (Scoped to Panel Processing or Solidwood) */}
       {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
-        <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-          {divisionMachines.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-sm font-semibold text-[#0F172A]">
-                No machines or operators in {activeDivisionLabel} yet
-              </p>
-              <p className="text-xs text-[#64748B] mt-1">
-                Tap &ldquo;+ Add&rdquo; to register a {activeDivisionLabel} machine or operator.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200/80">
-              {divisionMachines.map((m) => {
-                const mNotes = machineNotes.filter((n) => n.machineId === m.id);
-                const count = mNotes.length;
-                const qtySummary = sumMachineNotesQuantities(mNotes);
-                const specialKind = getSpecialParticleMachineKind(m);
-                const qtyLabel =
-                  specialKind === 'edge-banding'
-                    ? `${formatParsedQty(qtySummary.totalQty)} R.Mtr`
-                    : `Qty: ${formatParsedQty(qtySummary.totalQty)}`;
-                return (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
+        <div className="space-y-3.5">
+          {divisionMachines.length > 0 && (
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center gap-2.5">
+              <Search className="w-4 h-4 text-[#64748B] shrink-0" />
+              <input
+                type="text"
+                value={machineSearch}
+                onChange={(e) => setMachineSearch(e.target.value)}
+                placeholder={`Search ${activeDivisionLabel} machines or operators...`}
+                aria-label={`Search ${activeDivisionLabel} machines or operators`}
+                className="flex-1 min-w-0 bg-transparent text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
+              />
+              {machineSearch.trim() && (
+                <>
+                  <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums shrink-0">
+                    {filteredDivisionMachines.length}/{divisionMachines.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMachineSearch('')}
+                    aria-label="Clear search"
+                    className="w-7 h-7 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedMachineId(m.id);
-                        setSubView('machine-notes');
-                      }}
-                      className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
-                    >
-                      <div
-                        className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
-                          m.type === 'Machine'
-                            ? 'bg-orange-50/90 border-orange-200/90 text-[#EA580C]'
-                            : 'bg-slate-100/90 border-slate-200 text-[#1E293B]'
-                        }`}
-                      >
-                        {m.type === 'Machine' ? (
-                          <Wrench className="w-5 h-5" />
-                        ) : (
-                          <UserCheck className="w-5 h-5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-[#0F172A] truncate">
-                            {m.name}
-                          </span>
-                          <span className="text-xs font-medium text-[#64748B]">· {m.type}</span>
-                        </div>
-                        <p className="text-xs text-[#475569] truncate mt-0.5 font-mono tabular-nums">
-                          {m.description || 'No description'} · {count} note{count === 1 ? '' : 's'}
-                          {qtySummary.hasParsedQty && (
-                            <span className="text-[#C2410C] font-bold">
-                              {' '}
-                              · {qtyLabel}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </button>
+                    <X className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMachine(m)}
-                        aria-label={`Delete ${m.name}`}
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            {divisionMachines.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-semibold text-[#0F172A]">
+                  No machines or operators in {activeDivisionLabel} yet
+                </p>
+                <p className="text-xs text-[#64748B] mt-1">
+                  Tap &ldquo;+ Add&rdquo; to register a {activeDivisionLabel} machine or operator.
+                </p>
+              </div>
+            ) : filteredDivisionMachines.length === 0 ? (
+              <div className="p-10 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-[#0F172A]">
+                  No machines or operators match &ldquo;{machineSearch.trim()}&rdquo;
+                </p>
+                <p className="text-xs text-[#64748B]">
+                  Try a different machine or operator name, or clear your search filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMachineSearch('')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-[#334155] cursor-pointer transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Clear Search
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200/80">
+                {filteredDivisionMachines.map((m) => {
+                  const mNotes = machineNotes.filter((n) => n.machineId === m.id);
+                  const count = mNotes.length;
+                  const qtySummary = sumMachineNotesQuantities(mNotes);
+                  const specialKind = getSpecialParticleMachineKind(m);
+                  const qtyLabel =
+                    specialKind === 'edge-banding'
+                      ? `${formatParsedQty(qtySummary.totalQty)} R.Mtr`
+                      : `Qty: ${formatParsedQty(qtySummary.totalQty)}`;
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
+                    >
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedMachineId(m.id);
                           setSubView('machine-notes');
                         }}
-                        aria-label={`Open ${m.name}`}
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
+                        className="flex-1 flex items-center gap-3.5 text-left min-w-0 cursor-pointer py-1"
                       >
-                        <ChevronRight className="w-5 h-5" />
+                        <div
+                          className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
+                            m.type === 'Machine'
+                              ? 'bg-orange-50/90 border-orange-200/90 text-[#EA580C]'
+                              : 'bg-slate-100/90 border-slate-200 text-[#1E293B]'
+                          }`}
+                        >
+                          {m.type === 'Machine' ? (
+                            <Wrench className="w-5 h-5" />
+                          ) : (
+                            <UserCheck className="w-5 h-5" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-[#0F172A] truncate">
+                              {m.name}
+                            </span>
+                            <span className="text-xs font-medium text-[#64748B]">· {m.type}</span>
+                          </div>
+                          <p className="text-xs text-[#475569] truncate mt-0.5 font-mono tabular-nums">
+                            {m.description || 'No description'} · {count} note{count === 1 ? '' : 's'}
+                            {qtySummary.hasParsedQty && (
+                              <span className="text-[#C2410C] font-bold">
+                                {' '}
+                                · {qtyLabel}
+                              </span>
+                            )}
+                          </p>
+                        </div>
                       </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMachine(m)}
+                          aria-label={`Delete ${m.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMachineId(m.id);
+                            setSubView('machine-notes');
+                          }}
+                          aria-label={`Open ${m.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1732,6 +1808,35 @@ export function ProductionView({
             </div>
           </div>
 
+          {divisionWorkers.length > 0 && (
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center gap-2.5">
+              <Search className="w-4 h-4 text-[#64748B] shrink-0" />
+              <input
+                type="text"
+                value={workerSearch}
+                onChange={(e) => setWorkerSearch(e.target.value)}
+                placeholder={`Search ${activeDivisionLabel} assembly workers...`}
+                aria-label={`Search ${activeDivisionLabel} assembly workers`}
+                className="flex-1 min-w-0 bg-transparent text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
+              />
+              {workerSearch.trim() && (
+                <>
+                  <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums shrink-0">
+                    {filteredDivisionWorkers.length}/{divisionWorkers.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWorkerSearch('')}
+                    aria-label="Clear search"
+                    className="w-7 h-7 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
             {divisionWorkers.length === 0 ? (
               <div className="p-10 text-center">
@@ -1742,9 +1847,26 @@ export function ProductionView({
                   Tap &ldquo;+ Add&rdquo; to add a {activeDivisionLabel} assembly worker.
                 </p>
               </div>
+            ) : filteredDivisionWorkers.length === 0 ? (
+              <div className="p-10 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-[#0F172A]">
+                  No assembly workers match &ldquo;{workerSearch.trim()}&rdquo;
+                </p>
+                <p className="text-xs text-[#64748B]">
+                  Try a different worker name, or clear your search filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWorkerSearch('')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-[#334155] cursor-pointer transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Clear Search
+                </button>
+              </div>
             ) : (
               <div className="divide-y divide-slate-200/80">
-                {divisionWorkers.map((w) => {
+                {filteredDivisionWorkers.map((w) => {
                   const logs = assemblyLogs.filter((l) => l.workerId === w.id);
                   const totalUnits = logs.reduce((s, l) => s + l.units, 0);
                   return (
