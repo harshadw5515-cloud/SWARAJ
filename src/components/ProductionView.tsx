@@ -22,10 +22,9 @@ import {
   Search,
 } from 'lucide-react';
 import {
-  addAssemblyLog,
+  addAssemblyLogsBatch,
   addMachine,
   addMachineNote,
-  addSolidwoodAssemblyLogWithStockSync,
   addWorker,
   deleteAssemblyLog,
   deleteMachineNote,
@@ -176,13 +175,30 @@ export function ProductionView({
   const [workerName, setWorkerName] = useState('');
   const [workerRoleNote, setWorkerRoleNote] = useState('');
 
-  // Add Assembly Log Modal
+  // Add Assembly Log Modal (Single Date & Date Manpower + Multiple Item Rows)
+  type AssemblyDraftRow = {
+    id: string;
+    itemBreakdown: string;
+    units: string;
+    addToStock: boolean;
+  };
+  const createEmptyAssemblyRow = (): AssemblyDraftRow => ({
+    id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    itemBreakdown: '',
+    units: '1',
+    addToStock: true,
+  });
   const [showLogModal, setShowLogModal] = useState(false);
   const [logDate, setLogDate] = useState(formatTodayDate());
-  const [logUnits, setLogUnits] = useState('1');
   const [logManpower, setLogManpower] = useState('');
-  const [logBreakdown, setLogBreakdown] = useState('');
-  const [addToMatchingStock, setAddToMatchingStock] = useState(true);
+  const [logRows, setLogRows] = useState<AssemblyDraftRow[]>(() => [
+    {
+      id: 'row_initial',
+      itemBreakdown: '',
+      units: '1',
+      addToStock: true,
+    },
+  ]);
   const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
   const [editingManpowerDate, setEditingManpowerDate] = useState<string | null>(null);
   const [editingManpowerValue, setEditingManpowerValue] = useState('');
@@ -669,12 +685,25 @@ export function ProductionView({
   const isSolidwoodAssembly =
     activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
 
-  const matchedSolidwoodStockItem = useMemo(() => {
-    if (!isSolidwoodAssembly) return null;
-    const normalized = logBreakdown.trim().toLowerCase();
-    if (!normalized) return null;
-    return stockItems.find((item) => item.name.trim().toLowerCase() === normalized) || null;
-  }, [isSolidwoodAssembly, logBreakdown, stockItems]);
+  const stockItemsByLowerName = useMemo(() => {
+    const map = new Map<string, StockItem>();
+    stockItems.forEach((item) => {
+      map.set(item.name.trim().toLowerCase(), item);
+    });
+    return map;
+  }, [stockItems]);
+
+  const liveAssemblyDraftSummary = useMemo(() => {
+    let validItemCount = 0;
+    let totalUnits = 0;
+    logRows.forEach((row) => {
+      if (row.itemBreakdown.trim().length > 0) {
+        validItemCount += 1;
+        totalUnits += Math.max(0, parseInt(row.units, 10) || 0);
+      }
+    });
+    return { validItemCount, totalUnits };
+  }, [logRows]);
 
   const requireEdit = (): boolean => {
     if (!canEdit) {
@@ -947,12 +976,45 @@ export function ProductionView({
     });
   };
 
+  const handleUpdateLogRow = (
+    rowId: string,
+    patch: Partial<{ itemBreakdown: string; units: string; addToStock: boolean }>
+  ) => {
+    setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
+  };
+
+  const handleAddLogRow = () => {
+    setLogRows((prev) => [...prev, createEmptyAssemblyRow()]);
+  };
+
+  const handleRemoveLogRow = (rowId: string) => {
+    setLogRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== rowId) : prev));
+  };
+
   const handleSaveLog = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    if (!requireEdit() || !selectedWorkerId || !logBreakdown.trim()) return;
-    const trimmedName = logBreakdown.trim();
-    const parsedUnits = Math.max(0, parseInt(logUnits, 10) || 0);
+    if (!requireEdit() || !selectedWorkerId) return;
+
+    const preparedItems = logRows
+      .map((row) => {
+        const itemBreakdown = row.itemBreakdown.trim();
+        const units = Math.max(0, parseInt(row.units, 10) || 0);
+        const matchedStockItem =
+          isSolidwoodAssembly && itemBreakdown
+            ? stockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
+            : null;
+        return {
+          itemBreakdown,
+          units,
+          matchedStockItem,
+          addToStock: isSolidwoodAssembly ? row.addToStock : false,
+        };
+      })
+      .filter((row) => row.itemBreakdown.length > 0);
+
+    if (preparedItems.length === 0) return;
+
     const rawManpower = logManpower.trim() ? Number(logManpower) : undefined;
     const parsedManpower =
       typeof rawManpower === 'number' && Number.isFinite(rawManpower) && rawManpower > 0
@@ -962,7 +1024,6 @@ export function ProductionView({
     const submitWorkerId = selectedWorkerId;
     const workerDivision = selectedWorker?.division || activeDivision;
     const workerLabel = selectedWorker?.name || '';
-    const shouldAddToStock = addToMatchingStock;
     const syncSameDateLogIds =
       parsedManpower !== undefined
         ? currentWorkerLogs
@@ -973,72 +1034,81 @@ export function ProductionView({
     // Close modal immediately and reset inputs
     setShowLogModal(false);
     setLogDate(formatTodayDate());
-    setLogUnits('1');
     setLogManpower('');
-    setLogBreakdown('');
-    setAddToMatchingStock(true);
+    setLogRows([createEmptyAssemblyRow()]);
 
     setSaving(true);
     try {
-      if (workerDivision === 'Solidwood') {
-        const normalized = trimmedName.toLowerCase();
-        const matchedStock =
-          stockItems.find((item) => item.name.trim().toLowerCase() === normalized) || null;
+      const result = await addAssemblyLogsBatch({
+        uid,
+        workerId: submitWorkerId,
+        workerName: workerLabel,
+        date: submitDate,
+        items: preparedItems,
+        actorEmail: session.email,
+        manpower: parsedManpower,
+        syncSameDateLogIds,
+      });
 
-        if (matchedStock && parsedUnits > 0 && shouldAddToStock) {
-          const syncResult = await addSolidwoodAssemblyLogWithStockSync(
-            uid,
-            submitWorkerId,
-            workerLabel,
-            submitDate,
-            parsedUnits,
-            trimmedName,
-            matchedStock,
-            session.email,
-            parsedManpower,
-            syncSameDateLogIds
-          );
+      if (workerDivision === 'Solidwood') {
+        const unmatchedItems = preparedItems.filter((item) => !item.matchedStockItem);
+        const skippedStockItems = preparedItems.filter(
+          (item) => item.matchedStockItem && !item.addToStock
+        );
+
+        if (result.stockUpdates.length === 1 && preparedItems.length === 1) {
+          const su = result.stockUpdates[0];
           onSuccess(
-            `Assembly logged & Stock updated: +${syncResult.addedQty} added to "${matchedStock.name}" (${syncResult.previousQty} → ${syncResult.newQty} units).`
+            `Assembly logged & Stock updated: +${su.addedQty} added to "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
           );
           return;
         }
 
-        await addAssemblyLog(
-          uid,
-          submitWorkerId,
-          submitDate,
-          parsedUnits,
-          trimmedName,
-          parsedManpower,
-          syncSameDateLogIds
-        );
-
-        if (matchedStock && !shouldAddToStock) {
+        if (result.stockUpdates.length > 0) {
+          const stockSummary = result.stockUpdates
+            .map((su) => `+${su.addedQty} ${su.stockItemName}`)
+            .join(', ');
           onSuccess(
-            `Assembly logged for "${trimmedName}" (${parsedUnits} units) · Skipped Stock (Direct to Polish).`
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Stock updated (${stockSummary}).`
           );
-        } else if (!matchedStock) {
+          return;
+        }
+
+        if (skippedStockItems.length > 0 && unmatchedItems.length === 0) {
+          onSuccess(
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Skipped Stock (Direct to Polish).`
+          );
+          return;
+        }
+
+        if (unmatchedItems.length === preparedItems.length && preparedItems.length === 1) {
+          const single = preparedItems[0];
           onNotice(
             'Assembly Saved · No Stock Match',
-            `Logged "${trimmedName}" (${parsedUnits} units). No matching item named "${trimmedName}" was found in Stock Inventory — stock quantities were not modified.`
+            `Logged "${single.itemBreakdown}" (${single.units} units). No matching item named "${single.itemBreakdown}" was found in Stock Inventory — stock quantities were not modified.`
           );
-        } else {
-          onSuccess('Assembly output logged.');
+          return;
         }
+
+        if (unmatchedItems.length > 0) {
+          onNotice(
+            'Assembly Saved · No Stock Match',
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units). ${unmatchedItems.length} item${unmatchedItems.length === 1 ? '' : 's'} did not match Stock Inventory — stock quantities were not modified.`
+          );
+          return;
+        }
+
+        onSuccess(
+          `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units).`
+        );
         return;
       }
 
-      await addAssemblyLog(
-        uid,
-        submitWorkerId,
-        submitDate,
-        parsedUnits,
-        trimmedName,
-        parsedManpower,
-        syncSameDateLogIds
+      onSuccess(
+        result.savedCount === 1
+          ? 'Assembly output logged.'
+          : `Logged ${result.savedCount} items (${result.totalUnits} units) for ${formatDisplayDate(submitDate)}.`
       );
-      onSuccess('Assembly output logged.');
     } finally {
       setSaving(false);
     }
@@ -1263,12 +1333,10 @@ export function ProductionView({
                   const today = formatTodayDate();
                   const existingManpower = workerManpowerByDate.get(today);
                   setLogDate(today);
-                  setLogUnits('1');
                   setLogManpower(
                     existingManpower !== undefined ? formatParsedQty(existingManpower) : ''
                   );
-                  setLogBreakdown('');
-                  setAddToMatchingStock(true);
+                  setLogRows([createEmptyAssemblyRow()]);
                   setShowLogModal(true);
                 }}
                 className="min-h-[40px] sm:min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
@@ -2941,12 +3009,19 @@ export function ProductionView({
           <form
             onSubmit={handleSaveLog}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#0F172A]">
-                Log Assembly Output
-              </h3>
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-lg font-bold text-[#0F172A]">
+                  Log Assembly Output
+                </h3>
+                {selectedWorker && (
+                  <p className="text-xs font-semibold text-[#64748B] mt-0.5">
+                    {selectedWorker.name} · {getDivisionLabel(selectedWorker.division)} Assembly
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
@@ -2956,37 +3031,25 @@ export function ProductionView({
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1.5">DATE *</label>
-                <input
-                  type="date"
-                  required
-                  value={logDate}
-                  onChange={(e) => {
-                    const nextDate = e.target.value;
-                    setLogDate(nextDate);
-                    const saved = workerManpowerByDate.get(nextDate);
-                    setLogManpower(saved !== undefined ? formatParsedQty(saved) : '');
-                  }}
-                  className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
-                />
-              </div>
-
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+              {/* Single Date & Date Manpower for all entered items */}
               <div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                      UNITS PRODUCED *
+                      DATE *
                     </label>
                     <input
-                      type="number"
-                      min={0}
-                      max={100000}
+                      type="date"
                       required
-                      value={logUnits}
-                      onChange={(e) => setLogUnits(e.target.value)}
-                      className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                      value={logDate}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setLogDate(nextDate);
+                        const saved = workerManpowerByDate.get(nextDate);
+                        setLogManpower(saved !== undefined ? formatParsedQty(saved) : '');
+                      }}
+                      className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                     />
                   </div>
                   <div>
@@ -3000,129 +3063,212 @@ export function ProductionView({
                       step="any"
                       value={logManpower}
                       onChange={(e) => setLogManpower(e.target.value)}
-                      placeholder="e.g. 5"
+                      placeholder="e.g. 8"
                       className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                     />
                   </div>
                 </div>
                 <p className="text-[11px] text-[#64748B] mt-1.5">
                   {selectedLogDateSavedManpower !== null
-                    ? `Saved headcount for ${formatDisplayDate(logDate)}: ${formatParsedQty(selectedLogDateSavedManpower)} · Applies to this date only (not summed across items).`
-                    : 'Total people working on this date (recorded date-wise, not summed per item).'}
+                    ? `Saved headcount for ${formatDisplayDate(logDate)}: ${formatParsedQty(selectedLogDateSavedManpower)} · Applies once for this date (not summed per item).`
+                    : 'Total people working on this date (applied once for the date, not summed across items).'}
                 </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                  {isSolidwoodAssembly ? 'ITEM NAME (SOLIDWOOD ASSEMBLY) *' : 'ITEM / CHAIR BREAKDOWN *'}
-                </label>
-                {isSolidwoodAssembly ? (
-                  <>
-                    <input
-                      type="text"
-                      required
-                      maxLength={300}
-                      list="solidwood-stock-item-names"
-                      value={logBreakdown}
-                      onChange={(e) => setLogBreakdown(e.target.value)}
-                      placeholder="e.g. Royal Sofa"
-                      className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
-                    />
-                    <datalist id="solidwood-stock-item-names">
-                      {stockItems.map((item) => (
-                        <option key={item.id} value={item.name} />
-                      ))}
-                    </datalist>
-                    {logBreakdown.trim().length > 0 && (
-                      matchedSolidwoodStockItem ? (
-                        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/85 p-3 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#0F172A] truncate">
-                              Stock Match:{' '}
-                              <strong className="font-bold text-[#15803D]">
-                                {matchedSolidwoodStockItem.name}
-                              </strong>
-                            </span>
-                            <span className="font-mono text-[11px] font-semibold text-[#475569] tabular-nums shrink-0">
-                              Current: {matchedSolidwoodStockItem.quantity}
-                            </span>
-                          </div>
+              {/* Multiple Item Rows */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-[#334155]">
+                    {isSolidwoodAssembly
+                      ? 'ITEMS PRODUCED (SOLIDWOOD ASSEMBLY) *'
+                      : 'ITEMS PRODUCED *'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddLogRow}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-orange-200 bg-orange-50/90 hover:bg-orange-100/90 text-xs font-bold text-[#C2410C] cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Item
+                  </button>
+                </div>
 
-                          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/80 rounded-lg">
+                {isSolidwoodAssembly && (
+                  <datalist id="solidwood-stock-item-names">
+                    {stockItems.map((item) => (
+                      <option key={item.id} value={item.name} />
+                    ))}
+                  </datalist>
+                )}
+
+                <div className="flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <span className="w-5 text-center shrink-0">#</span>
+                  <span className="flex-1 min-w-0">Item Name</span>
+                  <span className="w-20 sm:w-24 shrink-0">Quantity</span>
+                  {logRows.length > 1 && <span className="w-9 shrink-0" />}
+                </div>
+
+                <div className="space-y-2.5">
+                  {logRows.map((row, idx) => {
+                    const trimmedItem = row.itemBreakdown.trim();
+                    const matchedStock =
+                      isSolidwoodAssembly && trimmedItem
+                        ? stockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
+                        : null;
+                    const rowQty = Math.max(0, parseInt(row.units, 10) || 0);
+
+                    return (
+                      <div
+                        key={row.id}
+                        className="rounded-lg border border-slate-200/90 bg-slate-50/70 p-2.5 space-y-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 text-center text-[11px] font-mono font-bold text-[#94A3B8] shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <input
+                            type="text"
+                            required={idx === 0}
+                            maxLength={300}
+                            list={isSolidwoodAssembly ? 'solidwood-stock-item-names' : undefined}
+                            value={row.itemBreakdown}
+                            onChange={(e) =>
+                              handleUpdateLogRow(row.id, { itemBreakdown: e.target.value })
+                            }
+                            placeholder={
+                              isSolidwoodAssembly
+                                ? 'e.g. Royal Sofa'
+                                : activeDivision === 'Cushion'
+                                  ? 'e.g. Velvet Sofa Cushion'
+                                  : 'e.g. Mandir, Wardrobe, Chair'
+                            }
+                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={100000}
+                            required={idx === 0 || trimmedItem.length > 0}
+                            value={row.units}
+                            onChange={(e) =>
+                              handleUpdateLogRow(row.id, { units: e.target.value })
+                            }
+                            aria-label={`Quantity for item ${idx + 1}`}
+                            className="w-20 sm:w-24 h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C] shrink-0"
+                          />
+                          {logRows.length > 1 && (
                             <button
                               type="button"
-                              onClick={() => setAddToMatchingStock(true)}
-                              aria-pressed={addToMatchingStock}
-                              className={`min-h-[38px] px-2.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-                                addToMatchingStock
-                                  ? 'bg-[#15803D] text-white shadow-xs'
-                                  : 'text-[#475569] hover:text-[#0F172A]'
-                              }`}
+                              onClick={() => handleRemoveLogRow(row.id)}
+                              aria-label={`Remove item ${idx + 1}`}
+                              className="w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
-                              Add to Stock: Yes
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setAddToMatchingStock(false)}
-                              aria-pressed={!addToMatchingStock}
-                              className={`min-h-[38px] px-2.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-                                !addToMatchingStock
-                                  ? 'bg-[#131C26] text-white shadow-xs'
-                                  : 'text-[#475569] hover:text-[#0F172A]'
-                              }`}
-                            >
-                              Skip Stock (Direct to Polish)
-                            </button>
-                          </div>
-
-                          {addToMatchingStock ? (
-                            <p className="text-xs font-medium text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-2.5 py-1.5">
-                              Stock will increase:{' '}
-                              <span className="font-mono font-bold tabular-nums">
-                                {matchedSolidwoodStockItem.quantity} →{' '}
-                                {matchedSolidwoodStockItem.quantity +
-                                  Math.max(0, parseInt(logUnits, 10) || 0)}
-                              </span>{' '}
-                              units on save.
-                            </p>
-                          ) : (
-                            <p className="text-xs font-medium text-[#334155] bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                              Direct to Polish — Assembly will be logged, and Stock Inventory will
-                              stay at{' '}
-                              <span className="font-mono font-bold tabular-nums">
-                                {matchedSolidwoodStockItem.quantity}
-                              </span>{' '}
-                              units.
-                            </p>
                           )}
                         </div>
-                      ) : (
-                        <p className="mt-2 text-xs font-medium text-[#C2410C] bg-orange-50/90 border border-orange-200/90 rounded-lg px-3 py-2">
-                          No matching item found in Stock Inventory — this assembly entry will save
-                          without modifying stock.
-                        </p>
-                      )
-                    )}
-                  </>
-                ) : (
-                  <textarea
-                    rows={3}
-                    required
-                    maxLength={300}
-                    value={logBreakdown}
-                    onChange={(e) => setLogBreakdown(e.target.value)}
-                    placeholder={
-                      activeDivision === 'Cushion'
-                        ? 'e.g. 4 Velvet Sofa Cushions, 6 Dining Chair Seats'
-                        : 'e.g. 4 Dining Chairs, 2 Accent Chairs'
-                    }
-                    className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
-                  />
+
+                        {/* Solidwood Assembly 1-Click Stock Add / Skip per matched row */}
+                        {isSolidwoodAssembly && trimmedItem.length > 0 && (
+                          matchedStock ? (
+                            <div className="ml-7 rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-[#0F172A] truncate">
+                                  Stock Match:{' '}
+                                  <strong className="font-bold text-[#15803D]">
+                                    {matchedStock.name}
+                                  </strong>
+                                </span>
+                                <span className="font-mono font-semibold text-[#475569] tabular-nums shrink-0">
+                                  {row.addToStock
+                                    ? `${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
+                                    : `Stays ${matchedStock.quantity}`}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/75 rounded-lg">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateLogRow(row.id, { addToStock: true })
+                                  }
+                                  aria-pressed={row.addToStock}
+                                  className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                    row.addToStock
+                                      ? 'bg-[#15803D] text-white shadow-xs'
+                                      : 'text-[#475569] hover:text-[#0F172A]'
+                                  }`}
+                                >
+                                  Add to Stock: Yes
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateLogRow(row.id, { addToStock: false })
+                                  }
+                                  aria-pressed={!row.addToStock}
+                                  className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                    !row.addToStock
+                                      ? 'bg-[#131C26] text-white shadow-xs'
+                                      : 'text-[#475569] hover:text-[#0F172A]'
+                                  }`}
+                                >
+                                  Skip Stock (Direct to Polish)
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="ml-7 text-[11px] font-medium text-[#C2410C] bg-orange-50/90 border border-orange-200/90 rounded-md px-2.5 py-1">
+                              No Stock match — saves Assembly only without modifying stock.
+                            </p>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddLogRow}
+                  className="w-full h-10 rounded-lg border border-dashed border-slate-300 bg-slate-50/60 hover:bg-orange-50/50 hover:border-[#EA580C]/60 text-xs font-bold text-[#475569] hover:text-[#C2410C] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Another Item Row
+                </button>
+              </div>
+
+              {/* Live Total Units Summary Preview */}
+              <div className="rounded-lg bg-[#131C26] text-white border border-[#2A3B4D] overflow-hidden">
+                <div className="grid grid-cols-2 divide-x divide-white/10">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F4B476] truncate">
+                      Total Units
+                    </span>
+                    <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
+                      {liveAssemblyDraftSummary.totalUnits}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300 truncate">
+                      Items Count
+                    </span>
+                    <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
+                      {liveAssemblyDraftSummary.validItemCount}
+                    </span>
+                  </div>
+                </div>
+                {logManpower.trim() && Number(logManpower) > 0 && (
+                  <div className="px-3.5 py-1.5 bg-white/5 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-200">
+                    <span>Date Manpower ({formatDisplayDate(logDate)})</span>
+                    <span className="font-mono font-bold text-white tabular-nums">
+                      {formatParsedQty(Number(logManpower))}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowLogModal(false)}
@@ -3132,10 +3278,14 @@ export function ProductionView({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || liveAssemblyDraftSummary.validItemCount === 0}
                 className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
               >
-                {saving ? 'Logging...' : 'Save Log'}
+                {saving
+                  ? 'Logging...'
+                  : liveAssemblyDraftSummary.validItemCount > 1
+                    ? `Save ${liveAssemblyDraftSummary.validItemCount} Items`
+                    : 'Save Log'}
               </button>
             </div>
           </form>

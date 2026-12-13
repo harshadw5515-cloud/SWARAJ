@@ -1028,6 +1028,172 @@ export async function updateAssemblyDateManpower(
   }
 }
 
+export interface AssemblyLogBatchItem {
+  itemBreakdown: string;
+  units: number;
+  matchedStockItem?: StockItem | null;
+  addToStock?: boolean;
+}
+
+export interface AssemblyBatchStockUpdate {
+  stockItemName: string;
+  previousQty: number;
+  newQty: number;
+  addedQty: number;
+}
+
+export interface AddAssemblyLogsBatchResult {
+  savedCount: number;
+  totalUnits: number;
+  stockUpdates: AssemblyBatchStockUpdate[];
+}
+
+/**
+ * Atomically logs one or more Assembly output item rows under a single date & date-wise manpower,
+ * syncing same-date manpower across existing records and performing optional one-way Stock additions
+ * for matched Solidwood Assembly items in a single Firestore batch.
+ */
+export async function addAssemblyLogsBatch(params: {
+  uid: string;
+  workerId: string;
+  workerName: string;
+  date: string;
+  items: AssemblyLogBatchItem[];
+  actorEmail: string;
+  manpower?: number;
+  syncSameDateLogIds?: string[];
+}): Promise<AddAssemblyLogsBatchResult> {
+  const {
+    uid,
+    workerId,
+    workerName,
+    date,
+    items,
+    actorEmail,
+    manpower,
+    syncSameDateLogIds,
+  } = params;
+
+  const cleanDate = sanitizeDate(date);
+  const cleanManpower = sanitizeManpower(manpower);
+  const validItems = items
+    .map((item) => ({
+      itemBreakdown: clampString(item.itemBreakdown, 300),
+      units: Math.max(0, Math.min(100000, Math.floor(item.units))),
+      matchedStockItem: item.matchedStockItem || null,
+      addToStock: Boolean(item.addToStock),
+    }))
+    .filter((item) => item.itemBreakdown.length > 0);
+
+  if (validItems.length === 0) {
+    return { savedCount: 0, totalUnits: 0, stockUpdates: [] };
+  }
+
+  const idsToSync = cleanManpower !== undefined && syncSameDateLogIds ? syncSameDateLogIds : [];
+  const firstId = makeDocId('alog0');
+  const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${firstId}`;
+
+  try {
+    const batch = writeBatch(db);
+    let totalUnits = 0;
+
+    // Aggregate one-way stock additions by stockItem.id so duplicate matches in one submission
+    // produce a single clean stock item update + stock log entry.
+    const stockTotalsById = new Map<string, { item: StockItem; addUnits: number }>();
+
+    validItems.forEach((entry, idx) => {
+      const alogId = idx === 0 ? firstId : makeDocId(`alog${idx}`);
+      totalUnits += entry.units;
+
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', alogId), {
+        workspaceId: WORKSPACE_ID,
+        workerId,
+        date: cleanDate,
+        units: entry.units,
+        itemBreakdown: entry.itemBreakdown,
+        ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (entry.addToStock && entry.matchedStockItem && entry.units > 0) {
+        const existing = stockTotalsById.get(entry.matchedStockItem.id);
+        if (existing) {
+          existing.addUnits += entry.units;
+        } else {
+          stockTotalsById.set(entry.matchedStockItem.id, {
+            item: entry.matchedStockItem,
+            addUnits: entry.units,
+          });
+        }
+      }
+    });
+
+    if (idsToSync.length > 0 && cleanManpower !== undefined) {
+      idsToSync.forEach((existingId) => {
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', existingId), {
+          manpower: cleanManpower,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    }
+
+    const stockUpdates: AssemblyBatchStockUpdate[] = [];
+    let stockIdx = 0;
+    stockTotalsById.forEach(({ item: matchedStockItem, addUnits }) => {
+      const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
+      const nextQty = Math.min(1000000, previousQty + addUnits);
+      const addedQty = Math.max(0, nextQty - previousQty);
+
+      if (addedQty >= 1) {
+        const slogId = makeDocId(`slog${stockIdx}`);
+        stockIdx += 1;
+        const cleanWorker = workerName.trim();
+        const noteText = cleanWorker
+          ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}`
+          : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}`;
+
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+          quantity: nextQty,
+          updatedAt: serverTimestamp(),
+        });
+
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+          workspaceId: WORKSPACE_ID,
+          stockItemId: matchedStockItem.id,
+          itemName: clampString(matchedStockItem.name, 100),
+          action: 'add',
+          changeAmount: addedQty,
+          previousQty,
+          newQty: nextQty,
+          note: clampString(noteText, 300),
+          actorEmail: clampString(actorEmail, 120),
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        stockUpdates.push({
+          stockItemName: matchedStockItem.name,
+          previousQty,
+          newQty: nextQty,
+          addedQty,
+        });
+      }
+    });
+
+    await batch.commit();
+    return {
+      savedCount: validItems.length,
+      totalUnits,
+      stockUpdates,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function deleteAssemblyLog(logId: string): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${logId}`;
   try {
