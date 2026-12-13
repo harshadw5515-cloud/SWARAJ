@@ -151,6 +151,17 @@ export interface ProductionExportReportMetadata {
   includeUnitInBlockHeader: boolean;
 }
 
+export interface ProductionEntityGroup {
+  entityKey: string;
+  unit: string;
+  category: string;
+  machineOrOperator: string;
+  blocks: ProductionDateBlock[];
+  totalItemsCount: number;
+  totalQty: number;
+  hasAnyQty: boolean;
+}
+
 export interface ProductionDailySummaryRow {
   isoDate: string;
   displayDate: string;
@@ -162,6 +173,7 @@ export interface ProductionDailySummaryRow {
 export interface ProductionExportReport {
   metadata: ProductionExportReportMetadata;
   blocks: ProductionDateBlock[];
+  entityGroups: ProductionEntityGroup[];
   dailySummary: ProductionDailySummaryRow[];
   totalItemCount: number;
   uniqueDatesCount: number;
@@ -333,6 +345,7 @@ export function buildProductionExportReport(params: {
   workers.forEach((w) => workerMap.set(w.id, w));
 
   interface GroupedBucket {
+    entityKey: string;
     isoDate: string;
     unit: string;
     category: string;
@@ -370,10 +383,12 @@ export function buildProductionExportReport(params: {
       if (!machine) continue;
 
       const parsed = parseNoteQuantities(note.note);
-      const bucketKey = `M|${note.date}|${machine.division}|${machine.id}`;
+      const entityKey = `M|${machine.division}|${machine.id}`;
+      const bucketKey = `${entityKey}|${note.date}`;
       let bucket = buckets.get(bucketKey);
       if (!bucket) {
         bucket = {
+          entityKey,
           isoDate: note.date,
           unit: machine.division,
           category: machine.type,
@@ -430,10 +445,12 @@ export function buildProductionExportReport(params: {
       const worker = workerMap.get(log.workerId);
       if (!worker) continue;
 
-      const bucketKey = `A|${log.date}|${worker.division}|${worker.id}`;
+      const entityKey = `A|${worker.division}|${worker.id}`;
+      const bucketKey = `${entityKey}|${log.date}`;
       let bucket = buckets.get(bucketKey);
       if (!bucket) {
         bucket = {
+          entityKey,
           isoDate: log.date,
           unit: worker.division,
           category: 'Assembly',
@@ -456,19 +473,31 @@ export function buildProductionExportReport(params: {
     }
   }
 
+  const isMultiEntity = scope.mode !== 'single-machine' && scope.mode !== 'single-worker';
+
   const sortedBuckets = Array.from(buckets.values())
     .filter((b) => b.lines.length > 0)
     .sort((a, b) => {
-      const dateCmp = a.isoDate.localeCompare(b.isoDate);
-      if (dateCmp !== 0) return dateCmp;
-      const unitCmp = a.unit.localeCompare(b.unit);
-      if (unitCmp !== 0) return unitCmp;
-      const catCmp = a.category.localeCompare(b.category);
-      if (catCmp !== 0) return catCmp;
-      return a.machineOrOperator.localeCompare(b.machineOrOperator);
+      if (isMultiEntity) {
+        const unitCmp = a.unit.localeCompare(b.unit);
+        if (unitCmp !== 0) return unitCmp;
+        const sectionCmp =
+          (a.category === 'Assembly' ? 1 : 0) - (b.category === 'Assembly' ? 1 : 0);
+        if (sectionCmp !== 0) return sectionCmp;
+        const nameCmp = a.machineOrOperator.localeCompare(b.machineOrOperator, undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        });
+        if (nameCmp !== 0) return nameCmp;
+        const keyCmp = a.entityKey.localeCompare(b.entityKey);
+        if (keyCmp !== 0) return keyCmp;
+        return a.isoDate.localeCompare(b.isoDate);
+      }
+      return a.isoDate.localeCompare(b.isoDate);
     });
 
   const blocks: ProductionDateBlock[] = [];
+  const entityGroupMap = new Map<string, ProductionEntityGroup>();
   const dailySummaryMap = new Map<string, ProductionDailySummaryRow>();
   let totalItemCount = 0;
   let totalQty = 0;
@@ -508,7 +537,7 @@ export function buildProductionExportReport(params: {
       });
     }
 
-    blocks.push({
+    const dateBlock: ProductionDateBlock = {
       isoDate: bucket.isoDate,
       displayDate,
       unit: bucket.unit,
@@ -517,15 +546,40 @@ export function buildProductionExportReport(params: {
       lines: numberedLines,
       dayTotal: roundedDayTotal,
       hasAnyQty: bucket.hasAnyQty,
-    });
+    };
+    blocks.push(dateBlock);
+
+    let entityGroup = entityGroupMap.get(bucket.entityKey);
+    if (!entityGroup) {
+      entityGroup = {
+        entityKey: bucket.entityKey,
+        unit: bucket.unit,
+        category: bucket.category,
+        machineOrOperator: bucket.machineOrOperator,
+        blocks: [],
+        totalItemsCount: 0,
+        totalQty: 0,
+        hasAnyQty: false,
+      };
+      entityGroupMap.set(bucket.entityKey, entityGroup);
+    }
+    entityGroup.blocks.push(dateBlock);
+    entityGroup.totalItemsCount += numberedLines.length;
+    if (bucket.hasAnyQty) {
+      entityGroup.totalQty = Math.round((entityGroup.totalQty + roundedDayTotal) * 1000) / 1000;
+      entityGroup.hasAnyQty = true;
+    }
   }
+
+  const entityGroups = Array.from(entityGroupMap.values());
 
   const dailySummary = Array.from(dailySummaryMap.values()).sort((a, b) =>
     a.isoDate.localeCompare(b.isoDate)
   );
 
-  const firstIsoDate = blocks.length > 0 ? blocks[0].isoDate : null;
-  const lastIsoDate = blocks.length > 0 ? blocks[blocks.length - 1].isoDate : null;
+  const firstIsoDate = dailySummary.length > 0 ? dailySummary[0].isoDate : null;
+  const lastIsoDate =
+    dailySummary.length > 0 ? dailySummary[dailySummary.length - 1].isoDate : null;
 
   const metadata = resolveReportMetadata({
     scope,
@@ -539,6 +593,7 @@ export function buildProductionExportReport(params: {
   return {
     metadata,
     blocks,
+    entityGroups,
     dailySummary,
     totalItemCount,
     uniqueDatesCount: dailySummary.length,
@@ -597,7 +652,8 @@ export function downloadProductionCsv(
   filenameSlug: string,
   filter: DateRangeFilter
 ): string {
-  const { metadata, blocks, dailySummary, totalItemCount, totalQty, hasAnyQty } = report;
+  const { metadata, blocks, entityGroups, dailySummary, totalItemCount, totalQty, hasAnyQty } =
+    report;
   const csvLines: string[] = [];
 
   // 1. Top Report Summary Header
@@ -608,17 +664,8 @@ export function downloadProductionCsv(
   csvLines.push(escapeCsvCell(`Date Range: ${metadata.dateRangeLabel}`));
   csvLines.push('');
 
-  // 2. Date-by-Date Grouped Blocks
-  blocks.forEach((block) => {
+  const pushDateBlock = (block: ProductionDateBlock) => {
     csvLines.push(escapeCsvCell(`DATE: ${block.displayDate}`));
-
-    if (metadata.isMultiEntity) {
-      const entityDetail = metadata.includeUnitInBlockHeader
-        ? `${block.machineOrOperator} (${block.unit} · ${block.category})`
-        : `${block.machineOrOperator} (${block.category})`;
-      csvLines.push(escapeCsvCell(`Machine / Worker: ${entityDetail}`));
-    }
-
     csvLines.push(
       formatCsvRow([
         { value: 'Sr.' },
@@ -651,7 +698,40 @@ export function downloadProductionCsv(
 
     // Blank separator row after each date block
     csvLines.push('');
-  });
+  };
+
+  // 2. Grouped Blocks:
+  //    - For "All" / department exports: Machine/Operator first, then chronological Dates + subtotal
+  //    - For single Machine/Operator exports: chronological Date blocks directly
+  if (metadata.isMultiEntity) {
+    entityGroups.forEach((group) => {
+      const entityDetail = metadata.includeUnitInBlockHeader
+        ? `${group.machineOrOperator} (${group.unit} · ${group.category})`
+        : `${group.machineOrOperator} (${group.category})`;
+      csvLines.push(escapeCsvCell(`Machine / Worker: ${entityDetail}`));
+
+      group.blocks.forEach((block) => {
+        pushDateBlock(block);
+      });
+
+      csvLines.push(
+        formatCsvRow([
+          { value: '' },
+          { value: `Subtotal (${group.machineOrOperator})` },
+          { value: `Items: ${group.totalItemsCount}` },
+          {
+            value: group.hasAnyQty ? formatParsedQty(group.totalQty) : '0',
+            isNumeric: true,
+          },
+        ])
+      );
+      csvLines.push('');
+    });
+  } else {
+    blocks.forEach((block) => {
+      pushDateBlock(block);
+    });
+  }
 
   // 3. Day-wise Summary / Comparison Section followed by Grand Total
   csvLines.push(escapeCsvCell('DAY-WISE SUMMARY'));

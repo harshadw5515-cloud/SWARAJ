@@ -99,7 +99,8 @@ export async function downloadProductionPdf(
   filenameSlug: string,
   filter: DateRangeFilter
 ): Promise<string> {
-  const { metadata, blocks, dailySummary, totalItemCount, totalQty, hasAnyQty } = report;
+  const { metadata, blocks, entityGroups, dailySummary, totalItemCount, totalQty, hasAnyQty } =
+    report;
 
   const pdf = new jsPDF({
     orientation: 'portrait',
@@ -230,7 +231,7 @@ export async function downloadProductionPdf(
   y += 5.5;
 
   // =========================================================================
-  // 2. DATE-GROUPED BLOCK TABLES (Sr. | ITEM / NOTE | QTY + Day Total Row)
+  // 2. DATE-GROUPED BLOCK TABLES (Grouped by Machine/Worker First for "All")
   // =========================================================================
   const colSrW = 14;
   const colQtyW = 28;
@@ -239,13 +240,38 @@ export async function downloadProductionPdf(
   const colNoteX = colSrX + colSrW;
   const colQtyX = colNoteX + colNoteW;
 
-  const dateBarH = 7.2;
+  const entityBannerH = 8.2;
+  const dateBarH = 7.0;
   const tableHeaderH = 6.8;
   const dayTotalRowH = 7.6;
+  const entitySubtotalRowH = 7.8;
+
+  const drawEntityBanner = (titleText: string, rightSummaryText: string) => {
+    pdf.setFillColor(...ORANGE_TINT);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.4);
+    pdf.rect(marginX, y, contentW, entityBannerH, 'FD');
+
+    // Signature orange accent bar on the left edge
+    pdf.setFillColor(...ORANGE_BRAND);
+    pdf.rect(marginX, y, 2.5, entityBannerH, 'F');
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9.4);
+    pdf.text(titleText, marginX + 5.2, y + 5.4);
+
+    pdf.setTextColor(...SLATE_600);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.text(rightSummaryText, marginX + contentW - 3, y + 5.3, { align: 'right' });
+
+    y += entityBannerH + 2.2;
+  };
 
   const drawDateBar = (
     dateText: string,
-    entityText: string | null,
+    entityHint: string | null,
     isContinuation = false
   ) => {
     pdf.setFillColor(...SHADE_HEADER);
@@ -259,13 +285,13 @@ export async function downloadProductionPdf(
     const leftTitle = isContinuation
       ? `DATE: ${dateText} (Continued)`
       : `DATE: ${dateText}`;
-    pdf.text(leftTitle, marginX + 3, y + 4.9);
+    pdf.text(leftTitle, marginX + 3, y + 4.8);
 
-    if (entityText) {
-      pdf.setTextColor(...SLATE_700);
+    if (entityHint) {
+      pdf.setTextColor(...SLATE_600);
       pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.3);
-      pdf.text(entityText, marginX + contentW - 3, y + 4.9, { align: 'right' });
+      pdf.setFontSize(8.1);
+      pdf.text(entityHint, marginX + contentW - 3, y + 4.8, { align: 'right' });
     }
 
     y += dateBarH;
@@ -293,19 +319,10 @@ export async function downloadProductionPdf(
     y += tableHeaderH;
   };
 
-  blocks.forEach((block) => {
-    const entityDetail = metadata.isMultiEntity
-      ? toPdfSafeText(
-          metadata.includeUnitInBlockHeader
-            ? `Machine / Worker: ${block.machineOrOperator} (${block.unit} \u00B7 ${block.category})`
-            : `Machine / Worker: ${block.machineOrOperator} (${block.category})`
-        )
-      : null;
-
-    // Pre-measure every item line in this block for clean page-break handling
+  const measureBlockLines = (block: (typeof blocks)[number]) => {
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
-    const measuredLines = block.lines.map((line) => {
+    return block.lines.map((line) => {
       const safeText = toPdfSafeText(line.itemNote) || '-';
       const wrapped = pdf.splitTextToSize(safeText, colNoteW - 6) as string[];
       const rowH = Math.max(6.6, wrapped.length * 4.0 + 2.8);
@@ -317,7 +334,14 @@ export async function downloadProductionPdf(
         rowH,
       };
     });
+  };
 
+  const renderDateBlock = (
+    block: (typeof blocks)[number],
+    continuationEntityHint: string | null,
+    gapAfterBlockMm: number
+  ) => {
+    const measuredLines = measureBlockLines(block);
     const firstRowH = measuredLines[0]?.rowH ?? 6.6;
     const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
 
@@ -327,20 +351,19 @@ export async function downloadProductionPdf(
       y = marginTop;
     }
 
-    drawDateBar(block.displayDate, entityDetail, false);
+    drawDateBar(block.displayDate, null, false);
     drawBlockTableHeader();
 
     measuredLines.forEach((item, rowIdx) => {
       // Prevent mid-row splits across pages
       if (y + item.rowH > maxY) {
-        // Close bottom border of current page segment cleanly
         pdf.setDrawColor(...INK);
         pdf.setLineWidth(0.35);
         pdf.line(marginX, y, marginX + contentW, y);
 
         pdf.addPage();
         y = marginTop;
-        drawDateBar(block.displayDate, entityDetail, true);
+        drawDateBar(block.displayDate, continuationEntityHint, true);
         drawBlockTableHeader();
       }
 
@@ -395,26 +418,23 @@ export async function downloadProductionPdf(
 
       pdf.addPage();
       y = marginTop;
-      drawDateBar(block.displayDate, entityDetail, true);
+      drawDateBar(block.displayDate, continuationEntityHint, true);
       drawBlockTableHeader();
     }
 
     pdf.setFillColor(...SHADE_HEADER);
     pdf.rect(marginX, y, contentW, dayTotalRowH, 'F');
 
-    // Outer border + crisp top accent rule
     pdf.setDrawColor(...INK);
     pdf.setLineWidth(0.4);
     pdf.line(marginX, y, marginX + contentW, y);
     pdf.setLineWidth(0.35);
     pdf.rect(marginX, y, contentW, dayTotalRowH, 'S');
 
-    // Inner divider before QTY column
     pdf.setDrawColor(...BORDER_LIGHT);
     pdf.setLineWidth(0.25);
     pdf.line(colQtyX, y, colQtyX, y + dayTotalRowH);
 
-    // Day Total label + Items: <count>
     pdf.setTextColor(...INK);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.8);
@@ -425,15 +445,100 @@ export async function downloadProductionPdf(
     pdf.setFontSize(8.2);
     pdf.text(`Items: ${block.lines.length}`, colQtyX - 3, y + 5.1, { align: 'right' });
 
-    // Summed Day Total quantity
     const dayTotalText = block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0';
     pdf.setTextColor(...ORANGE_ACCENT);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(9.6);
     pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
 
-    y += dayTotalRowH + 5;
-  });
+    y += dayTotalRowH + gapAfterBlockMm;
+  };
+
+  if (metadata.isMultiEntity) {
+    entityGroups.forEach((group) => {
+      const entityLabel = toPdfSafeText(
+        metadata.includeUnitInBlockHeader
+          ? `Machine / Worker: ${group.machineOrOperator} (${group.unit} \u00B7 ${group.category})`
+          : `Machine / Worker: ${group.machineOrOperator} (${group.category})`
+      );
+      const rightMeta = `${group.blocks.length} ${
+        group.blocks.length === 1 ? 'date' : 'dates'
+      } \u00B7 ${group.totalItemsCount} ${group.totalItemsCount === 1 ? 'item' : 'items'}`;
+
+      const firstBlock = group.blocks[0];
+      const firstRowH = firstBlock ? (measureBlockLines(firstBlock)[0]?.rowH ?? 6.6) : 6.6;
+      const minGroupStartH = entityBannerH + 2.2 + dateBarH + tableHeaderH + firstRowH;
+
+      // Keep Machine / Worker section banner attached to its first date table
+      if (y + minGroupStartH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+      }
+
+      drawEntityBanner(entityLabel, rightMeta);
+
+      group.blocks.forEach((block, blockIdx) => {
+        const isLastInGroup = blockIdx === group.blocks.length - 1;
+        renderDateBlock(
+          block,
+          toPdfSafeText(group.machineOrOperator),
+          isLastInGroup ? 2.5 : 4.0
+        );
+      });
+
+      // Clean Machine / Worker Subtotal Bar
+      if (y + entitySubtotalRowH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+      }
+
+      pdf.setFillColor(...SHADE_SOFT);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.4);
+      pdf.rect(marginX, y, contentW, entitySubtotalRowH, 'FD');
+
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.25);
+      pdf.line(colQtyX, y, colQtyX, y + entitySubtotalRowH);
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.8);
+      pdf.text(
+        toPdfSafeText(`Subtotal - ${group.machineOrOperator}`),
+        marginX + 3.5,
+        y + 5.2
+      );
+
+      pdf.setTextColor(...SLATE_600);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.2);
+      pdf.text(
+        `Items: ${group.totalItemsCount} (${group.blocks.length} ${
+          group.blocks.length === 1 ? 'date' : 'dates'
+        })`,
+        colQtyX - 3,
+        y + 5.2,
+        { align: 'right' }
+      );
+
+      pdf.setTextColor(...ORANGE_ACCENT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.8);
+      pdf.text(
+        group.hasAnyQty ? formatParsedQty(group.totalQty) : '0',
+        colQtyX + colQtyW / 2,
+        y + 5.3,
+        { align: 'center' }
+      );
+
+      y += entitySubtotalRowH + 6.5;
+    });
+  } else {
+    blocks.forEach((block) => {
+      renderDateBlock(block, null, 5.0);
+    });
+  }
 
   // =========================================================================
   // 3. DAY-WISE SUMMARY TABLE + BOLD GRAND TOTAL BOX
