@@ -227,6 +227,9 @@
           "minLength": 1,
           "maxLength": 300
         },
+        "manpower": {
+          "type": "number"
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,

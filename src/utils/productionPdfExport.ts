@@ -348,8 +348,13 @@ export async function downloadProductionPdf(
       block.operatorNames.length > 0
         ? toPdfSafeText(`Operator: ${block.operatorNames.join(', ')}`)
         : null;
+    const manpowerHint =
+      block.isAssemblyBlock && block.dayManpower !== null
+        ? toPdfSafeText(`Manpower: ${formatParsedQty(block.dayManpower)}`)
+        : null;
+    const dateRightHint = [operatorHint, manpowerHint].filter(Boolean).join(' | ') || null;
     const continuationHint =
-      [continuationEntityHint, operatorHint].filter(Boolean).join(' | ') || null;
+      [continuationEntityHint, dateRightHint].filter(Boolean).join(' | ') || null;
 
     // Prevent orphaned date headers at bottom of a page
     if (y + minBlockStartH > maxY) {
@@ -357,7 +362,7 @@ export async function downloadProductionPdf(
       y = marginTop;
     }
 
-    drawDateBar(block.displayDate, operatorHint, false);
+    drawDateBar(block.displayDate, dateRightHint, false);
     drawBlockTableHeader();
 
     measuredLines.forEach((item, rowIdx) => {

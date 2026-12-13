@@ -137,6 +137,8 @@ export interface ProductionDateBlock {
   displayDate: string;
   unit: string;
   category: string;
+  isAssemblyBlock: boolean;
+  dayManpower: number | null;
   machineOrOperator: string;
   operatorNames: string[];
   lines: ProductionExportItemLine[];
@@ -353,6 +355,8 @@ export function buildProductionExportReport(params: {
     category: string;
     machineOrOperator: string;
     operatorNames: string[];
+    dayManpower: number | null;
+    dayManpowerUpdatedAtMs: number;
     lines: { itemNote: string; qty: number | null }[];
     dayTotal: number;
     hasAnyQty: boolean;
@@ -397,6 +401,8 @@ export function buildProductionExportReport(params: {
           category: machine.type,
           machineOrOperator: machine.name,
           operatorNames: [],
+          dayManpower: null,
+          dayManpowerUpdatedAtMs: -1,
           lines: [],
           dayTotal: 0,
           hasAnyQty: false,
@@ -468,11 +474,21 @@ export function buildProductionExportReport(params: {
           category: 'Assembly',
           machineOrOperator: worker.name,
           operatorNames: [],
+          dayManpower: null,
+          dayManpowerUpdatedAtMs: -1,
           lines: [],
           dayTotal: 0,
           hasAnyQty: false,
         };
         buckets.set(bucketKey, bucket);
+      }
+
+      if (typeof log.manpower === 'number' && Number.isFinite(log.manpower) && log.manpower > 0) {
+        const updatedMs = log.updatedAt instanceof Date ? log.updatedAt.getTime() : 0;
+        if (bucket.dayManpower === null || updatedMs >= bucket.dayManpowerUpdatedAtMs) {
+          bucket.dayManpower = log.manpower;
+          bucket.dayManpowerUpdatedAtMs = updatedMs;
+        }
       }
 
       const qty = Number.isFinite(log.units) ? log.units : 0;
@@ -555,6 +571,8 @@ export function buildProductionExportReport(params: {
       displayDate,
       unit: bucket.unit,
       category: bucket.category,
+      isAssemblyBlock: bucket.category === 'Assembly',
+      dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
       operatorNames: bucket.operatorNames,
       lines: numberedLines,
@@ -682,6 +700,9 @@ export function downloadProductionCsv(
     csvLines.push(escapeCsvCell(`DATE: ${block.displayDate}`));
     if (block.operatorNames.length > 0) {
       csvLines.push(escapeCsvCell(`Operator: ${block.operatorNames.join(', ')}`));
+    }
+    if (block.isAssemblyBlock && block.dayManpower !== null) {
+      csvLines.push(escapeCsvCell(`Manpower: ${formatParsedQty(block.dayManpower)}`));
     }
     csvLines.push(
       formatCsvRow([

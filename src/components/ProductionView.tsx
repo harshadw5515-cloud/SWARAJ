@@ -31,6 +31,7 @@ import {
   deleteMachineNote,
   deleteMachineWithNotes,
   deleteWorkerWithLogs,
+  updateAssemblyDateManpower,
   updateMachineNote,
 } from '../firebase';
 import {
@@ -179,9 +180,12 @@ export function ProductionView({
   const [showLogModal, setShowLogModal] = useState(false);
   const [logDate, setLogDate] = useState(formatTodayDate());
   const [logUnits, setLogUnits] = useState('1');
+  const [logManpower, setLogManpower] = useState('');
   const [logBreakdown, setLogBreakdown] = useState('');
   const [addToMatchingStock, setAddToMatchingStock] = useState(true);
   const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
+  const [editingManpowerDate, setEditingManpowerDate] = useState<string | null>(null);
+  const [editingManpowerValue, setEditingManpowerValue] = useState('');
   const [selectedSummaryDate, setSelectedSummaryDate] = useState<string>(() =>
     formatYesterdayDate()
   );
@@ -595,6 +599,8 @@ export function ProductionView({
         date: string;
         displayDate: string;
         totalUnits: number;
+        dayManpower: number | null;
+        dayManpowerUpdatedAtMs: number;
         entries: AssemblyLog[];
       }
     >();
@@ -602,14 +608,27 @@ export function ProductionView({
     currentWorkerLogs.forEach((log) => {
       const dateKey = log.date || 'Unknown Date';
       const existing = groups.get(dateKey);
+      const hasManpower =
+        typeof log.manpower === 'number' && Number.isFinite(log.manpower) && log.manpower > 0;
+      const updatedMs = log.updatedAt instanceof Date ? log.updatedAt.getTime() : 0;
+
       if (existing) {
         existing.totalUnits += log.units;
         existing.entries.push(log);
+        if (
+          hasManpower &&
+          (existing.dayManpower === null || updatedMs >= existing.dayManpowerUpdatedAtMs)
+        ) {
+          existing.dayManpower = log.manpower!;
+          existing.dayManpowerUpdatedAtMs = updatedMs;
+        }
       } else {
         groups.set(dateKey, {
           date: dateKey,
           displayDate: formatDisplayDate(dateKey),
           totalUnits: log.units,
+          dayManpower: hasManpower ? log.manpower! : null,
+          dayManpowerUpdatedAtMs: hasManpower ? updatedMs : -1,
           entries: [log],
         });
       }
@@ -617,13 +636,28 @@ export function ProductionView({
 
     return Array.from(groups.values())
       .map((group) => ({
-        ...group,
+        date: group.date,
+        displayDate: group.displayDate,
+        totalUnits: group.totalUnits,
+        dayManpower: group.dayManpower,
         entries: [...group.entries].sort(
           (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
         ),
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [currentWorkerLogs]);
+
+  const workerManpowerByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    workerLogsByDate.forEach((g) => {
+      if (g.dayManpower !== null) {
+        map.set(g.date, g.dayManpower);
+      }
+    });
+    return map;
+  }, [workerLogsByDate]);
+
+  const selectedLogDateSavedManpower = workerManpowerByDate.get(logDate) ?? null;
 
   const toggleDateGroup = (dateKey: string) => {
     setExpandedLogDates((prev) => ({
@@ -919,16 +953,28 @@ export function ProductionView({
     if (!requireEdit() || !selectedWorkerId || !logBreakdown.trim()) return;
     const trimmedName = logBreakdown.trim();
     const parsedUnits = Math.max(0, parseInt(logUnits, 10) || 0);
+    const rawManpower = logManpower.trim() ? Number(logManpower) : undefined;
+    const parsedManpower =
+      typeof rawManpower === 'number' && Number.isFinite(rawManpower) && rawManpower > 0
+        ? Math.min(1000, Math.round(rawManpower * 100) / 100)
+        : undefined;
     const submitDate = logDate;
     const submitWorkerId = selectedWorkerId;
     const workerDivision = selectedWorker?.division || activeDivision;
     const workerLabel = selectedWorker?.name || '';
     const shouldAddToStock = addToMatchingStock;
+    const syncSameDateLogIds =
+      parsedManpower !== undefined
+        ? currentWorkerLogs
+            .filter((l) => l.date === submitDate && l.manpower !== parsedManpower)
+            .map((l) => l.id)
+        : [];
 
     // Close modal immediately and reset inputs
     setShowLogModal(false);
     setLogDate(formatTodayDate());
     setLogUnits('1');
+    setLogManpower('');
     setLogBreakdown('');
     setAddToMatchingStock(true);
 
@@ -948,7 +994,9 @@ export function ProductionView({
             parsedUnits,
             trimmedName,
             matchedStock,
-            session.email
+            session.email,
+            parsedManpower,
+            syncSameDateLogIds
           );
           onSuccess(
             `Assembly logged & Stock updated: +${syncResult.addedQty} added to "${matchedStock.name}" (${syncResult.previousQty} → ${syncResult.newQty} units).`
@@ -956,7 +1004,15 @@ export function ProductionView({
           return;
         }
 
-        await addAssemblyLog(uid, submitWorkerId, submitDate, parsedUnits, trimmedName);
+        await addAssemblyLog(
+          uid,
+          submitWorkerId,
+          submitDate,
+          parsedUnits,
+          trimmedName,
+          parsedManpower,
+          syncSameDateLogIds
+        );
 
         if (matchedStock && !shouldAddToStock) {
           onSuccess(
@@ -973,8 +1029,57 @@ export function ProductionView({
         return;
       }
 
-      await addAssemblyLog(uid, submitWorkerId, submitDate, parsedUnits, trimmedName);
+      await addAssemblyLog(
+        uid,
+        submitWorkerId,
+        submitDate,
+        parsedUnits,
+        trimmedName,
+        parsedManpower,
+        syncSameDateLogIds
+      );
       onSuccess('Assembly output logged.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStartEditDateManpower = (dateKey: string, currentValue: number | null) => {
+    if (!requireEdit()) return;
+    setEditingManpowerDate(dateKey);
+    setEditingManpowerValue(currentValue !== null ? formatParsedQty(currentValue) : '');
+  };
+
+  const handleSaveDateManpower = async (
+    dateKey: string,
+    displayDate: string,
+    entries: AssemblyLog[]
+  ) => {
+    if (saving || !requireEdit() || entries.length === 0) return;
+    const trimmed = editingManpowerValue.trim();
+    let parsedManpower: number | undefined;
+    if (trimmed) {
+      const num = Number(trimmed);
+      if (!Number.isFinite(num) || num <= 0 || num > 1000) {
+        onNotice('Invalid Manpower', 'Enter a valid headcount between 1 and 1000, or leave blank to clear.');
+        return;
+      }
+      parsedManpower = Math.min(1000, Math.round(num * 100) / 100);
+    }
+
+    setSaving(true);
+    try {
+      await updateAssemblyDateManpower(
+        entries.map((entry) => entry.id),
+        parsedManpower
+      );
+      setEditingManpowerDate(null);
+      setEditingManpowerValue('');
+      onSuccess(
+        parsedManpower !== undefined
+          ? `Saved Manpower (${formatParsedQty(parsedManpower)}) for ${displayDate}.`
+          : `Cleared Manpower for ${displayDate}.`
+      );
     } finally {
       setSaving(false);
     }
@@ -998,6 +1103,7 @@ export function ProductionView({
   };
 
   const handleStepBack = () => {
+    setEditingManpowerDate(null);
     if (subView === 'machine-notes') {
       setSelectedMachineId(null);
       setSubView('machines');
@@ -1154,8 +1260,13 @@ export function ProductionView({
                 type="button"
                 onClick={() => {
                   if (!requireEdit()) return;
-                  setLogDate(formatTodayDate());
+                  const today = formatTodayDate();
+                  const existingManpower = workerManpowerByDate.get(today);
+                  setLogDate(today);
                   setLogUnits('1');
+                  setLogManpower(
+                    existingManpower !== undefined ? formatParsedQty(existingManpower) : ''
+                  );
                   setLogBreakdown('');
                   setAddToMatchingStock(true);
                   setShowLogModal(true);
@@ -1982,11 +2093,17 @@ export function ProductionView({
                             )}
                           </span>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Calendar className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
                               <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
                                 {group.displayDate}
                               </span>
+                              {group.dayManpower !== null && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/90 text-[11px] font-mono font-semibold text-[#334155] tabular-nums">
+                                  <Users className="w-3 h-3 text-[#64748B]" />
+                                  Manpower: {formatParsedQty(group.dayManpower)}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
                               {entryCountLabel}
@@ -2009,6 +2126,73 @@ export function ProductionView({
 
                       {isExpanded && (
                         <div className="border-t border-slate-200/80 bg-slate-50/75 divide-y divide-slate-200/80">
+                          <div className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-2.5 bg-white/75 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2 text-xs text-[#334155]">
+                              <Users className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                              <span className="font-semibold">
+                                Manpower ({group.displayDate}):
+                              </span>
+                              {editingManpowerDate !== group.date && (
+                                <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                                  {group.dayManpower !== null
+                                    ? formatParsedQty(group.dayManpower)
+                                    : 'Not set'}
+                                </span>
+                              )}
+                            </div>
+
+                            {editingManpowerDate === group.date ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={1000}
+                                  step="any"
+                                  value={editingManpowerValue}
+                                  onChange={(e) => setEditingManpowerValue(e.target.value)}
+                                  placeholder="e.g. 5"
+                                  aria-label={`Manpower for ${group.displayDate}`}
+                                  className="w-24 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() =>
+                                    handleSaveDateManpower(
+                                      group.date,
+                                      group.displayDate,
+                                      group.entries
+                                    )
+                                  }
+                                  className="h-8 px-3 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold cursor-pointer disabled:opacity-60 transition-colors"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingManpowerDate(null);
+                                    setEditingManpowerValue('');
+                                  }}
+                                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#475569] cursor-pointer transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStartEditDateManpower(group.date, group.dayManpower)
+                                }
+                                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] cursor-pointer transition-colors"
+                              >
+                                <Edit3 className="w-3 h-3 text-[#EA580C]" />
+                                {group.dayManpower !== null ? 'Edit Manpower' : 'Set Manpower'}
+                              </button>
+                            )}
+                          </div>
+
                           {group.entries.map((log) => (
                             <div
                               key={log.id}
@@ -2773,31 +2957,59 @@ export function ProductionView({
             </div>
 
             <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#334155] mb-1.5">DATE *</label>
-                  <input
-                    type="date"
-                    required
-                    value={logDate}
-                    onChange={(e) => setLogDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
-                  />
+              <div>
+                <label className="block text-xs font-bold text-[#334155] mb-1.5">DATE *</label>
+                <input
+                  type="date"
+                  required
+                  value={logDate}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setLogDate(nextDate);
+                    const saved = workerManpowerByDate.get(nextDate);
+                    setLogManpower(saved !== undefined ? formatParsedQty(saved) : '');
+                  }}
+                  className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                />
+              </div>
+
+              <div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#334155] mb-1.5">
+                      UNITS PRODUCED *
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      required
+                      value={logUnits}
+                      onChange={(e) => setLogUnits(e.target.value)}
+                      className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#334155] mb-1.5">
+                      DATE MANPOWER
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      step="any"
+                      value={logManpower}
+                      onChange={(e) => setLogManpower(e.target.value)}
+                      placeholder="e.g. 5"
+                      className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                    UNITS PRODUCED *
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000}
-                    required
-                    value={logUnits}
-                    onChange={(e) => setLogUnits(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
-                  />
-                </div>
+                <p className="text-[11px] text-[#64748B] mt-1.5">
+                  {selectedLogDateSavedManpower !== null
+                    ? `Saved headcount for ${formatDisplayDate(logDate)}: ${formatParsedQty(selectedLogDateSavedManpower)} · Applies to this date only (not summed across items).`
+                    : 'Total people working on this date (recorded date-wise, not summed per item).'}
+                </p>
               </div>
 
               <div>

@@ -436,6 +436,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       date: String(d.date ?? ''),
       units: typeof d.units === 'number' ? d.units : 0,
       itemBreakdown: String(d.itemBreakdown ?? ''),
+      manpower:
+        typeof d.manpower === 'number' && Number.isFinite(d.manpower) && d.manpower > 0
+          ? d.manpower
+          : undefined,
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
@@ -857,26 +861,54 @@ export async function deleteWorkerWithLogs(workerId: string, logIds: string[]): 
   }
 }
 
+function sanitizeManpower(manpower?: number): number | undefined {
+  if (typeof manpower !== 'number' || !Number.isFinite(manpower) || manpower <= 0) {
+    return undefined;
+  }
+  const rounded = Math.round(manpower * 100) / 100;
+  return rounded > 0 ? Math.min(1000, rounded) : undefined;
+}
+
 export async function addAssemblyLog(
   uid: string,
   workerId: string,
   date: string,
   units: number,
-  itemBreakdown: string
+  itemBreakdown: string,
+  manpower?: number,
+  syncSameDateLogIds?: string[]
 ): Promise<void> {
   const id = makeDocId('alog');
   const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${id}`;
+  const cleanManpower = sanitizeManpower(manpower);
+  const idsToSync = cleanManpower !== undefined && syncSameDateLogIds ? syncSameDateLogIds : [];
   try {
-    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', id), {
+    const newDocData = {
       workspaceId: WORKSPACE_ID,
       workerId,
       date: sanitizeDate(date),
       units: Math.max(0, Math.min(100000, Math.floor(units))),
       itemBreakdown: clampString(itemBreakdown, 300),
+      ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    if (idsToSync.length > 0 && cleanManpower !== undefined) {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', id), newDocData);
+      idsToSync.forEach((existingId) => {
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', existingId), {
+          manpower: cleanManpower,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+      return;
+    }
+
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', id), newDocData);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -901,10 +933,14 @@ export async function addSolidwoodAssemblyLogWithStockSync(
   units: number,
   itemBreakdown: string,
   matchedStockItem: StockItem,
-  actorEmail: string
+  actorEmail: string,
+  manpower?: number,
+  syncSameDateLogIds?: string[]
 ): Promise<SolidwoodStockSyncResult> {
   const cleanDate = sanitizeDate(date);
   const cleanUnits = Math.max(0, Math.min(100000, Math.floor(units)));
+  const cleanManpower = sanitizeManpower(manpower);
+  const idsToSync = cleanManpower !== undefined && syncSameDateLogIds ? syncSameDateLogIds : [];
   const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
   const nextQty = Math.min(1000000, previousQty + cleanUnits);
   const addedQty = Math.max(0, nextQty - previousQty);
@@ -921,10 +957,20 @@ export async function addSolidwoodAssemblyLogWithStockSync(
       date: cleanDate,
       units: cleanUnits,
       itemBreakdown: clampString(itemBreakdown, 300),
+      ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+
+    if (idsToSync.length > 0 && cleanManpower !== undefined) {
+      idsToSync.forEach((existingId) => {
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', existingId), {
+          manpower: cleanManpower,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    }
 
     if (addedQty >= 1) {
       const slogId = makeDocId('slog');
@@ -958,6 +1004,27 @@ export async function addSolidwoodAssemblyLogWithStockSync(
     return { previousQty, newQty: nextQty, addedQty };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateAssemblyDateManpower(
+  logIds: string[],
+  manpower?: number
+): Promise<void> {
+  if (logIds.length === 0) return;
+  const cleanManpower = sanitizeManpower(manpower);
+  const path = `workspaces/${WORKSPACE_ID}/assemblyLogs/${logIds[0]}`;
+  try {
+    const batch = writeBatch(db);
+    logIds.forEach((logId) => {
+      batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', logId), {
+        manpower: cleanManpower !== undefined ? cleanManpower : deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
