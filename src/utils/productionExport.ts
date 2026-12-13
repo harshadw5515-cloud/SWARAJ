@@ -1,11 +1,22 @@
 import {
   getDivisionLabel,
+  getSpecialParticleMachineKind,
   type AssemblyLog,
   type MachineItem,
   type MachineNote,
   type ProductionDivision,
   type WorkerItem,
 } from '../types';
+
+export const EDGE_BANDING_SUB_MACHINES = ['Machine 1', 'Machine 2', 'Machine 3'] as const;
+export type EdgeBandingSubMachine = (typeof EDGE_BANDING_SUB_MACHINES)[number];
+
+export interface EdgeBandingMachineBreakdown {
+  byMachine: Record<EdgeBandingSubMachine, number>;
+  unassignedQty: number;
+  totalQty: number;
+  hasMachineBreakdown: boolean;
+}
 
 export interface ParsedNoteLine {
   rawLine: string;
@@ -126,6 +137,107 @@ export function sumMachineNotesQuantities(notes: MachineNote[]): {
   };
 }
 
+/**
+ * Extracts `Machine 1`, `Machine 2`, or `Machine 3` from the start of an Edge Banding note line.
+ * Supports prefixes like "Machine 1 | ...", "Machine 2 = 85", "M1 - ...", "EB 3 | ...".
+ */
+export function parseEdgeBandingSubMachine(line: string): EdgeBandingSubMachine | null {
+  const cleaned = (line || '').replace(/^\s*\*\s*/, '').trim();
+  if (!cleaned) return null;
+  const match = /^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)([123])(?=$|[\s|:\-=,/])/i.exec(
+    cleaned
+  );
+  if (!match) return null;
+  if (match[1] === '1') return 'Machine 1';
+  if (match[1] === '2') return 'Machine 2';
+  if (match[1] === '3') return 'Machine 3';
+  return null;
+}
+
+function roundQty(val: number): number {
+  return Math.round(val * 1000) / 1000;
+}
+
+export function createEmptyEdgeBandingBreakdown(): EdgeBandingMachineBreakdown {
+  return {
+    byMachine: {
+      'Machine 1': 0,
+      'Machine 2': 0,
+      'Machine 3': 0,
+    },
+    unassignedQty: 0,
+    totalQty: 0,
+    hasMachineBreakdown: false,
+  };
+}
+
+/**
+ * Computes separate Running Meter totals for Machine 1, Machine 2, and Machine 3 plus combined total.
+ */
+export function summarizeEdgeBandingLines(
+  lines: Array<{ text: string; qty: number | null }>
+): EdgeBandingMachineBreakdown {
+  const result = createEmptyEdgeBandingBreakdown();
+
+  for (const line of lines) {
+    const subMachine = parseEdgeBandingSubMachine(line.text);
+    const qty = typeof line.qty === 'number' && Number.isFinite(line.qty) ? line.qty : 0;
+
+    if (subMachine) {
+      result.hasMachineBreakdown = true;
+      result.byMachine[subMachine] = roundQty(result.byMachine[subMachine] + qty);
+      result.totalQty = roundQty(result.totalQty + qty);
+    } else if (line.qty !== null && Number.isFinite(line.qty)) {
+      result.unassignedQty = roundQty(result.unassignedQty + qty);
+      result.totalQty = roundQty(result.totalQty + qty);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Aggregates Edge Banding Machine 1 / 2 / 3 Running Meter breakdown across multiple MachineNote docs.
+ */
+export function summarizeEdgeBandingNotes(notes: MachineNote[]): EdgeBandingMachineBreakdown {
+  const flatLines: Array<{ text: string; qty: number | null }> = [];
+  for (const n of notes) {
+    const parsed = parseNoteQuantities(n.note);
+    for (const line of parsed.lines) {
+      flatLines.push({ text: line.cleanLine, qty: line.parsedQty });
+    }
+  }
+  return summarizeEdgeBandingLines(flatLines);
+}
+
+export function mergeEdgeBandingBreakdowns(
+  breakdowns: Array<EdgeBandingMachineBreakdown | null | undefined>
+): EdgeBandingMachineBreakdown {
+  const merged = createEmptyEdgeBandingBreakdown();
+  for (const b of breakdowns) {
+    if (!b) continue;
+    if (b.hasMachineBreakdown) merged.hasMachineBreakdown = true;
+    for (const key of EDGE_BANDING_SUB_MACHINES) {
+      merged.byMachine[key] = roundQty(merged.byMachine[key] + b.byMachine[key]);
+    }
+    merged.unassignedQty = roundQty(merged.unassignedQty + b.unassignedQty);
+    merged.totalQty = roundQty(merged.totalQty + b.totalQty);
+  }
+  return merged;
+}
+
+export function formatEdgeBandingBreakdownInline(
+  breakdown: EdgeBandingMachineBreakdown
+): string {
+  const parts = EDGE_BANDING_SUB_MACHINES.map(
+    (m) => `${m}: ${formatParsedQty(breakdown.byMachine[m])} R.Mtr`
+  );
+  if (breakdown.unassignedQty > 0) {
+    parts.push(`Other: ${formatParsedQty(breakdown.unassignedQty)} R.Mtr`);
+  }
+  return parts.join(' | ');
+}
+
 export interface ProductionExportItemLine {
   sr: number;
   itemNote: string;
@@ -139,6 +251,8 @@ export interface ProductionDateBlock {
   unit: string;
   category: string;
   isAssemblyBlock: boolean;
+  isEdgeBandingBlock: boolean;
+  edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
   dayManpower: number | null;
   machineOrOperator: string;
   operatorNames: string[];
@@ -161,6 +275,8 @@ export interface ProductionEntityGroup {
   unit: string;
   category: string;
   machineOrOperator: string;
+  isEdgeBandingGroup: boolean;
+  edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
   blocks: ProductionDateBlock[];
   totalItemsCount: number;
   totalQty: number;
@@ -180,6 +296,7 @@ export interface ProductionExportReport {
   blocks: ProductionDateBlock[];
   entityGroups: ProductionEntityGroup[];
   dailySummary: ProductionDailySummaryRow[];
+  edgeBandingSummary: EdgeBandingMachineBreakdown | null;
   totalItemCount: number;
   uniqueDatesCount: number;
   totalQty: number;
@@ -355,6 +472,7 @@ export function buildProductionExportReport(params: {
     unit: string;
     category: string;
     machineOrOperator: string;
+    isEdgeBanding: boolean;
     operatorNames: string[];
     dayManpower: number | null;
     dayManpowerUpdatedAtMs: number;
@@ -391,6 +509,7 @@ export function buildProductionExportReport(params: {
       if (!machine) continue;
 
       const parsed = parseNoteQuantities(note.note);
+      const isEdgeBanding = getSpecialParticleMachineKind(machine) === 'edge-banding';
       const entityKey = `M|${machine.division}|${machine.id}`;
       const bucketKey = `${entityKey}|${note.date}`;
       let bucket = buckets.get(bucketKey);
@@ -401,6 +520,7 @@ export function buildProductionExportReport(params: {
           unit: getDivisionLabel(machine.division),
           category: machine.type,
           machineOrOperator: machine.name,
+          isEdgeBanding,
           operatorNames: [],
           dayManpower: null,
           dayManpowerUpdatedAtMs: -1,
@@ -474,6 +594,7 @@ export function buildProductionExportReport(params: {
           unit: getDivisionLabel(worker.division),
           category: 'Assembly',
           machineOrOperator: worker.name,
+          isEdgeBanding: false,
           operatorNames: [],
           dayManpower: null,
           dayManpowerUpdatedAtMs: -1,
@@ -570,12 +691,20 @@ export function buildProductionExportReport(params: {
       });
     }
 
+    const edgeBandingBreakdown = bucket.isEdgeBanding
+      ? summarizeEdgeBandingLines(
+          numberedLines.map((line) => ({ text: line.itemNote, qty: line.qty }))
+        )
+      : null;
+
     const dateBlock: ProductionDateBlock = {
       isoDate: bucket.isoDate,
       displayDate,
       unit: bucket.unit,
       category: bucket.category,
       isAssemblyBlock: bucket.category === 'Assembly',
+      isEdgeBandingBlock: bucket.isEdgeBanding,
+      edgeBandingBreakdown,
       dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
       operatorNames: bucket.operatorNames,
@@ -592,6 +721,8 @@ export function buildProductionExportReport(params: {
         unit: bucket.unit,
         category: bucket.category,
         machineOrOperator: bucket.machineOrOperator,
+        isEdgeBandingGroup: bucket.isEdgeBanding,
+        edgeBandingBreakdown: null,
         blocks: [],
         totalItemsCount: 0,
         totalQty: 0,
@@ -607,7 +738,24 @@ export function buildProductionExportReport(params: {
     }
   }
 
-  const entityGroups = Array.from(entityGroupMap.values());
+  const entityGroups = Array.from(entityGroupMap.values()).map((group) => {
+    if (!group.isEdgeBandingGroup) return group;
+    const merged = mergeEdgeBandingBreakdowns(group.blocks.map((b) => b.edgeBandingBreakdown));
+    return {
+      ...group,
+      edgeBandingBreakdown: merged.hasMachineBreakdown ? merged : null,
+    };
+  });
+
+  const edgeBandingBlocks = blocks.filter((b) => b.isEdgeBandingBlock);
+  const mergedReportEdgeBanding =
+    !isMultiEntity && edgeBandingBlocks.length > 0
+      ? mergeEdgeBandingBreakdowns(edgeBandingBlocks.map((b) => b.edgeBandingBreakdown))
+      : null;
+  const edgeBandingSummary =
+    mergedReportEdgeBanding && mergedReportEdgeBanding.hasMachineBreakdown
+      ? mergedReportEdgeBanding
+      : null;
 
   const dailySummary = Array.from(dailySummaryMap.values()).sort((a, b) =>
     a.isoDate.localeCompare(b.isoDate)
@@ -631,6 +779,7 @@ export function buildProductionExportReport(params: {
     blocks,
     entityGroups,
     dailySummary,
+    edgeBandingSummary,
     totalItemCount,
     uniqueDatesCount: dailySummary.length,
     totalQty: Math.round(totalQty * 1000) / 1000,
@@ -688,8 +837,16 @@ export function downloadProductionCsv(
   filenameSlug: string,
   filter: DateRangeFilter
 ): string {
-  const { metadata, blocks, entityGroups, dailySummary, totalItemCount, totalQty, hasAnyQty } =
-    report;
+  const {
+    metadata,
+    blocks,
+    entityGroups,
+    dailySummary,
+    edgeBandingSummary,
+    totalItemCount,
+    totalQty,
+    hasAnyQty,
+  } = report;
   const csvLines: string[] = [];
 
   // 1. Top Report Summary Header
@@ -707,6 +864,13 @@ export function downloadProductionCsv(
     }
     if (block.isAssemblyBlock && block.dayManpower !== null) {
       csvLines.push(escapeCsvCell(`Manpower: ${formatParsedQty(block.dayManpower)}`));
+    }
+    if (block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown) {
+      csvLines.push(
+        escapeCsvCell(
+          `Machine Breakdown: ${formatEdgeBandingBreakdownInline(block.edgeBandingBreakdown)}`
+        )
+      );
     }
     if (block.isAssemblyBlock) {
       csvLines.push(
@@ -733,7 +897,7 @@ export function downloadProductionCsv(
         formatCsvRow([
           { value: 'Sr.' },
           { value: 'ITEM / NOTE' },
-          { value: 'QTY' },
+          { value: block.isEdgeBandingBlock ? 'QTY (R.Mtr)' : 'QTY' },
         ])
       );
 
@@ -751,7 +915,7 @@ export function downloadProductionCsv(
     csvLines.push(
       formatCsvRow([
         { value: '' },
-        { value: 'Day Total' },
+        { value: block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total' },
         { value: `Items: ${block.lines.length}` },
         {
           value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
@@ -778,10 +942,24 @@ export function downloadProductionCsv(
         pushDateBlock(block);
       });
 
+      if (group.isEdgeBandingGroup && group.edgeBandingBreakdown?.hasMachineBreakdown) {
+        csvLines.push(
+          escapeCsvCell(
+            `Edge Banding Machine Totals: ${formatEdgeBandingBreakdownInline(
+              group.edgeBandingBreakdown
+            )}`
+          )
+        );
+      }
+
       csvLines.push(
         formatCsvRow([
           { value: '' },
-          { value: `Subtotal (${group.machineOrOperator})` },
+          {
+            value: group.isEdgeBandingGroup
+              ? `Subtotal (${group.machineOrOperator} - R.Mtr)`
+              : `Subtotal (${group.machineOrOperator})`,
+          },
           { value: `Items: ${group.totalItemsCount}` },
           {
             value: group.hasAnyQty ? formatParsedQty(group.totalQty) : '0',
@@ -795,6 +973,40 @@ export function downloadProductionCsv(
     blocks.forEach((block) => {
       pushDateBlock(block);
     });
+  }
+
+  // Optional Edge Banding Machine Summary (Machine 1 / 2 / 3) before DAY-WISE SUMMARY
+  if (edgeBandingSummary?.hasMachineBreakdown) {
+    csvLines.push(escapeCsvCell('EDGE BANDING MACHINE SUMMARY (R.Mtr)'));
+    csvLines.push(
+      formatCsvRow([
+        { value: 'Machine' },
+        { value: 'Running Meter (R.Mtr)' },
+      ])
+    );
+    EDGE_BANDING_SUB_MACHINES.forEach((subMachine) => {
+      csvLines.push(
+        formatCsvRow([
+          { value: subMachine },
+          { value: formatParsedQty(edgeBandingSummary.byMachine[subMachine]), isNumeric: true },
+        ])
+      );
+    });
+    if (edgeBandingSummary.unassignedQty > 0) {
+      csvLines.push(
+        formatCsvRow([
+          { value: 'Other / Untagged' },
+          { value: formatParsedQty(edgeBandingSummary.unassignedQty), isNumeric: true },
+        ])
+      );
+    }
+    csvLines.push(
+      formatCsvRow([
+        { value: 'Combined Total' },
+        { value: formatParsedQty(edgeBandingSummary.totalQty), isNumeric: true },
+      ])
+    );
+    csvLines.push('');
   }
 
   // 3. Day-wise Summary / Comparison Section followed by Grand Total

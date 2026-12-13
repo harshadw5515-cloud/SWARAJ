@@ -14,6 +14,7 @@ import {
   enableNetwork,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
   memoryLocalCache,
@@ -34,6 +35,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   buildFabricSummary,
   canModifyExistingOrder,
+  formatTodayDate,
   isPhotoRequiredForTransition,
   normalizeFabricValue,
   type AssemblyLog,
@@ -704,7 +706,7 @@ const DEFAULT_PARTICLE_MACHINES: ReadonlyArray<{
     name: 'Edge Banding',
     normalizedNames: ['edge banding', 'edgebanding'],
     type: 'Machine',
-    description: 'Running meter (R.Mtr) edge banding log',
+    description: 'Machine 1, 2 & 3 · Running meter (R.Mtr) log',
   },
   {
     id: 'mach_particle_beam_saw',
@@ -714,6 +716,30 @@ const DEFAULT_PARTICLE_MACHINES: ReadonlyArray<{
     description: 'Plain sheet cutting · Size, mm & sheets cut log',
   },
 ];
+
+function detectSeparateEdgeBandingSlot(name: string): 'Machine 1' | 'Machine 2' | 'Machine 3' | null {
+  const normalized = (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const match =
+    /^edge\s*banding(?:\s*[-:·/]?\s*(?:machine\s*|eb\s*|m)?)([123])$/i.exec(normalized);
+  if (!match) return null;
+  if (match[1] === '1') return 'Machine 1';
+  if (match[1] === '2') return 'Machine 2';
+  if (match[1] === '3') return 'Machine 3';
+  return null;
+}
+
+function tagMigratedEdgeBandingNote(noteText: string, subMachine: 'Machine 1' | 'Machine 2' | 'Machine 3'): string {
+  const lines = (noteText || '').split(/\r?\n/);
+  const tagged = lines.map((raw) => {
+    const stripped = raw.replace(/^\s*\*\s*/, '').trim();
+    if (!stripped) return '';
+    if (/^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)[123](?=$|[\s|:\-=,/])/i.test(stripped)) {
+      return `* ${stripped}`;
+    }
+    return `* ${subMachine} | ${stripped}`;
+  }).filter(Boolean);
+  return clampString(tagged.join('\n') || `* ${subMachine}`, 2000);
+}
 
 export async function ensureDefaultParticleMachines(
   uid: string,
@@ -731,7 +757,15 @@ export async function ensureDefaultParticleMachines(
       !spec.normalizedNames.some((n) => existingNames.has(n))
   );
 
-  if (missing.length === 0) return;
+  // Also detect any separate Edge Banding 1/2/3 cards that should be consolidated into the single Edge Banding card
+  const separateEdgeBandingCards = particleMachines
+    .map((machine) => ({ machine, slot: detectSeparateEdgeBandingSlot(machine.name) }))
+    .filter(
+      (entry): entry is { machine: MachineItem; slot: 'Machine 1' | 'Machine 2' | 'Machine 3' } =>
+        entry.slot !== null
+    );
+
+  if (missing.length === 0 && separateEdgeBandingCards.length === 0) return;
 
   try {
     const toCreate: typeof missing = [];
@@ -743,28 +777,73 @@ export async function ensureDefaultParticleMachines(
       }
     }
 
-    if (toCreate.length === 0) return;
-
-    const batch = writeBatch(db);
-    toCreate.forEach((spec) => {
-      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'machines', spec.id), {
-        workspaceId: WORKSPACE_ID,
-        division: 'Particle',
-        name: spec.name,
-        type: spec.type,
-        description: spec.description,
-        createdByUid: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+    if (toCreate.length > 0) {
+      const batch = writeBatch(db);
+      toCreate.forEach((spec) => {
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'machines', spec.id), {
+          workspaceId: WORKSPACE_ID,
+          division: 'Particle',
+          name: spec.name,
+          type: spec.type,
+          description: spec.description,
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       });
-    });
-    await batch.commit();
+      await batch.commit();
+    }
+
+    if (separateEdgeBandingCards.length > 0) {
+      const canonicalEdgeBanding = particleMachines.find((m) => {
+        const norm = m.name.trim().toLowerCase().replace(/\s+/g, ' ');
+        return m.id === 'mach_particle_edge_banding' || norm === 'edge banding' || norm === 'edgebanding';
+      });
+      const targetMachineId = canonicalEdgeBanding?.id || 'mach_particle_edge_banding';
+
+      const batch = writeBatch(db);
+      for (const { machine, slot } of separateEdgeBandingCards) {
+        if (machine.id === targetMachineId) continue;
+        const notesSnap = await getDocs(
+          query(
+            collection(db, 'workspaces', WORKSPACE_ID, 'machineNotes'),
+            where('machineId', '==', machine.id)
+          )
+        );
+        notesSnap.docs.forEach((noteDoc) => {
+          const data = noteDoc.data() as Record<string, unknown>;
+          const migratedNoteText = tagMigratedEdgeBandingNote(
+            typeof data.note === 'string' ? data.note : '',
+            slot
+          );
+          const cleanOperator =
+            typeof data.operatorName === 'string' ? clampString(data.operatorName, 100) : '';
+          const newId = makeDocId('mnote');
+          const newPayload: Record<string, unknown> = {
+            workspaceId: WORKSPACE_ID,
+            machineId: targetMachineId,
+            date: typeof data.date === 'string' ? data.date : formatTodayDate(),
+            note: migratedNoteText,
+            createdByUid: typeof data.createdByUid === 'string' ? data.createdByUid : uid,
+            createdAt: data.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (cleanOperator) {
+            newPayload.operatorName = cleanOperator;
+          }
+          batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', newId), newPayload);
+          batch.delete(noteDoc.ref);
+        });
+        batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'machines', machine.id));
+      }
+      await batch.commit();
+    }
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
       console.warn('Firestore momentarily offline while ensuring default Particle machines.');
       return;
     }
-    console.warn('Could not auto-create default Particle machines:', error);
+    console.warn('Could not auto-create or consolidate default Particle machines:', error);
   }
 }
 

@@ -1,8 +1,11 @@
 import { jsPDF } from 'jspdf';
 import {
+  EDGE_BANDING_SUB_MACHINES,
+  formatEdgeBandingBreakdownInline,
   formatParsedQty,
   sanitizeFilenameSegment,
   type DateRangeFilter,
+  type EdgeBandingMachineBreakdown,
   type ProductionExportReport,
 } from './productionExport';
 
@@ -99,8 +102,16 @@ export async function downloadProductionPdf(
   filenameSlug: string,
   filter: DateRangeFilter
 ): Promise<string> {
-  const { metadata, blocks, entityGroups, dailySummary, totalItemCount, totalQty, hasAnyQty } =
-    report;
+  const {
+    metadata,
+    blocks,
+    entityGroups,
+    dailySummary,
+    edgeBandingSummary,
+    totalItemCount,
+    totalQty,
+    hasAnyQty,
+  } = report;
 
   const pdf = new jsPDF({
     orientation: 'portrait',
@@ -300,7 +311,7 @@ export async function downloadProductionPdf(
     y += dateBarH;
   };
 
-  const drawBlockTableHeader = (isAssembly: boolean) => {
+  const drawBlockTableHeader = (isAssembly: boolean, isEdgeBanding = false) => {
     pdf.setFillColor(...DARK_HEADER);
     pdf.setDrawColor(...INK);
     pdf.setLineWidth(0.35);
@@ -323,9 +334,30 @@ export async function downloadProductionPdf(
     if (isAssembly) {
       pdf.text('SIZE', colSizeX + colSizeW / 2, y + 4.6, { align: 'center' });
     }
-    pdf.text('QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
+    pdf.text(isEdgeBanding ? 'R.MTR' : 'QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
 
     y += tableHeaderH;
+  };
+
+  const edgeBreakdownStripH = 6.2;
+  const drawEdgeBandingBreakdownStrip = (
+    breakdown: EdgeBandingMachineBreakdown,
+    prefixLabel = 'Machines'
+  ) => {
+    pdf.setFillColor(...WHITE);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, edgeBreakdownStripH, 'FD');
+
+    const textLine = toPdfSafeText(
+      `${prefixLabel}: ${formatEdgeBandingBreakdownInline(breakdown)}`
+    );
+    pdf.setTextColor(...SLATE_700);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    pdf.text(textLine, marginX + 3, y + 4.2);
+
+    y += edgeBreakdownStripH;
   };
 
   const measureBlockLines = (block: (typeof blocks)[number]) => {
@@ -379,7 +411,7 @@ export async function downloadProductionPdf(
     }
 
     drawDateBar(block.displayDate, dateRightHint, false);
-    drawBlockTableHeader(block.isAssemblyBlock);
+    drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
 
     measuredLines.forEach((item, rowIdx) => {
       // Prevent mid-row splits across pages
@@ -391,7 +423,7 @@ export async function downloadProductionPdf(
         pdf.addPage();
         y = marginTop;
         drawDateBar(block.displayDate, continuationHint, true);
-        drawBlockTableHeader(block.isAssemblyBlock);
+        drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
       }
 
       // Row background fill
@@ -452,8 +484,12 @@ export async function downloadProductionPdf(
       y += item.rowH;
     });
 
-    // Bottom Highlighted Day Total Row
-    if (y + dayTotalRowH > maxY) {
+    // Bottom Highlighted Day Total Row (+ optional Edge Banding Machine 1/2/3 breakdown strip)
+    const hasEbStrip = Boolean(
+      block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown
+    );
+    const totalFooterNeededH = dayTotalRowH + (hasEbStrip ? edgeBreakdownStripH : 0);
+    if (y + totalFooterNeededH > maxY) {
       pdf.setDrawColor(...INK);
       pdf.setLineWidth(0.35);
       pdf.line(marginX, y, marginX + contentW, y);
@@ -461,7 +497,7 @@ export async function downloadProductionPdf(
       pdf.addPage();
       y = marginTop;
       drawDateBar(block.displayDate, continuationHint, true);
-      drawBlockTableHeader(block.isAssemblyBlock);
+      drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
     }
 
     pdf.setFillColor(...SHADE_HEADER);
@@ -480,7 +516,7 @@ export async function downloadProductionPdf(
     pdf.setTextColor(...INK);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.8);
-    pdf.text('Day Total', colNoteX + 3, y + 5.1);
+    pdf.text(block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total', colNoteX + 3, y + 5.1);
 
     pdf.setTextColor(...SLATE_600);
     pdf.setFont('helvetica', 'bold');
@@ -493,7 +529,13 @@ export async function downloadProductionPdf(
     pdf.setFontSize(9.6);
     pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
 
-    y += dayTotalRowH + gapAfterBlockMm;
+    y += dayTotalRowH;
+
+    if (hasEbStrip && block.edgeBandingBreakdown) {
+      drawEdgeBandingBreakdownStrip(block.edgeBandingBreakdown, 'Day Breakdown');
+    }
+
+    y += gapAfterBlockMm;
   };
 
   if (metadata.isMultiEntity) {
@@ -528,8 +570,11 @@ export async function downloadProductionPdf(
         );
       });
 
-      // Clean Machine / Worker Subtotal Bar
-      if (y + entitySubtotalRowH > maxY) {
+      // Clean Machine / Worker Subtotal Bar (+ optional Edge Banding Machine 1/2/3 breakdown)
+      const hasGroupEbStrip = Boolean(
+        group.isEdgeBandingGroup && group.edgeBandingBreakdown?.hasMachineBreakdown
+      );
+      if (y + entitySubtotalRowH + (hasGroupEbStrip ? edgeBreakdownStripH : 0) > maxY) {
         pdf.addPage();
         y = marginTop;
       }
@@ -547,7 +592,11 @@ export async function downloadProductionPdf(
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(8.8);
       pdf.text(
-        toPdfSafeText(`Subtotal - ${group.machineOrOperator}`),
+        toPdfSafeText(
+          group.isEdgeBandingGroup
+            ? `Subtotal - ${group.machineOrOperator} (R.Mtr)`
+            : `Subtotal - ${group.machineOrOperator}`
+        ),
         marginX + 3.5,
         y + 5.2
       );
@@ -574,12 +623,75 @@ export async function downloadProductionPdf(
         { align: 'center' }
       );
 
-      y += entitySubtotalRowH + 6.5;
+      y += entitySubtotalRowH;
+
+      if (hasGroupEbStrip && group.edgeBandingBreakdown) {
+        drawEdgeBandingBreakdownStrip(group.edgeBandingBreakdown, 'Edge Banding Totals');
+      }
+
+      y += 6.5;
     });
   } else {
     blocks.forEach((block) => {
       renderDateBlock(block, null, 5.0);
     });
+  }
+
+  // =========================================================================
+  // 2B. EDGE BANDING MACHINE SUMMARY (Machine 1 / 2 / 3) FOR SINGLE EXPORT
+  // =========================================================================
+  if (edgeBandingSummary?.hasMachineBreakdown) {
+    const ebCards: Array<{ label: string; value: string; highlight?: boolean }> = [
+      ...EDGE_BANDING_SUB_MACHINES.map((m) => ({
+        label: m,
+        value: `${formatParsedQty(edgeBandingSummary.byMachine[m])} R.Mtr`,
+      })),
+    ];
+    if (edgeBandingSummary.unassignedQty > 0) {
+      ebCards.push({
+        label: 'Other',
+        value: `${formatParsedQty(edgeBandingSummary.unassignedQty)} R.Mtr`,
+      });
+    }
+    ebCards.push({
+      label: 'Combined Total',
+      value: `${formatParsedQty(edgeBandingSummary.totalQty)} R.Mtr`,
+      highlight: true,
+    });
+
+    const ebTitleH = 6.2;
+    const ebBoxH = 12.6;
+    if (y + ebTitleH + ebBoxH + 4 > maxY) {
+      pdf.addPage();
+      y = marginTop;
+    }
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9.2);
+    pdf.text('EDGE BANDING MACHINE SUMMARY (R.Mtr)', marginX, y + 4.3);
+    y += ebTitleH;
+
+    const cellW = contentW / ebCards.length;
+    ebCards.forEach((card, idx) => {
+      const cellX = marginX + idx * cellW;
+      pdf.setFillColor(...(card.highlight ? ORANGE_TINT : WHITE));
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.rect(cellX, y, cellW, ebBoxH, 'FD');
+
+      pdf.setTextColor(...(card.highlight ? ORANGE_ACCENT : SLATE_600));
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.6);
+      pdf.text(card.label.toUpperCase(), cellX + cellW / 2, y + 4.6, { align: 'center' });
+
+      pdf.setTextColor(...(card.highlight ? ORANGE_ACCENT : INK));
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.6);
+      pdf.text(card.value, cellX + cellW / 2, y + 10.0, { align: 'center' });
+    });
+
+    y += ebBoxH + 5.5;
   }
 
   // =========================================================================
