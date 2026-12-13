@@ -35,6 +35,7 @@ import {
 import {
   canManageProduction,
   formatTodayDate,
+  getDivisionLabel,
   getSpecialParticleMachineKind,
   type AssemblyLog,
   type FactorySession,
@@ -195,6 +196,7 @@ export function ProductionView({
   const [saving, setSaving] = useState(false);
 
   const canEdit = canManageProduction(session.role);
+  const activeDivisionLabel = getDivisionLabel(activeDivision);
 
   useEffect(() => {
     setShowAddMachine(false);
@@ -645,7 +647,7 @@ export function ProductionView({
       setMachDesc('');
       setMachType('Machine');
       setShowAddMachine(false);
-      onSuccess(`${machType} added to ${targetDivision}.`);
+      onSuccess(`${machType} added to ${getDivisionLabel(targetDivision)}.`);
     } finally {
       setSaving(false);
     }
@@ -857,7 +859,7 @@ export function ProductionView({
       setWorkerName('');
       setWorkerRoleNote('');
       setShowAddWorker(false);
-      onSuccess(`${activeDivision} assembly worker added.`);
+      onSuccess(`${getDivisionLabel(activeDivision)} assembly worker added.`);
     } finally {
       setSaving(false);
     }
@@ -1007,24 +1009,24 @@ export function ProductionView({
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] truncate">
               {subView === 'divisions' && 'Production'}
-              {subView === 'division-home' && `${activeDivision} Production`}
-              {subView === 'machines' && `${activeDivision} · Machine / Operator`}
+              {subView === 'division-home' && `${activeDivisionLabel} Production`}
+              {subView === 'machines' && `${activeDivisionLabel} · Machine / Operator`}
               {subView === 'machine-notes' && (selectedMachine?.name || 'Notes')}
-              {subView === 'assembly' && `${activeDivision} · Assembly`}
+              {subView === 'assembly' && `${activeDivisionLabel} · Assembly`}
               {subView === 'worker-logs' && (selectedWorker?.name || 'Worker Output')}
             </h1>
             <p className="text-xs text-[#475569] truncate mt-0.5">
               {subView === 'divisions' && 'Select a production division'}
               {subView === 'division-home' &&
-                `Manage machines, operators, and assembly for ${activeDivision}`}
+                `Manage machines, operators, and assembly for ${activeDivisionLabel}`}
               {subView === 'machines' &&
-                `${divisionMachines.length} registered machines & operators in ${activeDivision}`}
+                `${divisionMachines.length} registered machines & operators in ${activeDivisionLabel}`}
               {subView === 'machine-notes' &&
-                `${activeDivision || ''} · ${selectedMachine?.type || ''} · Date-wise production notes`}
+                `${activeDivisionLabel} · ${selectedMachine?.type || ''} · Date-wise production notes`}
               {subView === 'assembly' &&
-                `${divisionWorkers.length} assembly worker${divisionWorkers.length === 1 ? '' : 's'} in ${activeDivision}`}
+                `${divisionWorkers.length} assembly worker${divisionWorkers.length === 1 ? '' : 's'} in ${activeDivisionLabel}`}
               {subView === 'worker-logs' &&
-                `${activeDivision || ''} · Date-wise output & item breakdown`}
+                `${activeDivisionLabel} · Date-wise output & item breakdown`}
             </p>
           </div>
         </div>
@@ -1041,8 +1043,8 @@ export function ProductionView({
           {subView === 'division-home' &&
             activeDivision &&
             renderExportButtons({
-              title: `${activeDivision} Unit · All Machines & Assembly`,
-              filenameSlug: `${activeDivision}-Production`,
+              title: `${activeDivisionLabel} Unit · All Machines & Assembly`,
+              filenameSlug: `${activeDivisionLabel}-Production`,
               mode: 'division-all',
               division: activeDivision,
             })}
@@ -1050,8 +1052,8 @@ export function ProductionView({
           {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
             <>
               {renderExportButtons({
-                title: `${activeDivision} · All Machines & Operators`,
-                filenameSlug: `${activeDivision}-Machines`,
+                title: `${activeDivisionLabel} · All Machines & Operators`,
+                filenameSlug: `${activeDivisionLabel}-Machines`,
                 mode: 'division-machines',
                 division: activeDivision,
               })}
@@ -1072,8 +1074,8 @@ export function ProductionView({
           {subView === 'machine-notes' && selectedMachine && (
             <>
               {renderExportButtons({
-                title: `${selectedMachine.name} · ${selectedMachine.division} (${selectedMachine.type})`,
-                filenameSlug: `${selectedMachine.division}-${selectedMachine.name}`,
+                title: `${selectedMachine.name} · ${getDivisionLabel(selectedMachine.division)} (${selectedMachine.type})`,
+                filenameSlug: `${getDivisionLabel(selectedMachine.division)}-${selectedMachine.name}`,
                 mode: 'single-machine',
                 division: selectedMachine.division,
                 machineId: selectedMachine.id,
@@ -1092,8 +1094,8 @@ export function ProductionView({
           {subView === 'assembly' && activeDivision && (
             <>
               {renderExportButtons({
-                title: `${activeDivision} · All Assembly Workers`,
-                filenameSlug: `${activeDivision}-Assembly`,
+                title: `${activeDivisionLabel} · All Assembly Workers`,
+                filenameSlug: `${activeDivisionLabel}-Assembly`,
                 mode: 'division-assembly',
                 division: activeDivision,
               })}
@@ -1114,8 +1116,8 @@ export function ProductionView({
           {subView === 'worker-logs' && selectedWorker && (
             <>
               {renderExportButtons({
-                title: `${selectedWorker.name} · ${selectedWorker.division} (Assembly)`,
-                filenameSlug: `${selectedWorker.division}-${selectedWorker.name}`,
+                title: `${selectedWorker.name} · ${getDivisionLabel(selectedWorker.division)} (Assembly)`,
+                filenameSlug: `${getDivisionLabel(selectedWorker.division)}-${selectedWorker.name}`,
                 mode: 'single-worker',
                 division: selectedWorker.division,
                 workerId: selectedWorker.id,
@@ -1143,7 +1145,7 @@ export function ProductionView({
       {/* LEVEL 1: PRODUCTION MAIN SCREEN — 3 DIVISION CARDS */}
       {subView === 'divisions' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-          {/* 1. Particle */}
+          {/* 1. Panel Processing */}
           <button
             type="button"
             onClick={() => handleOpenDivision('Particle')}
@@ -1165,10 +1167,10 @@ export function ProductionView({
 
             <div>
               <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#C2410C] transition-colors">
-                Particle
+                Panel Processing
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
-                Machine / Operator &amp; Assembly floor logs for Particle board production
+                Machine / Operator &amp; Assembly floor logs for Panel Processing production
               </p>
             </div>
 
@@ -1301,7 +1303,7 @@ export function ProductionView({
                   Machine / Operator
                 </h2>
                 <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
-                  Manage {activeDivision} machines, operators, and date-wise work notes
+                  Manage {activeDivisionLabel} machines, operators, and date-wise work notes
                 </p>
                 <p className="text-xs font-semibold text-[#C2410C] mt-3 font-mono tabular-nums">
                   {divisionMachines.length} Entries · {divisionMachineNotesCount} Notes
@@ -1327,7 +1329,7 @@ export function ProductionView({
                   Assembly
                 </h2>
                 <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
-                  Track {activeDivision} assembly workers, daily unit output &amp; item breakdowns
+                  Track {activeDivisionLabel} assembly workers, daily unit output &amp; item breakdowns
                 </p>
                 <p className="text-xs font-semibold text-[#15803D] mt-3 font-mono tabular-nums">
                   {divisionWorkers.length} Workers · {divisionAssemblyUnits} Units Logged
@@ -1341,16 +1343,16 @@ export function ProductionView({
         </div>
       )}
 
-      {/* MACHINE / OPERATOR LIST (Scoped to Particle or Solidwood) */}
+      {/* MACHINE / OPERATOR LIST (Scoped to Panel Processing or Solidwood) */}
       {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
         <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
           {divisionMachines.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-sm font-semibold text-[#0F172A]">
-                No machines or operators in {activeDivision} yet
+                No machines or operators in {activeDivisionLabel} yet
               </p>
               <p className="text-xs text-[#64748B] mt-1">
-                Tap &ldquo;+ Add&rdquo; to register a {activeDivision} machine or operator.
+                Tap &ldquo;+ Add&rdquo; to register a {activeDivisionLabel} machine or operator.
               </p>
             </div>
           ) : (
@@ -1660,7 +1662,7 @@ export function ProductionView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex flex-col justify-between">
               <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
-                Total Output ({activeDivision})
+                Total Output ({activeDivisionLabel})
               </p>
               <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 text-white">
                 {divisionAssemblyUnits}
@@ -1734,10 +1736,10 @@ export function ProductionView({
             {divisionWorkers.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  No assembly workers in {activeDivision} yet
+                  No assembly workers in {activeDivisionLabel} yet
                 </p>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Tap &ldquo;+ Add&rdquo; to add a {activeDivision} assembly worker.
+                  Tap &ldquo;+ Add&rdquo; to add a {activeDivisionLabel} assembly worker.
                 </p>
               </div>
             ) : (
@@ -1936,7 +1938,7 @@ export function ProductionView({
                   Add Machine / Operator
                 </h3>
                 <p className="text-xs text-[#C2410C] font-semibold mt-0.5">
-                  Division: {activeDivision}
+                  Division: {activeDivisionLabel}
                 </p>
               </div>
               <button
@@ -2557,7 +2559,7 @@ export function ProductionView({
                   Add Assembly Worker
                 </h3>
                 <p className="text-xs text-[#15803D] font-semibold mt-0.5">
-                  Division: {activeDivision}
+                  Division: {activeDivisionLabel}
                 </p>
               </div>
               <button

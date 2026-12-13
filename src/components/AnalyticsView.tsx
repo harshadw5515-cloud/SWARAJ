@@ -44,7 +44,7 @@ interface AnalyticsViewProps {
 
 type DateFilter = 'today' | 'week' | 'month' | 'all';
 type BarChartMode = 'selected' | 'compare';
-type WorkMaterialCategory = 'Solid Wood' | 'Particle / Board' | 'Cushion / Fabric';
+type WorkMaterialCategory = 'Solid Wood' | 'Panel Processing' | 'Cushion / Fabric';
 
 const FILTER_OPTIONS: { key: DateFilter; label: string; shortLabel: string }[] = [
   { key: 'today', label: 'Today', shortLabel: 'Today' },
@@ -100,11 +100,11 @@ function classifyTextCategories(text: string): Set<WorkMaterialCategory> {
     hits.add('Solid Wood');
   }
   if (
-    /\b(particle|board|ply|plywood|mdf|hdf|prelam|laminate|mica|sunmica|veneer|wardrobe|cupboard|almirah|tv\s*unit|study\s*table|cabinet|modular|sheet)\b/.test(
+    /\b(particle|panel\s*processing|board|ply|plywood|mdf|hdf|prelam|laminate|mica|sunmica|veneer|wardrobe|cupboard|almirah|tv\s*unit|study\s*table|cabinet|modular|sheet)\b/.test(
       lower
     )
   ) {
-    hits.add('Particle / Board');
+    hits.add('Panel Processing');
   }
   if (
     /\b(cushion|fabric|foam|velvet|leather|leatherette|rexine|upholster|sofa|recliner|mattress|headboard|tufted|diwan|pouf|ottoman)\b/.test(
@@ -349,7 +349,7 @@ export function AnalyticsView({
         orderedItems: 0,
       },
       {
-        category: 'Particle / Board',
+        category: 'Panel Processing',
         division: 'Particle',
         hex: '#1E293B',
         lightHex: '#CBD5E1',
@@ -1317,7 +1317,7 @@ export function AnalyticsView({
         </div>
       </section>
 
-      {/* 3. Department & Material Breakdown Chart (Solid Wood, Particle/Board, Cushion/Fabric) */}
+      {/* 3. Department & Material Breakdown Chart (Solid Wood, Panel Processing, Cushion/Fabric) */}
       <section className="mb-6">
         <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200/85">
@@ -1326,7 +1326,7 @@ export function AnalyticsView({
                 Department &amp; Material Breakdown
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Solid Wood · Particle / Board · Cushion / Fabric output vs ordered volume
+                Solid Wood · Panel Processing · Cushion / Fabric output vs ordered volume
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-semibold text-[#475569]">

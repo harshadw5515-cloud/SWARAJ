@@ -102,7 +102,7 @@ export function DashboardView({
     {
       id: 'production',
       title: 'Production',
-      subtitle: 'Particle, Solidwood & Cushion machine and assembly floor logs',
+      subtitle: 'Panel Processing, Solidwood & Cushion machine and assembly floor logs',
       metricValue: `${machines.length + workers.length}`,
       metricLabel: 'Units & Staff',
       secondaryMeta: `${machines.length} Machines/Ops · ${workers.length} Assembly Workers`,

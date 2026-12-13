@@ -41,6 +41,14 @@ export type MachineType = 'Machine' | 'Operator';
 export type ProductionDivision = 'Particle' | 'Solidwood' | 'Cushion';
 export type MachineDivision = 'Particle' | 'Solidwood';
 
+export function getDivisionLabel(
+  division: ProductionDivision | MachineDivision | null | undefined
+): string {
+  if (!division) return '';
+  if (division === 'Particle') return 'Panel Processing';
+  return division;
+}
+
 export interface MachineItem {
   id: string;
   workspaceId: string;

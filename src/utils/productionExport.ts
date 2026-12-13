@@ -1,9 +1,10 @@
-import type {
-  AssemblyLog,
-  MachineItem,
-  MachineNote,
-  ProductionDivision,
-  WorkerItem,
+import {
+  getDivisionLabel,
+  type AssemblyLog,
+  type MachineItem,
+  type MachineNote,
+  type ProductionDivision,
+  type WorkerItem,
 } from '../types';
 
 export interface ParsedNoteLine {
@@ -225,13 +226,13 @@ function resolveReportMetadata(params: {
   const selectedMachine = scope.machineId ? machineMap.get(scope.machineId) : undefined;
   const selectedWorker = scope.workerId ? workerMap.get(scope.workerId) : undefined;
 
-  let unitLabel = 'All (Particle / Solidwood / Cushion)';
+  let unitLabel = 'All (Panel Processing / Solidwood / Cushion)';
   if (scope.mode === 'single-machine' && selectedMachine) {
-    unitLabel = selectedMachine.division;
+    unitLabel = getDivisionLabel(selectedMachine.division);
   } else if (scope.mode === 'single-worker' && selectedWorker) {
-    unitLabel = selectedWorker.division;
+    unitLabel = getDivisionLabel(selectedWorker.division);
   } else if (scope.division) {
-    unitLabel = scope.division;
+    unitLabel = getDivisionLabel(scope.division);
   }
 
   let sectionLabel = 'All';
@@ -392,7 +393,7 @@ export function buildProductionExportReport(params: {
         bucket = {
           entityKey,
           isoDate: note.date,
-          unit: machine.division,
+          unit: getDivisionLabel(machine.division),
           category: machine.type,
           machineOrOperator: machine.name,
           operatorNames: [],
@@ -463,7 +464,7 @@ export function buildProductionExportReport(params: {
         bucket = {
           entityKey,
           isoDate: log.date,
-          unit: worker.division,
+          unit: getDivisionLabel(worker.division),
           category: 'Assembly',
           machineOrOperator: worker.name,
           operatorNames: [],
