@@ -36,6 +36,7 @@ import {
   Check,
   ExternalLink,
 } from 'lucide-react';
+import { handleSmartSizeChange, handleSmartSizeKeyDown } from '../utils/sizeInputFormat';
 import {
   addSubOrderToExistingOrder,
   createOrderWithSubOrders,
@@ -362,8 +363,17 @@ function SubOrderDraftCard({
             type="text"
             maxLength={120}
             value={draft.size}
-            onChange={(e) => onChange({ ...draft, size: e.target.value })}
-            placeholder="e.g., REGULAR or 6x4 FT"
+            onKeyDown={(e) =>
+              handleSmartSizeKeyDown(e, draft.size, (nextSize) =>
+                onChange({ ...draft, size: nextSize })
+              )
+            }
+            onChange={(e) =>
+              handleSmartSizeChange(e, draft.size, (nextSize) =>
+                onChange({ ...draft, size: nextSize })
+              )
+            }
+            placeholder="e.g., REGULAR or 6 x 4 FT"
             className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
           />
           <div className="flex flex-wrap gap-1 mt-1.5">

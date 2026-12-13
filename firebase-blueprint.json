@@ -227,6 +227,10 @@
           "minLength": 1,
           "maxLength": 300
         },
+        "size": {
+          "type": "string",
+          "maxLength": 100
+        },
         "manpower": {
           "type": "number"
         },

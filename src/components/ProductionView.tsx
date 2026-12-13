@@ -57,6 +57,7 @@ import {
   type ProductionExportScope,
 } from '../utils/productionExport';
 import { downloadProductionPdf } from '../utils/productionPdfExport';
+import { handleSmartSizeChange, handleSmartSizeKeyDown } from '../utils/sizeInputFormat';
 import type { ConfirmDialogState } from './Overlays';
 
 interface ProductionViewProps {
@@ -179,12 +180,14 @@ export function ProductionView({
   type AssemblyDraftRow = {
     id: string;
     itemBreakdown: string;
+    size: string;
     units: string;
     addToStock: boolean;
   };
   const createEmptyAssemblyRow = (): AssemblyDraftRow => ({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     itemBreakdown: '',
+    size: '',
     units: '1',
     addToStock: true,
   });
@@ -195,6 +198,7 @@ export function ProductionView({
     {
       id: 'row_initial',
       itemBreakdown: '',
+      size: '',
       units: '1',
       addToStock: true,
     },
@@ -978,7 +982,7 @@ export function ProductionView({
 
   const handleUpdateLogRow = (
     rowId: string,
-    patch: Partial<{ itemBreakdown: string; units: string; addToStock: boolean }>
+    patch: Partial<{ itemBreakdown: string; size: string; units: string; addToStock: boolean }>
   ) => {
     setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
   };
@@ -999,6 +1003,7 @@ export function ProductionView({
     const preparedItems = logRows
       .map((row) => {
         const itemBreakdown = row.itemBreakdown.trim();
+        const size = row.size.trim();
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
           isSolidwoodAssembly && itemBreakdown
@@ -1006,6 +1011,7 @@ export function ProductionView({
             : null;
         return {
           itemBreakdown,
+          ...(size ? { size } : {}),
           units,
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
@@ -2267,9 +2273,16 @@ export function ProductionView({
                               className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3 hover:bg-white/85 transition-colors flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A] break-words">
-                                  {log.itemBreakdown}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <p className="text-sm font-semibold text-[#0F172A] break-words">
+                                    {log.itemBreakdown}
+                                  </p>
+                                  {log.size && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50/90 border border-orange-200/80 text-[11px] font-mono font-semibold text-[#C2410C]">
+                                      Size: {log.size}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-xs font-mono font-semibold text-[#475569] tabular-nums mt-0.5">
                                   {log.units} {log.units === 1 ? 'unit' : 'units'}
                                 </p>
@@ -2505,7 +2518,8 @@ export function ProductionView({
                         type="text"
                         maxLength={40}
                         value={hpCustomSize}
-                        onChange={(e) => setHpCustomSize(e.target.value)}
+                        onKeyDown={(e) => handleSmartSizeKeyDown(e, hpCustomSize, setHpCustomSize)}
+                        onChange={(e) => handleSmartSizeChange(e, hpCustomSize, setHpCustomSize)}
                         placeholder="Enter custom size (e.g. 7 x 4)"
                         className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
                       />
@@ -2654,7 +2668,8 @@ export function ProductionView({
                         type="text"
                         maxLength={40}
                         value={bsCustomSize}
-                        onChange={(e) => setBsCustomSize(e.target.value)}
+                        onKeyDown={(e) => handleSmartSizeKeyDown(e, bsCustomSize, setBsCustomSize)}
+                        onChange={(e) => handleSmartSizeChange(e, bsCustomSize, setBsCustomSize)}
                         placeholder="Enter custom plain sheet size (e.g. 8 x 6)"
                         className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
                       />
@@ -3009,7 +3024,7 @@ export function ProductionView({
           <form
             onSubmit={handleSaveLog}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
             <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div>
@@ -3104,7 +3119,8 @@ export function ProductionView({
                 <div className="flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                   <span className="w-5 text-center shrink-0">#</span>
                   <span className="flex-1 min-w-0">Item Name</span>
-                  <span className="w-20 sm:w-24 shrink-0">Quantity</span>
+                  <span className="w-24 sm:w-32 shrink-0">Size (Opt.)</span>
+                  <span className="w-16 sm:w-20 shrink-0">Qty</span>
                   {logRows.length > 1 && <span className="w-9 shrink-0" />}
                 </div>
 
@@ -3140,9 +3156,27 @@ export function ProductionView({
                                 ? 'e.g. Royal Sofa'
                                 : activeDivision === 'Cushion'
                                   ? 'e.g. Velvet Sofa Cushion'
-                                  : 'e.g. Mandir, Wardrobe, Chair'
+                                  : 'e.g. Mandir, Wardrobe'
                             }
-                            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                            className="flex-1 min-w-0 h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                          />
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={row.size}
+                            onKeyDown={(e) =>
+                              handleSmartSizeKeyDown(e, row.size, (nextSize) =>
+                                handleUpdateLogRow(row.id, { size: nextSize })
+                              )
+                            }
+                            onChange={(e) =>
+                              handleSmartSizeChange(e, row.size, (nextSize) =>
+                                handleUpdateLogRow(row.id, { size: nextSize })
+                              )
+                            }
+                            placeholder="e.g. 6 x 3"
+                            aria-label={`Size for item ${idx + 1} (optional)`}
+                            className="w-24 sm:w-32 h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C] shrink-0"
                           />
                           <input
                             type="number"
@@ -3154,7 +3188,7 @@ export function ProductionView({
                               handleUpdateLogRow(row.id, { units: e.target.value })
                             }
                             aria-label={`Quantity for item ${idx + 1}`}
-                            className="w-20 sm:w-24 h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C] shrink-0"
+                            className="w-16 sm:w-20 h-10 px-2 rounded-lg border border-slate-200 bg-white text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C] shrink-0"
                           />
                           {logRows.length > 1 && (
                             <button

@@ -436,6 +436,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       date: String(d.date ?? ''),
       units: typeof d.units === 'number' ? d.units : 0,
       itemBreakdown: String(d.itemBreakdown ?? ''),
+      size:
+        typeof d.size === 'string' && d.size.trim().length > 0
+          ? d.size.trim()
+          : undefined,
       manpower:
         typeof d.manpower === 'number' && Number.isFinite(d.manpower) && d.manpower > 0
           ? d.manpower
@@ -1030,6 +1034,7 @@ export async function updateAssemblyDateManpower(
 
 export interface AssemblyLogBatchItem {
   itemBreakdown: string;
+  size?: string;
   units: number;
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
@@ -1079,6 +1084,7 @@ export async function addAssemblyLogsBatch(params: {
   const validItems = items
     .map((item) => ({
       itemBreakdown: clampString(item.itemBreakdown, 300),
+      size: clampString(item.size || '', 100),
       units: Math.max(0, Math.min(100000, Math.floor(item.units))),
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
@@ -1111,6 +1117,7 @@ export async function addAssemblyLogsBatch(params: {
         date: cleanDate,
         units: entry.units,
         itemBreakdown: entry.itemBreakdown,
+        ...(entry.size ? { size: entry.size } : {}),
         ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
         createdByUid: uid,
         createdAt: serverTimestamp(),

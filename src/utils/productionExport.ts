@@ -129,6 +129,7 @@ export function sumMachineNotesQuantities(notes: MachineNote[]): {
 export interface ProductionExportItemLine {
   sr: number;
   itemNote: string;
+  size?: string;
   qty: number | null;
 }
 
@@ -357,7 +358,7 @@ export function buildProductionExportReport(params: {
     operatorNames: string[];
     dayManpower: number | null;
     dayManpowerUpdatedAtMs: number;
-    lines: { itemNote: string; qty: number | null }[];
+    lines: { itemNote: string; size?: string; qty: number | null }[];
     dayTotal: number;
     hasAnyQty: boolean;
   }
@@ -493,8 +494,10 @@ export function buildProductionExportReport(params: {
 
       const qty = Number.isFinite(log.units) ? log.units : 0;
       const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
+      const cleanSize = (log.size || '').trim();
       bucket.lines.push({
         itemNote: cleanBreakdown || 'Assembly Output',
+        ...(cleanSize ? { size: cleanSize } : {}),
         qty,
       });
       bucket.dayTotal += qty;
@@ -542,6 +545,7 @@ export function buildProductionExportReport(params: {
     const numberedLines: ProductionExportItemLine[] = bucket.lines.map((line, index) => ({
       sr: index + 1,
       itemNote: line.itemNote,
+      ...(line.size ? { size: line.size } : {}),
       qty: line.qty,
     }));
 
@@ -704,23 +708,45 @@ export function downloadProductionCsv(
     if (block.isAssemblyBlock && block.dayManpower !== null) {
       csvLines.push(escapeCsvCell(`Manpower: ${formatParsedQty(block.dayManpower)}`));
     }
-    csvLines.push(
-      formatCsvRow([
-        { value: 'Sr.' },
-        { value: 'ITEM / NOTE' },
-        { value: 'QTY' },
-      ])
-    );
-
-    block.lines.forEach((line) => {
+    if (block.isAssemblyBlock) {
       csvLines.push(
         formatCsvRow([
-          { value: String(line.sr), isNumeric: true },
-          { value: line.itemNote },
-          { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+          { value: 'Sr.' },
+          { value: 'ITEM NAME' },
+          { value: 'SIZE' },
+          { value: 'QTY' },
         ])
       );
-    });
+
+      block.lines.forEach((line) => {
+        csvLines.push(
+          formatCsvRow([
+            { value: String(line.sr), isNumeric: true },
+            { value: line.itemNote },
+            { value: line.size || '' },
+            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+          ])
+        );
+      });
+    } else {
+      csvLines.push(
+        formatCsvRow([
+          { value: 'Sr.' },
+          { value: 'ITEM / NOTE' },
+          { value: 'QTY' },
+        ])
+      );
+
+      block.lines.forEach((line) => {
+        csvLines.push(
+          formatCsvRow([
+            { value: String(line.sr), isNumeric: true },
+            { value: line.itemNote },
+            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+          ])
+        );
+      });
+    }
 
     csvLines.push(
       formatCsvRow([

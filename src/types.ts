@@ -104,6 +104,7 @@ export interface AssemblyLog {
   date: string;
   units: number;
   itemBreakdown: string;
+  size?: string;
   manpower?: number;
   createdByUid: string;
   createdAt: Date;
