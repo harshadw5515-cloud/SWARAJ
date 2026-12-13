@@ -137,6 +137,7 @@ export interface ProductionDateBlock {
   unit: string;
   category: string;
   machineOrOperator: string;
+  operatorNames: string[];
   lines: ProductionExportItemLine[];
   dayTotal: number;
   hasAnyQty: boolean;
@@ -350,6 +351,7 @@ export function buildProductionExportReport(params: {
     unit: string;
     category: string;
     machineOrOperator: string;
+    operatorNames: string[];
     lines: { itemNote: string; qty: number | null }[];
     dayTotal: number;
     hasAnyQty: boolean;
@@ -393,11 +395,20 @@ export function buildProductionExportReport(params: {
           unit: machine.division,
           category: machine.type,
           machineOrOperator: machine.name,
+          operatorNames: [],
           lines: [],
           dayTotal: 0,
           hasAnyQty: false,
         };
         buckets.set(bucketKey, bucket);
+      }
+
+      const cleanOperator = (note.operatorName || '').trim();
+      if (
+        cleanOperator &&
+        !bucket.operatorNames.some((existing) => existing.toLowerCase() === cleanOperator.toLowerCase())
+      ) {
+        bucket.operatorNames.push(cleanOperator);
       }
 
       if (parsed.lines.length === 0) {
@@ -455,6 +466,7 @@ export function buildProductionExportReport(params: {
           unit: worker.division,
           category: 'Assembly',
           machineOrOperator: worker.name,
+          operatorNames: [],
           lines: [],
           dayTotal: 0,
           hasAnyQty: false,
@@ -543,6 +555,7 @@ export function buildProductionExportReport(params: {
       unit: bucket.unit,
       category: bucket.category,
       machineOrOperator: bucket.machineOrOperator,
+      operatorNames: bucket.operatorNames,
       lines: numberedLines,
       dayTotal: roundedDayTotal,
       hasAnyQty: bucket.hasAnyQty,
@@ -666,6 +679,9 @@ export function downloadProductionCsv(
 
   const pushDateBlock = (block: ProductionDateBlock) => {
     csvLines.push(escapeCsvCell(`DATE: ${block.displayDate}`));
+    if (block.operatorNames.length > 0) {
+      csvLines.push(escapeCsvCell(`Operator: ${block.operatorNames.join(', ')}`));
+    }
     csvLines.push(
       formatCsvRow([
         { value: 'Sr.' },

@@ -402,6 +402,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       machineId: String(d.machineId ?? ''),
       date: String(d.date ?? ''),
       note: String(d.note ?? ''),
+      operatorName: typeof d.operatorName === 'string' ? d.operatorName : '',
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
@@ -676,32 +677,135 @@ export async function deleteMachineWithNotes(machineId: string, noteIds: string[
   }
 }
 
-export async function addMachineNote(uid: string, machineId: string, date: string, note: string): Promise<void> {
+const DEFAULT_PARTICLE_MACHINES: ReadonlyArray<{
+  id: string;
+  name: string;
+  normalizedNames: string[];
+  type: MachineType;
+  description: string;
+}> = [
+  {
+    id: 'mach_particle_hot_press',
+    name: 'Hot Press',
+    normalizedNames: ['hot press', 'hotpress'],
+    type: 'Machine',
+    description: 'Size, thickness & 1/2 side laminate pressing log',
+  },
+  {
+    id: 'mach_particle_edge_banding',
+    name: 'Edge Banding',
+    normalizedNames: ['edge banding', 'edgebanding'],
+    type: 'Machine',
+    description: 'Running meter (R.Mtr) edge banding log',
+  },
+  {
+    id: 'mach_particle_beam_saw',
+    name: 'Beam Saw',
+    normalizedNames: ['beam saw', 'beamsaw'],
+    type: 'Machine',
+    description: 'Plain sheet cutting · Size, mm & sheets cut log',
+  },
+];
+
+export async function ensureDefaultParticleMachines(
+  uid: string,
+  existingMachines: MachineItem[]
+): Promise<void> {
+  const particleMachines = existingMachines.filter((m) => m.division === 'Particle');
+  const existingIds = new Set(particleMachines.map((m) => m.id));
+  const existingNames = new Set(
+    particleMachines.map((m) => m.name.trim().toLowerCase().replace(/\s+/g, ' '))
+  );
+
+  const missing = DEFAULT_PARTICLE_MACHINES.filter(
+    (spec) =>
+      !existingIds.has(spec.id) &&
+      !spec.normalizedNames.some((n) => existingNames.has(n))
+  );
+
+  if (missing.length === 0) return;
+
+  try {
+    const toCreate: typeof missing = [];
+    for (const spec of missing) {
+      const ref = doc(db, 'workspaces', WORKSPACE_ID, 'machines', spec.id);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        toCreate.push(spec);
+      }
+    }
+
+    if (toCreate.length === 0) return;
+
+    const batch = writeBatch(db);
+    toCreate.forEach((spec) => {
+      batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'machines', spec.id), {
+        workspaceId: WORKSPACE_ID,
+        division: 'Particle',
+        name: spec.name,
+        type: spec.type,
+        description: spec.description,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      console.warn('Firestore momentarily offline while ensuring default Particle machines.');
+      return;
+    }
+    console.warn('Could not auto-create default Particle machines:', error);
+  }
+}
+
+export async function addMachineNote(
+  uid: string,
+  machineId: string,
+  date: string,
+  note: string,
+  operatorName = ''
+): Promise<void> {
   const id = makeDocId('mnote');
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${id}`;
+  const cleanOperator = clampString(operatorName, 100);
+  const payload: Record<string, unknown> = {
+    workspaceId: WORKSPACE_ID,
+    machineId,
+    date: sanitizeDate(date),
+    note: clampString(note, 2000),
+    createdByUid: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanOperator) {
+    payload.operatorName = cleanOperator;
+  }
   try {
-    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', id), {
-      workspaceId: WORKSPACE_ID,
-      machineId,
-      date: sanitizeDate(date),
-      note: clampString(note, 500),
-      createdByUid: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
 
-export async function updateMachineNote(noteId: string, date: string, note: string): Promise<void> {
+export async function updateMachineNote(
+  noteId: string,
+  date: string,
+  note: string,
+  operatorName?: string
+): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${noteId}`;
+  const payload: Record<string, unknown> = {
+    date: sanitizeDate(date),
+    note: clampString(note, 2000),
+    updatedAt: serverTimestamp(),
+  };
+  if (operatorName !== undefined) {
+    payload.operatorName = clampString(operatorName, 100);
+  }
   try {
-    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId), {
-      date: sanitizeDate(date),
-      note: clampString(note, 500),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

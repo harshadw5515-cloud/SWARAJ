@@ -53,12 +53,26 @@ export interface MachineItem {
   updatedAt: Date;
 }
 
+export type SpecialParticleMachineKind = 'hot-press' | 'edge-banding' | 'beam-saw';
+
+export function getSpecialParticleMachineKind(
+  machine: Pick<MachineItem, 'division' | 'name'> | null | undefined
+): SpecialParticleMachineKind | null {
+  if (!machine || machine.division !== 'Particle') return null;
+  const normalized = machine.name.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (normalized === 'hot press' || normalized === 'hotpress') return 'hot-press';
+  if (normalized === 'edge banding' || normalized === 'edgebanding') return 'edge-banding';
+  if (normalized === 'beam saw' || normalized === 'beamsaw') return 'beam-saw';
+  return null;
+}
+
 export interface MachineNote {
   id: string;
   workspaceId: string;
   machineId: string;
   date: string;
   note: string;
+  operatorName?: string;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;

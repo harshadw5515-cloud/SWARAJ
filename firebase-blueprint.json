@@ -134,7 +134,11 @@
         "note": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 500
+          "maxLength": 2000
+        },
+        "operatorName": {
+          "type": "string",
+          "maxLength": 100
         },
         "createdByUid": {
           "type": "string",

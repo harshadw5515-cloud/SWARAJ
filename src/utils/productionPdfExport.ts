@@ -344,6 +344,12 @@ export async function downloadProductionPdf(
     const measuredLines = measureBlockLines(block);
     const firstRowH = measuredLines[0]?.rowH ?? 6.6;
     const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
+    const operatorHint =
+      block.operatorNames.length > 0
+        ? toPdfSafeText(`Operator: ${block.operatorNames.join(', ')}`)
+        : null;
+    const continuationHint =
+      [continuationEntityHint, operatorHint].filter(Boolean).join(' | ') || null;
 
     // Prevent orphaned date headers at bottom of a page
     if (y + minBlockStartH > maxY) {
@@ -351,7 +357,7 @@ export async function downloadProductionPdf(
       y = marginTop;
     }
 
-    drawDateBar(block.displayDate, null, false);
+    drawDateBar(block.displayDate, operatorHint, false);
     drawBlockTableHeader();
 
     measuredLines.forEach((item, rowIdx) => {
@@ -363,7 +369,7 @@ export async function downloadProductionPdf(
 
         pdf.addPage();
         y = marginTop;
-        drawDateBar(block.displayDate, continuationEntityHint, true);
+        drawDateBar(block.displayDate, continuationHint, true);
         drawBlockTableHeader();
       }
 
@@ -418,7 +424,7 @@ export async function downloadProductionPdf(
 
       pdf.addPage();
       y = marginTop;
-      drawDateBar(block.displayDate, continuationEntityHint, true);
+      drawDateBar(block.displayDate, continuationHint, true);
       drawBlockTableHeader();
     }
 

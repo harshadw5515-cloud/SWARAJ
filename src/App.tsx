@@ -4,6 +4,7 @@ import { LogOut } from 'lucide-react';
 import { FurnitureBackdropMotif } from './components/FurnitureBackdropMotif';
 import {
   auth,
+  ensureDefaultParticleMachines,
   ensureWorkspaceExists,
   loadUserSessionPreference,
   saveUserSessionPreference,
@@ -103,6 +104,7 @@ function SwarajFactoryApp() {
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
   const alertTimerRef = useRef<number | null>(null);
+  const particleMachinesEnsuredRef = useRef(false);
 
   if (fatalError) {
     throw fatalError;
@@ -202,10 +204,19 @@ function SwarajFactoryApp() {
 
   // Live Firestore real-time subscriptions once Google Auth & Workspace are ready
   useEffect(() => {
-    if (!firebaseUser || !workspaceReady) return;
+    if (!firebaseUser || !workspaceReady) {
+      particleMachinesEnsuredRef.current = false;
+      return;
+    }
 
     const unsub = subscribeFactoryData({
-      onMachines: setMachines,
+      onMachines: (items) => {
+        setMachines(items);
+        if (!particleMachinesEnsuredRef.current) {
+          particleMachinesEnsuredRef.current = true;
+          void ensureDefaultParticleMachines(firebaseUser.uid, items);
+        }
+      },
       onMachineNotes: setMachineNotes,
       onWorkers: setWorkers,
       onAssemblyLogs: setAssemblyLogs,

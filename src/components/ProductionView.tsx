@@ -35,6 +35,7 @@ import {
 import {
   canManageProduction,
   formatTodayDate,
+  getSpecialParticleMachineKind,
   type AssemblyLog,
   type FactorySession,
   type MachineDivision,
@@ -110,6 +111,11 @@ function formatMonthStartDate(): string {
   return `${yyyy}-${mm}-01`;
 }
 
+const HOT_PRESS_SIZES = ['8 x 4', '8 x 6', '6 x 4', 'Custom'] as const;
+const HOT_PRESS_THICKNESSES = ['6mm', '9mm', '12mm', '15mm', '18mm', '25mm', 'Custom'] as const;
+const BEAM_SAW_SIZES = ['4 x 8', '6 x 4', 'Custom'] as const;
+const BEAM_SAW_THICKNESSES = ['9mm', '12mm', '15mm', '17mm', '18mm', '25mm', 'Custom'] as const;
+
 export function ProductionView({
   uid,
   session,
@@ -139,8 +145,28 @@ export function ProductionView({
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [editingNote, setEditingNote] = useState<MachineNote | null>(null);
   const [noteDate, setNoteDate] = useState(formatTodayDate());
+  const [noteOperatorName, setNoteOperatorName] = useState('');
   const [noteText, setNoteText] = useState('');
   const [expandedNoteDates, setExpandedNoteDates] = useState<Record<string, boolean>>({});
+
+  // Quick-add states for Hot Press, Beam Saw, and Edge Banding
+  const [hpSize, setHpSize] = useState<string>('8 x 4');
+  const [hpCustomSize, setHpCustomSize] = useState('');
+  const [hpThickness, setHpThickness] = useState<string>('18mm');
+  const [hpCustomThickness, setHpCustomThickness] = useState('');
+  const [hpSide, setHpSide] = useState<'1 Side' | '2 Side'>('2 Side');
+  const [hpNote, setHpNote] = useState('');
+  const [hpQty, setHpQty] = useState('');
+
+  const [bsSize, setBsSize] = useState<string>('4 x 8');
+  const [bsCustomSize, setBsCustomSize] = useState('');
+  const [bsThickness, setBsThickness] = useState<string>('18mm');
+  const [bsCustomThickness, setBsCustomThickness] = useState('');
+  const [bsNote, setBsNote] = useState('');
+  const [bsQty, setBsQty] = useState('');
+
+  const [ebDetail, setEbDetail] = useState('');
+  const [ebRunningMeter, setEbRunningMeter] = useState('');
 
   // Add Worker Modal
   const [showAddWorker, setShowAddWorker] = useState(false);
@@ -285,10 +311,20 @@ export function ProductionView({
     [machines, selectedMachineId]
   );
 
+  const specialMachineKind = useMemo(
+    () => getSpecialParticleMachineKind(selectedMachine),
+    [selectedMachine]
+  );
+
   const currentMachineNotes = useMemo(
     () => machineNotes.filter((n) => n.machineId === selectedMachineId),
     [machineNotes, selectedMachineId]
   );
+
+  const lastUsedOperatorName = useMemo(() => {
+    const found = currentMachineNotes.find((n) => Boolean(n.operatorName?.trim()));
+    return found?.operatorName?.trim() || '';
+  }, [currentMachineNotes]);
 
   const machineNotesByDate = useMemo(() => {
     const groups = new Map<
@@ -300,6 +336,7 @@ export function ProductionView({
         dayTotalQty: number;
         matchedLineCount: number;
         hasParsedQty: boolean;
+        operatorNames: string[];
         entries: MachineNote[];
       }
     >();
@@ -308,12 +345,19 @@ export function ProductionView({
       const dateKey = n.date || 'Unknown Date';
       const parsed = parseNoteQuantities(n.note);
       const countForNote = Math.max(1, parsed.lines.length);
+      const cleanOp = (n.operatorName || '').trim();
       const existing = groups.get(dateKey);
       if (existing) {
         existing.lineCount += countForNote;
         existing.dayTotalQty = Math.round((existing.dayTotalQty + parsed.totalQty) * 1000) / 1000;
         existing.matchedLineCount += parsed.matchedLineCount;
         existing.hasParsedQty = existing.hasParsedQty || parsed.hasParsedQty;
+        if (
+          cleanOp &&
+          !existing.operatorNames.some((op) => op.toLowerCase() === cleanOp.toLowerCase())
+        ) {
+          existing.operatorNames.push(cleanOp);
+        }
         existing.entries.push(n);
       } else {
         groups.set(dateKey, {
@@ -323,6 +367,7 @@ export function ProductionView({
           dayTotalQty: parsed.totalQty,
           matchedLineCount: parsed.matchedLineCount,
           hasParsedQty: parsed.hasParsedQty,
+          operatorNames: cleanOp ? [cleanOp] : [],
           entries: [n],
         });
       }
@@ -627,11 +672,80 @@ export function ProductionView({
     });
   };
 
+  const resetQuickBuilders = () => {
+    setHpSize('8 x 4');
+    setHpCustomSize('');
+    setHpThickness('18mm');
+    setHpCustomThickness('');
+    setHpSide('2 Side');
+    setHpNote('');
+    setHpQty('');
+    setBsSize('4 x 8');
+    setBsCustomSize('');
+    setBsThickness('18mm');
+    setBsCustomThickness('');
+    setBsNote('');
+    setBsQty('');
+    setEbDetail('');
+    setEbRunningMeter('');
+  };
+
+  const appendFormattedNoteLine = (formattedLine: string) => {
+    setNoteText((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed || trimmed === '*') {
+        return `* ${formattedLine}`;
+      }
+      const cleanedPrev = prev.replace(/(?:^|\n)\s*\*\s*$/, '').trimEnd();
+      if (!cleanedPrev) return `* ${formattedLine}`;
+      const next = `${cleanedPrev}\n* ${formattedLine}`;
+      return next.length <= 2000 ? next : prev;
+    });
+  };
+
+  const handleQuickAddHotPress = () => {
+    const resolvedSize = hpSize === 'Custom' ? hpCustomSize.trim() : hpSize;
+    const resolvedThickness = hpThickness === 'Custom' ? hpCustomThickness.trim() : hpThickness;
+    const qtyNum = Number(hpQty);
+    if (!resolvedSize || !resolvedThickness || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
+
+    const parts = [resolvedSize, resolvedThickness, hpSide];
+    if (hpNote.trim()) parts.push(hpNote.trim());
+    appendFormattedNoteLine(`${parts.join(' | ')} = ${formatParsedQty(qtyNum)}`);
+    setHpQty('');
+    setHpNote('');
+  };
+
+  const handleQuickAddBeamSaw = () => {
+    const resolvedSize = bsSize === 'Custom' ? bsCustomSize.trim() : bsSize;
+    const resolvedThickness = bsThickness === 'Custom' ? bsCustomThickness.trim() : bsThickness;
+    const qtyNum = Number(bsQty);
+    if (!resolvedSize || !resolvedThickness || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
+
+    const parts = [resolvedSize, resolvedThickness];
+    if (bsNote.trim()) parts.push(bsNote.trim());
+    parts.push('Sheets Cut');
+    appendFormattedNoteLine(`${parts.join(' | ')} = ${formatParsedQty(qtyNum)}`);
+    setBsQty('');
+    setBsNote('');
+  };
+
+  const handleQuickAddEdgeBanding = () => {
+    const qtyNum = Number(ebRunningMeter);
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) return;
+    const label = ebDetail.trim() || 'Edge Banding (R.Mtr)';
+    appendFormattedNoteLine(`${label} = ${formatParsedQty(qtyNum)}`);
+    setEbDetail('');
+    setEbRunningMeter('');
+  };
+
   const openAddNote = () => {
     if (!requireEdit()) return;
     setEditingNote(null);
     setNoteDate(formatTodayDate());
+    setNoteOperatorName(specialMachineKind ? lastUsedOperatorName : '');
     setNoteText('* ');
+    resetQuickBuilders();
     setShowNoteModal(true);
   };
 
@@ -639,7 +753,9 @@ export function ProductionView({
     if (!requireEdit()) return;
     setEditingNote(n);
     setNoteDate(n.date);
+    setNoteOperatorName(n.operatorName || '');
     setNoteText(n.note);
+    resetQuickBuilders();
     setShowNoteModal(true);
   };
 
@@ -669,7 +785,7 @@ export function ProductionView({
 
     // If on a line starting with "* " (with content) or any non-empty item line, auto-insert "* " on the new line
     const trimmedBefore = beforeCursorInLine.trim();
-    if (trimmedBefore.length > 0 && noteText.length + 3 <= 500) {
+    if (trimmedBefore.length > 0 && noteText.length + 3 <= 2000) {
       e.preventDefault();
       const insertion = '\n* ';
       const updated = noteText.slice(0, start) + insertion + noteText.slice(end);
@@ -691,19 +807,26 @@ export function ProductionView({
     const targetEditing = editingNote;
     const targetMachineId = selectedMachineId;
     const targetDate = noteDate;
+    const targetOperator = specialMachineKind ? noteOperatorName.trim() : (editingNote?.operatorName || '').trim();
 
     // Close modal immediately and reset inputs
     setShowNoteModal(false);
     setEditingNote(null);
+    setNoteOperatorName('');
     setNoteText('');
 
     setSaving(true);
     try {
       if (targetEditing) {
-        await updateMachineNote(targetEditing.id, targetDate, cleanedNote);
+        await updateMachineNote(
+          targetEditing.id,
+          targetDate,
+          cleanedNote,
+          specialMachineKind ? targetOperator : undefined
+        );
         onSuccess('Note updated.');
       } else {
-        await addMachineNote(uid, targetMachineId, targetDate, cleanedNote);
+        await addMachineNote(uid, targetMachineId, targetDate, cleanedNote, targetOperator);
         onSuccess('Note added.');
       }
     } finally {
@@ -1236,6 +1359,11 @@ export function ProductionView({
                 const mNotes = machineNotes.filter((n) => n.machineId === m.id);
                 const count = mNotes.length;
                 const qtySummary = sumMachineNotesQuantities(mNotes);
+                const specialKind = getSpecialParticleMachineKind(m);
+                const qtyLabel =
+                  specialKind === 'edge-banding'
+                    ? `${formatParsedQty(qtySummary.totalQty)} R.Mtr`
+                    : `Qty: ${formatParsedQty(qtySummary.totalQty)}`;
                 return (
                   <div
                     key={m.id}
@@ -1274,7 +1402,7 @@ export function ProductionView({
                           {qtySummary.hasParsedQty && (
                             <span className="text-[#C2410C] font-bold">
                               {' '}
-                              · Qty: {formatParsedQty(qtySummary.totalQty)}
+                              · {qtyLabel}
                             </span>
                           )}
                         </p>
@@ -1342,7 +1470,11 @@ export function ProductionView({
                           previousDayMachineSummary.group.matchedLineCount === 1 ? 'line' : 'lines'
                         } · ${previousDayMachineSummary.group.lineCount} ${
                           previousDayMachineSummary.group.lineCount === 1 ? 'item' : 'items'
-                        } logged on ${previousDayMachineSummary.displayDate}`
+                        } logged on ${previousDayMachineSummary.displayDate}${
+                          previousDayMachineSummary.group.operatorNames.length > 0
+                            ? ` · Operator: ${previousDayMachineSummary.group.operatorNames.join(', ')}`
+                            : ''
+                        }`
                       : `Logged on ${previousDayMachineSummary.displayDate} · Add "= qty" on lines to auto-sum`
                     : `No entry logged for ${previousDayMachineSummary.displayDate} or earlier`}
                 </p>
@@ -1354,7 +1486,11 @@ export function ProductionView({
                     : '0'}
                 </p>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 mt-1">
-                  Day Total
+                  {specialMachineKind === 'edge-banding'
+                    ? 'Day Total (R.Mtr)'
+                    : specialMachineKind === 'beam-saw'
+                      ? 'Sheets Cut'
+                      : 'Day Total'}
                 </p>
               </div>
             </div>
@@ -1365,7 +1501,13 @@ export function ProductionView({
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">No date-wise notes yet</p>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Tap &ldquo;+ Add&rdquo; to log daily items, quantities, or maintenance notes.
+                  {specialMachineKind === 'edge-banding'
+                    ? 'Tap "+ Add" to log daily Running Meter (R.Mtr) edge banding output and operator name.'
+                    : specialMachineKind === 'hot-press'
+                      ? 'Tap "+ Add" to log daily Hot Press size, thickness, side, quantity, and operator name.'
+                      : specialMachineKind === 'beam-saw'
+                        ? 'Tap "+ Add" to log daily Beam Saw plain sheet size, mm, sheets cut, and operator name.'
+                        : 'Tap "+ Add" to log daily items, quantities, or maintenance notes.'}
                 </p>
               </div>
             ) : (
@@ -1378,6 +1520,7 @@ export function ProductionView({
                   const itemLabel = `${group.lineCount} ${
                     group.lineCount === 1 ? 'item' : 'items'
                   }`;
+                  const unitSuffix = specialMachineKind === 'edge-banding' ? ' R.Mtr' : '';
                   return (
                     <div key={group.date}>
                       <button
@@ -1397,11 +1540,17 @@ export function ProductionView({
                             )}
                           </span>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Calendar className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
                               <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
                                 {group.displayDate}
                               </span>
+                              {group.operatorNames.length > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/90 text-[11px] font-semibold text-[#334155]">
+                                  <UserCheck className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                  {group.operatorNames.join(', ')}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
                               {entryLabel} · {itemLabel}
@@ -1413,6 +1562,7 @@ export function ProductionView({
                           {group.hasParsedQty && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-orange-50/90 border border-orange-200/90 text-[#C2410C] font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap">
                               Day Total: {formatParsedQty(group.dayTotalQty)}
+                              {unitSuffix}
                             </span>
                           )}
                           <p className="text-[11px] font-semibold text-[#475569]">
@@ -1431,6 +1581,12 @@ export function ProductionView({
                                 className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/85 transition-colors flex items-start justify-between gap-3"
                               >
                                 <div className="min-w-0 flex-1 space-y-1.5">
+                                  {n.operatorName?.trim() && (
+                                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50/85 border border-orange-200/85 text-[11px] font-bold text-[#9A3412]">
+                                      <UserCheck className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                      Operator: {n.operatorName.trim()}
+                                    </div>
+                                  )}
                                   <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed">
                                     {n.note}
                                   </p>
@@ -1440,6 +1596,7 @@ export function ProductionView({
                                         <Calculator className="w-3 h-3 text-[#EA580C]" />
                                         {group.entries.length > 1 ? 'Entry Qty:' : 'Parsed Qty:'}{' '}
                                         {formatParsedQty(entryParsed.totalQty)}
+                                        {unitSuffix}
                                       </span>
                                       <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
                                         {entryParsed.matchedLineCount}{' '}
@@ -1482,6 +1639,7 @@ export function ProductionView({
                               </span>
                               <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
                                 {formatParsedQty(group.dayTotalQty)}
+                                {unitSuffix}
                               </span>
                             </div>
                           )}
@@ -1870,48 +2028,434 @@ export function ProductionView({
           <form
             onSubmit={handleSaveNote}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+            className={`w-full ${
+              specialMachineKind ? 'max-w-lg' : 'max-w-md'
+            } max-h-[92vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl`}
           >
-            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#0F172A]">
-                {editingNote ? 'Edit Note' : 'Add Date-Wise Note'}
-              </h3>
+            <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-[#0F172A] truncate">
+                  {editingNote ? 'Edit Note' : 'Add Date-Wise Note'}
+                </h3>
+                {selectedMachine && specialMachineKind && (
+                  <p className="text-xs font-semibold text-[#C2410C] mt-0.5">
+                    {selectedMachine.name} ·{' '}
+                    {specialMachineKind === 'edge-banding'
+                      ? 'Running Meter (R.Mtr)'
+                      : specialMachineKind === 'hot-press'
+                        ? 'Size · Thickness · Side'
+                        : 'Plain Sheet Size · mm · Sheets Cut'}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1.5">DATE *</label>
-                <input
-                  type="date"
-                  required
-                  value={noteDate}
-                  onChange={(e) => setNoteDate(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
-                />
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div
+                className={
+                  specialMachineKind
+                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5'
+                    : ''
+                }
+              >
+                <div>
+                  <label className="block text-xs font-bold text-[#334155] mb-1.5">DATE *</label>
+                  <input
+                    type="date"
+                    required
+                    value={noteDate}
+                    onChange={(e) => setNoteDate(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                  />
+                </div>
+
+                {specialMachineKind && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#334155] mb-1.5">
+                      OPERATOR / NAME
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={noteOperatorName}
+                      onChange={(e) => setNoteOperatorName(e.target.value)}
+                      placeholder="e.g. Operator Name"
+                      className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                    />
+                  </div>
+                )}
               </div>
+
+              {/* HOT PRESS: Ready Customizable Quick-Add Builder */}
+              {specialMachineKind === 'hot-press' && (
+                <div className="rounded-lg border border-orange-200/85 bg-orange-50/45 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A3412]">
+                      Quick Add · Hot Press Line
+                    </span>
+                    <span className="text-[11px] font-mono text-[#64748B]">
+                      Size | Thickness | Side = Qty
+                    </span>
+                  </div>
+
+                  {/* Size */}
+                  <div>
+                    <p className="text-[11px] font-bold text-[#334155] mb-1">SIZE</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {HOT_PRESS_SIZES.map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setHpSize(sz)}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer ${
+                            hpSize === sz
+                              ? 'bg-[#131C26] text-white border-[#131C26]'
+                              : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]/60'
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      ))}
+                    </div>
+                    {hpSize === 'Custom' && (
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={hpCustomSize}
+                        onChange={(e) => setHpCustomSize(e.target.value)}
+                        placeholder="Enter custom size (e.g. 7 x 4)"
+                        className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Thickness */}
+                  <div>
+                    <p className="text-[11px] font-bold text-[#334155] mb-1">THICKNESS</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {HOT_PRESS_THICKNESSES.map((th) => (
+                        <button
+                          key={th}
+                          type="button"
+                          onClick={() => setHpThickness(th)}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-bold font-mono border transition-colors cursor-pointer ${
+                            hpThickness === th
+                              ? 'bg-[#131C26] text-white border-[#131C26]'
+                              : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]/60'
+                          }`}
+                        >
+                          {th}
+                        </button>
+                      ))}
+                    </div>
+                    {hpThickness === 'Custom' && (
+                      <input
+                        type="text"
+                        maxLength={30}
+                        value={hpCustomThickness}
+                        onChange={(e) => setHpCustomThickness(e.target.value)}
+                        placeholder="Enter custom thickness (e.g. 19mm)"
+                        className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Side + Qty + Optional Note */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">SIDE</p>
+                      <div className="grid grid-cols-2 gap-1.5 p-1 bg-white border border-slate-200 rounded-md">
+                        {(['1 Side', '2 Side'] as const).map((side) => (
+                          <button
+                            key={side}
+                            type="button"
+                            onClick={() => setHpSide(side)}
+                            className={`h-8 rounded-sm text-xs font-bold transition-colors cursor-pointer ${
+                              hpSide === side
+                                ? 'bg-[#EA580C] text-white'
+                                : 'text-[#475569] hover:text-[#0F172A]'
+                            }`}
+                          >
+                            {side}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">QTY</p>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={hpQty}
+                        onChange={(e) => setHpQty(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddHotPress();
+                          }
+                        }}
+                        placeholder="e.g. 20"
+                        className="w-full h-10 px-3 rounded-md border border-slate-200 bg-white text-sm font-mono font-bold text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={hpNote}
+                      onChange={(e) => setHpNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleQuickAddHotPress();
+                        }
+                      }}
+                      placeholder="Optional laminate / colour note"
+                      className="flex-1 h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleQuickAddHotPress}
+                      disabled={
+                        !hpQty ||
+                        Number(hpQty) <= 0 ||
+                        (hpSize === 'Custom' && !hpCustomSize.trim()) ||
+                        (hpThickness === 'Custom' && !hpCustomThickness.trim())
+                      }
+                      className="h-9 px-3.5 rounded-md bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Line
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* BEAM SAW: Ready Customizable Quick-Add Builder */}
+              {specialMachineKind === 'beam-saw' && (
+                <div className="rounded-lg border border-orange-200/85 bg-orange-50/45 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A3412]">
+                      Quick Add · Beam Saw Line
+                    </span>
+                    <span className="text-[11px] font-mono text-[#64748B]">
+                      Plain Sheet | mm | Sheets Cut
+                    </span>
+                  </div>
+
+                  {/* Plain Sheet Size */}
+                  <div>
+                    <p className="text-[11px] font-bold text-[#334155] mb-1">PLAIN SHEET SIZE</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BEAM_SAW_SIZES.map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setBsSize(sz)}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer ${
+                            bsSize === sz
+                              ? 'bg-[#131C26] text-white border-[#131C26]'
+                              : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]/60'
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      ))}
+                    </div>
+                    {bsSize === 'Custom' && (
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={bsCustomSize}
+                        onChange={(e) => setBsCustomSize(e.target.value)}
+                        placeholder="Enter custom plain sheet size (e.g. 8 x 6)"
+                        className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    )}
+                  </div>
+
+                  {/* mm Thickness */}
+                  <div>
+                    <p className="text-[11px] font-bold text-[#334155] mb-1">THICKNESS (MM)</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BEAM_SAW_THICKNESSES.map((mm) => (
+                        <button
+                          key={mm}
+                          type="button"
+                          onClick={() => setBsThickness(mm)}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-bold font-mono border transition-colors cursor-pointer ${
+                            bsThickness === mm
+                              ? 'bg-[#131C26] text-white border-[#131C26]'
+                              : 'bg-white text-[#334155] border-slate-200 hover:border-[#EA580C]/60'
+                          }`}
+                        >
+                          {mm}
+                        </button>
+                      ))}
+                    </div>
+                    {bsThickness === 'Custom' && (
+                      <input
+                        type="text"
+                        maxLength={30}
+                        value={bsCustomThickness}
+                        onChange={(e) => setBsCustomThickness(e.target.value)}
+                        placeholder="Enter custom mm (e.g. 16mm)"
+                        className="mt-2 w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Sheets Cut + Optional Note */}
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px_auto] gap-2 items-end">
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">
+                        SHEET / JOB NOTE (OPTIONAL)
+                      </p>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={bsNote}
+                        onChange={(e) => setBsNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddBeamSaw();
+                          }
+                        }}
+                        placeholder="e.g. Pre-lam White"
+                        className="w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">SHEETS CUT</p>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={bsQty}
+                        onChange={(e) => setBsQty(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddBeamSaw();
+                          }
+                        }}
+                        placeholder="e.g. 12"
+                        className="w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-sm font-mono font-bold text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleQuickAddBeamSaw}
+                      disabled={
+                        !bsQty ||
+                        Number(bsQty) <= 0 ||
+                        (bsSize === 'Custom' && !bsCustomSize.trim()) ||
+                        (bsThickness === 'Custom' && !bsCustomThickness.trim())
+                      }
+                      className="h-9 px-3.5 rounded-md bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Line
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* EDGE BANDING: Running Meter Only Quick-Add */}
+              {specialMachineKind === 'edge-banding' && (
+                <div className="rounded-lg border border-orange-200/85 bg-orange-50/45 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A3412]">
+                      Running Meter Entry (R.Mtr Only)
+                    </span>
+                    <span className="text-[11px] font-mono text-[#64748B]">Item = Running Meter</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_120px_auto] gap-2 items-end">
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">WORK / DETAIL</p>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={ebDetail}
+                        onChange={(e) => setEbDetail(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddEdgeBanding();
+                          }
+                        }}
+                        placeholder="e.g. 2mm PVC White"
+                        className="w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-[#334155] mb-1">RUNNING METER</p>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={ebRunningMeter}
+                        onChange={(e) => setEbRunningMeter(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddEdgeBanding();
+                          }
+                        }}
+                        placeholder="e.g. 120"
+                        className="w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-sm font-mono font-bold text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleQuickAddEdgeBanding}
+                      disabled={!ebRunningMeter || Number(ebRunningMeter) <= 0}
+                      className="h-9 px-3.5 rounded-md bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label className="block text-xs font-bold text-[#334155]">
-                    ITEM / QUANTITY NOTE *
+                    {specialMachineKind === 'edge-banding'
+                      ? 'RUNNING METER NOTES (R.Mtr) *'
+                      : 'ITEM / QUANTITY NOTE *'}
                   </label>
                   <span className="text-[11px] text-[#64748B]">Press Enter for auto * bullet</span>
                 </div>
                 <textarea
                   rows={5}
                   required
-                  maxLength={500}
+                  maxLength={2000}
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
                   onKeyDown={handleNoteKeyDown}
-                  placeholder={'* Chair legs drilled = 94\n* Side patti = 9'}
+                  placeholder={
+                    specialMachineKind === 'edge-banding'
+                      ? '* 2mm PVC White = 120\n* 0.8mm Frosty White = 85'
+                      : specialMachineKind === 'hot-press'
+                        ? '* 8 x 4 | 18mm | 2 Side = 20\n* 8 x 6 | 12mm | 1 Side = 14'
+                        : specialMachineKind === 'beam-saw'
+                          ? '* 4 x 8 | 18mm | Sheets Cut = 12\n* 6 x 4 | 12mm | Sheets Cut = 8'
+                          : '* Chair legs drilled = 94\n* Side patti = 9'
+                  }
                   className="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C] resize-none"
                 />
 
@@ -1921,10 +2465,15 @@ export function ProductionView({
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-[#F4B476] flex items-center gap-1.5 min-w-0">
                         <Calculator className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Current Entry Total</span>
+                        <span className="truncate">
+                          {specialMachineKind === 'edge-banding'
+                            ? 'Running Meter Total'
+                            : 'Current Entry Total'}
+                        </span>
                       </span>
                       <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
                         {formatParsedQty(liveNoteParsed.totalQty)}
+                        {specialMachineKind === 'edge-banding' ? ' R.Mtr' : ''}
                       </span>
                     </div>
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -1961,6 +2510,7 @@ export function ProductionView({
                             {formatParsedQty(
                               sameDayOtherNotesSummary.totalQty + liveNoteParsed.totalQty
                             )}
+                            {specialMachineKind === 'edge-banding' ? ' R.Mtr' : ''}
                           </strong>
                         </span>
                       )}
@@ -1970,7 +2520,7 @@ export function ProductionView({
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}

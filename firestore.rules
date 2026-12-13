@@ -103,11 +103,12 @@ service cloud.firestore {
 
     function isValidMachineNote(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'machineId', 'date', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'machineId', 'date', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'machineId', 'date', 'note', 'operatorName', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.machineId)
         && isValidDateStr(data.date)
-        && data.note is string && data.note.size() >= 1 && data.note.size() <= 500
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 2000
+        && (!('operatorName' in data) || (data.operatorName is string && data.operatorName.size() <= 100))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -383,7 +384,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'operatorName', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(noteId) && isMainWorkspace(workspaceId);
       }
