@@ -1,0 +1,640 @@
+import { jsPDF } from 'jspdf';
+import {
+  formatParsedQty,
+  sanitizeFilenameSegment,
+  type DateRangeFilter,
+  type ProductionExportReport,
+} from './productionExport';
+
+const SWARAJ_BRAND_LOGO_URL = `${import.meta.env.BASE_URL}assets/aistudio/Gemini_Generated_Image_gwifdggwifdggwif_94daf1de.png`;
+
+let cachedLogoDataUrl: string | null | undefined;
+
+/**
+ * Normalizes punctuation so jsPDF built-in Helvetica renders crisply without missing glyphs.
+ */
+function toPdfSafeText(input: string): string {
+  return (input || '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2022/g, '\u00B7')
+    .replace(/\u2192/g, '->')
+    .replace(/\u00A0/g, ' ')
+    .trim();
+}
+
+/**
+ * Loads the Swaraj Furniture orange "S" logo onto a white canvas and returns a PNG data URL.
+ */
+async function loadBrandLogoDataUrl(): Promise<string | null> {
+  if (cachedLogoDataUrl !== undefined) {
+    return cachedLogoDataUrl;
+  }
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      const timer = window.setTimeout(() => reject(new Error('Logo timeout')), 3000);
+      image.onload = () => {
+        window.clearTimeout(timer);
+        resolve(image);
+      };
+      image.onerror = () => {
+        window.clearTimeout(timer);
+        reject(new Error('Logo failed'));
+      };
+      image.src = SWARAJ_BRAND_LOGO_URL;
+    });
+
+    const size = 160;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      cachedLogoDataUrl = null;
+      return null;
+    }
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, size, size);
+
+    const aspect = img.naturalWidth > 0 && img.naturalHeight > 0
+      ? img.naturalWidth / img.naturalHeight
+      : 1;
+    let drawW = size;
+    let drawH = size;
+    let offsetX = 0;
+    let offsetY = 0;
+    if (aspect > 1) {
+      drawH = size / aspect;
+      offsetY = (size - drawH) / 2;
+    } else if (aspect < 1) {
+      drawW = size * aspect;
+      offsetX = (size - drawW) / 2;
+    }
+
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+    cachedLogoDataUrl = canvas.toDataURL('image/png');
+    return cachedLogoDataUrl;
+  } catch {
+    cachedLogoDataUrl = null;
+    return null;
+  }
+}
+
+/**
+ * Generates and downloads a solid-white printable A4 PDF styled to match the Swaraj Furniture
+ * A4 Order Form, containing the exact structured data as the Excel (.csv) export:
+ * - Top Header Box: ONLY Orange "S" logo + SWARAJ FURNITURE title + PRODUCTION LOG REPORT metadata box
+ * - Date-Grouped Tables: DATE header (+ Machine/Worker when multi-entity), Sr. | ITEM / NOTE | QTY,
+ *   and highlighted Day Total + Items: <count> summary row
+ * - DAY-WISE SUMMARY table (Date | Items Count | Day Total) + bold Grand Total box
+ * - Clean multi-page breaks with zero mid-row splits and Page X of Y footers
+ */
+export async function downloadProductionPdf(
+  report: ProductionExportReport,
+  filenameSlug: string,
+  filter: DateRangeFilter
+): Promise<string> {
+  const { metadata, blocks, dailySummary, totalItemCount, totalQty, hasAnyQty } = report;
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const pageW = pdf.internal.pageSize.getWidth(); // 210mm
+  const pageH = pdf.internal.pageSize.getHeight(); // 297mm
+  const marginX = 12;
+  const marginTop = 12;
+  const maxY = pageH - 16; // Leave clean space for footer
+  const contentW = pageW - marginX * 2; // 186mm
+
+  // Palette matching OrderFormModal
+  const INK: [number, number, number] = [15, 23, 42]; // #0F172A
+  const DARK_HEADER: [number, number, number] = [19, 28, 38]; // #131C26
+  const SLATE_700: [number, number, number] = [51, 65, 85]; // #334155
+  const SLATE_600: [number, number, number] = [71, 85, 105]; // #475569
+  const SLATE_500: [number, number, number] = [100, 116, 139]; // #64748B
+  const BORDER_LIGHT: [number, number, number] = [203, 213, 225]; // #CBD5E1
+  const SHADE_SOFT: [number, number, number] = [248, 250, 252]; // #F8FAFC
+  const SHADE_HEADER: [number, number, number] = [241, 245, 249]; // #F1F5F9
+  const ORANGE_ACCENT: [number, number, number] = [194, 65, 12]; // #C2410C
+  const ORANGE_BRAND: [number, number, number] = [234, 88, 12]; // #EA580C
+  const ORANGE_TINT: [number, number, number] = [255, 247, 237]; // #FFF7ED
+  const WHITE: [number, number, number] = [255, 255, 255];
+
+  const logoDataUrl = await loadBrandLogoDataUrl();
+
+  let y = marginTop;
+
+  // =========================================================================
+  // 1. TOP HEADER BOX (ONLY Orange "S" logo + SWARAJ FURNITURE + Metadata Box)
+  // =========================================================================
+  const metaBoxW = 86;
+  const metaBoxX = marginX + contentW - metaBoxW;
+  const metaLabelW = 28;
+  const metaValW = metaBoxW - metaLabelW - 4;
+
+  const metaRows: Array<{ label: string; value: string }> = [
+    { label: 'Unit / Dept', value: toPdfSafeText(metadata.unitLabel) },
+    { label: 'Section', value: toPdfSafeText(metadata.sectionLabel) },
+    { label: 'Machine / Worker', value: toPdfSafeText(metadata.entityNameLabel) },
+    { label: 'Date Range', value: toPdfSafeText(metadata.dateRangeLabel) },
+  ];
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  const measuredMetaRows = metaRows.map((row) => {
+    const wrapped = pdf.splitTextToSize(row.value || '-', metaValW) as string[];
+    const h = Math.max(5.4, wrapped.length * 3.6 + 2.0);
+    return { ...row, wrapped, h };
+  });
+
+  const metaTitleH = 6.2;
+  const metaTotalH =
+    metaTitleH + measuredMetaRows.reduce((sum, row) => sum + row.h, 0);
+
+  // Left Brand Lockup (vertically aligned with metadata box)
+  const logoSize = 14;
+  const brandCenterY = y + metaTotalH / 2;
+  const logoY = brandCenterY - logoSize / 2;
+
+  if (logoDataUrl) {
+    pdf.addImage(logoDataUrl, 'PNG', marginX, logoY, logoSize, logoSize, undefined, 'FAST');
+  } else {
+    pdf.setFillColor(...ORANGE_BRAND);
+    pdf.roundedRect(marginX, logoY, logoSize, logoSize, 2, 2, 'F');
+    pdf.setTextColor(...WHITE);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(14);
+    pdf.text('S', marginX + logoSize / 2, logoY + logoSize / 2 + 1.8, { align: 'center' });
+  }
+
+  pdf.setTextColor(...INK);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(18);
+  pdf.text('SWARAJ FURNITURE', marginX + logoSize + 3.5, brandCenterY + 2.2);
+
+  // Right Structured Metadata Box
+  pdf.setFillColor(...DARK_HEADER);
+  pdf.rect(metaBoxX, y, metaBoxW, metaTitleH, 'F');
+  pdf.setTextColor(...WHITE);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.2);
+  pdf.text('PRODUCTION LOG REPORT', metaBoxX + metaBoxW / 2, y + 4.3, { align: 'center' });
+
+  let metaY = y + metaTitleH;
+  measuredMetaRows.forEach((row, idx) => {
+    pdf.setFillColor(...WHITE);
+    pdf.rect(metaBoxX, metaY, metaBoxW, row.h, 'F');
+
+    if (idx > 0) {
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.2);
+      pdf.line(metaBoxX, metaY, metaBoxX + metaBoxW, metaY);
+    }
+
+    pdf.setTextColor(...SLATE_600);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.text(row.label, metaBoxX + 2.5, metaY + 3.7);
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    row.wrapped.forEach((lineText, lineIdx) => {
+      pdf.text(lineText, metaBoxX + metaBoxW - 2.5, metaY + 3.7 + lineIdx * 3.5, {
+        align: 'right',
+      });
+    });
+
+    metaY += row.h;
+  });
+
+  // Crisp outer border around Metadata Box
+  pdf.setDrawColor(...INK);
+  pdf.setLineWidth(0.4);
+  pdf.rect(metaBoxX, y, metaBoxW, metaTotalH, 'S');
+
+  // Heavy bottom divider line under header (matching OrderFormModal border-b-2)
+  y += metaTotalH + 4;
+  pdf.setDrawColor(...INK);
+  pdf.setLineWidth(0.65);
+  pdf.line(marginX, y, marginX + contentW, y);
+  y += 5.5;
+
+  // =========================================================================
+  // 2. DATE-GROUPED BLOCK TABLES (Sr. | ITEM / NOTE | QTY + Day Total Row)
+  // =========================================================================
+  const colSrW = 14;
+  const colQtyW = 28;
+  const colNoteW = contentW - colSrW - colQtyW; // 144mm
+  const colSrX = marginX;
+  const colNoteX = colSrX + colSrW;
+  const colQtyX = colNoteX + colNoteW;
+
+  const dateBarH = 7.2;
+  const tableHeaderH = 6.8;
+  const dayTotalRowH = 7.6;
+
+  const drawDateBar = (
+    dateText: string,
+    entityText: string | null,
+    isContinuation = false
+  ) => {
+    pdf.setFillColor(...SHADE_HEADER);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, dateBarH, 'FD');
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.8);
+    const leftTitle = isContinuation
+      ? `DATE: ${dateText} (Continued)`
+      : `DATE: ${dateText}`;
+    pdf.text(leftTitle, marginX + 3, y + 4.9);
+
+    if (entityText) {
+      pdf.setTextColor(...SLATE_700);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.3);
+      pdf.text(entityText, marginX + contentW - 3, y + 4.9, { align: 'right' });
+    }
+
+    y += dateBarH;
+  };
+
+  const drawBlockTableHeader = () => {
+    pdf.setFillColor(...DARK_HEADER);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, tableHeaderH, 'FD');
+
+    // Inner vertical header dividers
+    pdf.setDrawColor(...SLATE_700);
+    pdf.setLineWidth(0.2);
+    pdf.line(colNoteX, y, colNoteX, y + tableHeaderH);
+    pdf.line(colQtyX, y, colQtyX, y + tableHeaderH);
+
+    pdf.setTextColor(...WHITE);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.3);
+    pdf.text('Sr.', colSrX + colSrW / 2, y + 4.6, { align: 'center' });
+    pdf.text('ITEM / NOTE', colNoteX + 3, y + 4.6);
+    pdf.text('QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
+
+    y += tableHeaderH;
+  };
+
+  blocks.forEach((block) => {
+    const entityDetail = metadata.isMultiEntity
+      ? toPdfSafeText(
+          metadata.includeUnitInBlockHeader
+            ? `Machine / Worker: ${block.machineOrOperator} (${block.unit} \u00B7 ${block.category})`
+            : `Machine / Worker: ${block.machineOrOperator} (${block.category})`
+        )
+      : null;
+
+    // Pre-measure every item line in this block for clean page-break handling
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    const measuredLines = block.lines.map((line) => {
+      const safeText = toPdfSafeText(line.itemNote) || '-';
+      const wrapped = pdf.splitTextToSize(safeText, colNoteW - 6) as string[];
+      const rowH = Math.max(6.6, wrapped.length * 4.0 + 2.8);
+      return {
+        sr: String(line.sr),
+        wrapped,
+        qtyText: line.qty !== null ? formatParsedQty(line.qty) : '-',
+        hasQty: line.qty !== null,
+        rowH,
+      };
+    });
+
+    const firstRowH = measuredLines[0]?.rowH ?? 6.6;
+    const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
+
+    // Prevent orphaned date headers at bottom of a page
+    if (y + minBlockStartH > maxY) {
+      pdf.addPage();
+      y = marginTop;
+    }
+
+    drawDateBar(block.displayDate, entityDetail, false);
+    drawBlockTableHeader();
+
+    measuredLines.forEach((item, rowIdx) => {
+      // Prevent mid-row splits across pages
+      if (y + item.rowH > maxY) {
+        // Close bottom border of current page segment cleanly
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.35);
+        pdf.line(marginX, y, marginX + contentW, y);
+
+        pdf.addPage();
+        y = marginTop;
+        drawDateBar(block.displayDate, entityDetail, true);
+        drawBlockTableHeader();
+      }
+
+      // Row background fill
+      const bg = rowIdx % 2 === 1 ? SHADE_SOFT : WHITE;
+      pdf.setFillColor(...bg);
+      pdf.rect(marginX, y, contentW, item.rowH, 'F');
+
+      // Subtle horizontal & inner vertical borders
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.2);
+      pdf.line(marginX, y + item.rowH, marginX + contentW, y + item.rowH);
+      pdf.line(colNoteX, y, colNoteX, y + item.rowH);
+      pdf.line(colQtyX, y, colQtyX, y + item.rowH);
+
+      // Crisp dark left & right outer borders
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginX, y, marginX, y + item.rowH);
+      pdf.line(marginX + contentW, y, marginX + contentW, y + item.rowH);
+
+      const firstLineBaseline = y + 4.4;
+
+      // Sr.
+      pdf.setTextColor(...SLATE_700);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.3);
+      pdf.text(item.sr, colSrX + colSrW / 2, firstLineBaseline, { align: 'center' });
+
+      // ITEM / NOTE
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.5);
+      item.wrapped.forEach((lineText, idx) => {
+        pdf.text(lineText, colNoteX + 3, firstLineBaseline + idx * 4.0);
+      });
+
+      // QTY
+      pdf.setTextColor(...(item.hasQty ? INK : SLATE_500));
+      pdf.setFont('helvetica', item.hasQty ? 'bold' : 'normal');
+      pdf.setFontSize(8.8);
+      pdf.text(item.qtyText, colQtyX + colQtyW / 2, firstLineBaseline, { align: 'center' });
+
+      y += item.rowH;
+    });
+
+    // Bottom Highlighted Day Total Row
+    if (y + dayTotalRowH > maxY) {
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginX, y, marginX + contentW, y);
+
+      pdf.addPage();
+      y = marginTop;
+      drawDateBar(block.displayDate, entityDetail, true);
+      drawBlockTableHeader();
+    }
+
+    pdf.setFillColor(...SHADE_HEADER);
+    pdf.rect(marginX, y, contentW, dayTotalRowH, 'F');
+
+    // Outer border + crisp top accent rule
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.4);
+    pdf.line(marginX, y, marginX + contentW, y);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, dayTotalRowH, 'S');
+
+    // Inner divider before QTY column
+    pdf.setDrawColor(...BORDER_LIGHT);
+    pdf.setLineWidth(0.25);
+    pdf.line(colQtyX, y, colQtyX, y + dayTotalRowH);
+
+    // Day Total label + Items: <count>
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.8);
+    pdf.text('Day Total', colNoteX + 3, y + 5.1);
+
+    pdf.setTextColor(...SLATE_600);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.2);
+    pdf.text(`Items: ${block.lines.length}`, colQtyX - 3, y + 5.1, { align: 'right' });
+
+    // Summed Day Total quantity
+    const dayTotalText = block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0';
+    pdf.setTextColor(...ORANGE_ACCENT);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9.6);
+    pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
+
+    y += dayTotalRowH + 5;
+  });
+
+  // =========================================================================
+  // 3. DAY-WISE SUMMARY TABLE + BOLD GRAND TOTAL BOX
+  // =========================================================================
+  const summaryTitleH = 6.5;
+  const summaryHeaderH = 6.8;
+  const summaryRowH = 6.6;
+  const grandTotalH = 9.0;
+
+  const minSummaryStartH = summaryTitleH + summaryHeaderH + summaryRowH + grandTotalH;
+  if (y + minSummaryStartH > maxY) {
+    pdf.addPage();
+    y = marginTop;
+  }
+
+  const sumDateW = 76;
+  const sumItemsW = 55;
+  const sumTotalW = contentW - sumDateW - sumItemsW; // 55mm
+  const sumDateX = marginX;
+  const sumItemsX = sumDateX + sumDateW;
+  const sumTotalX = sumItemsX + sumItemsW;
+
+  const drawSummaryHeadingAndHeader = (isContinuation = false) => {
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9.5);
+    pdf.text(
+      isContinuation ? 'DAY-WISE SUMMARY (CONTINUED)' : 'DAY-WISE SUMMARY',
+      marginX,
+      y + 4.4
+    );
+    y += summaryTitleH;
+
+    pdf.setFillColor(...DARK_HEADER);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, summaryHeaderH, 'FD');
+
+    pdf.setDrawColor(...SLATE_700);
+    pdf.setLineWidth(0.2);
+    pdf.line(sumItemsX, y, sumItemsX, y + summaryHeaderH);
+    pdf.line(sumTotalX, y, sumTotalX, y + summaryHeaderH);
+
+    pdf.setTextColor(...WHITE);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.4);
+    pdf.text('Date', sumDateX + 3.5, y + 4.6);
+    pdf.text('Items Count', sumItemsX + sumItemsW / 2, y + 4.6, { align: 'center' });
+    pdf.text('Day Total', sumTotalX + sumTotalW / 2, y + 4.6, { align: 'center' });
+
+    y += summaryHeaderH;
+  };
+
+  drawSummaryHeadingAndHeader(false);
+
+  dailySummary.forEach((day, idx) => {
+    if (y + summaryRowH > maxY) {
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginX, y, marginX + contentW, y);
+
+      pdf.addPage();
+      y = marginTop;
+      drawSummaryHeadingAndHeader(true);
+    }
+
+    const bg = idx % 2 === 1 ? SHADE_SOFT : WHITE;
+    pdf.setFillColor(...bg);
+    pdf.rect(marginX, y, contentW, summaryRowH, 'F');
+
+    pdf.setDrawColor(...BORDER_LIGHT);
+    pdf.setLineWidth(0.2);
+    pdf.line(marginX, y + summaryRowH, marginX + contentW, y + summaryRowH);
+    pdf.line(sumItemsX, y, sumItemsX, y + summaryRowH);
+    pdf.line(sumTotalX, y, sumTotalX, y + summaryRowH);
+
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.line(marginX, y, marginX, y + summaryRowH);
+    pdf.line(marginX + contentW, y, marginX + contentW, y + summaryRowH);
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.5);
+    pdf.text(day.displayDate, sumDateX + 3.5, y + 4.5);
+
+    pdf.setTextColor(...SLATE_700);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.5);
+    pdf.text(String(day.itemsCount), sumItemsX + sumItemsW / 2, y + 4.5, { align: 'center' });
+
+    pdf.setTextColor(...INK);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.8);
+    pdf.text(
+      day.hasAnyQty ? formatParsedQty(day.dayTotal) : '0',
+      sumTotalX + sumTotalW / 2,
+      y + 4.5,
+      { align: 'center' }
+    );
+
+    y += summaryRowH;
+  });
+
+  // Bold Grand Total Box at the bottom of DAY-WISE SUMMARY
+  if (y + grandTotalH > maxY) {
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.line(marginX, y, marginX + contentW, y);
+
+    pdf.addPage();
+    y = marginTop;
+    drawSummaryHeadingAndHeader(true);
+  }
+
+  pdf.setFillColor(...ORANGE_TINT);
+  pdf.rect(marginX, y, contentW, grandTotalH, 'F');
+
+  // Heavy top rule + bold outer frame
+  pdf.setDrawColor(...INK);
+  pdf.setLineWidth(0.55);
+  pdf.line(marginX, y, marginX + contentW, y);
+  pdf.setLineWidth(0.45);
+  pdf.rect(marginX, y, contentW, grandTotalH, 'S');
+
+  pdf.setDrawColor(...BORDER_LIGHT);
+  pdf.setLineWidth(0.25);
+  pdf.line(sumItemsX, y, sumItemsX, y + grandTotalH);
+  pdf.line(sumTotalX, y, sumTotalX, y + grandTotalH);
+
+  pdf.setTextColor(...INK);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(9.8);
+  pdf.text('GRAND TOTAL', sumDateX + 3.5, y + 5.8);
+
+  pdf.setTextColor(...SLATE_600);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.6);
+  pdf.text(
+    `(${dailySummary.length} ${dailySummary.length === 1 ? 'date' : 'dates'})`,
+    sumDateX + 31.5,
+    y + 5.7
+  );
+
+  pdf.setTextColor(...INK);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(10);
+  pdf.text(String(totalItemCount), sumItemsX + sumItemsW / 2, y + 5.9, { align: 'center' });
+
+  pdf.setTextColor(...ORANGE_ACCENT);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.text(
+    hasAnyQty ? formatParsedQty(totalQty) : '0',
+    sumTotalX + sumTotalW / 2,
+    y + 6.0,
+    { align: 'center' }
+  );
+
+  // =========================================================================
+  // 4. CLEAN PAGE FOOTERS (Page X of Y)
+  // =========================================================================
+  const totalPages = pdf.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    pdf.setPage(p);
+    pdf.setDrawColor(...BORDER_LIGHT);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, pageH - 11, marginX + contentW, pageH - 11);
+
+    pdf.setTextColor(...SLATE_500);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.text(
+      toPdfSafeText(`SWARAJ FURNITURE \u00B7 Production Log Report (${metadata.dateRangeLabel})`),
+      marginX,
+      pageH - 7
+    );
+    pdf.text(`Page ${p} of ${totalPages}`, marginX + contentW, pageH - 7, { align: 'right' });
+  }
+
+  // Trigger clean client-side PDF download
+  const rangeSuffix = filter.allDates
+    ? 'All-Dates'
+    : `${filter.fromDate || 'Start'}-to-${filter.toDate || 'End'}`;
+  const filename = `Swaraj-${sanitizeFilenameSegment(filenameSlug)}-${rangeSuffix}.pdf`;
+
+  try {
+    const pdfBlob = pdf.output('blob');
+    const blobUrl = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  } catch {
+    pdf.save(filename);
+  }
+
+  return filename;
+}

@@ -16,6 +16,8 @@ import {
   Hammer,
   Sofa,
   Download,
+  FileText,
+  Loader2,
   Calculator,
 } from 'lucide-react';
 import {
@@ -51,6 +53,7 @@ import {
   sumMachineNotesQuantities,
   type ProductionExportScope,
 } from '../utils/productionExport';
+import { downloadProductionPdf } from '../utils/productionPdfExport';
 import type { ConfirmDialogState } from './Overlays';
 
 interface ProductionViewProps {
@@ -155,11 +158,13 @@ export function ProductionView({
     formatYesterdayDate()
   );
 
-  // Custom Date-Range Excel/CSV Export Modal
+  // Custom Date-Range Excel/CSV & A4 PDF Export Modal
   const [exportScope, setExportScope] = useState<ProductionExportScope | null>(null);
+  const [exportPreferredFormat, setExportPreferredFormat] = useState<'csv' | 'pdf'>('csv');
   const [exportAllDates, setExportAllDates] = useState(true);
   const [exportFromDate, setExportFromDate] = useState(() => formatMonthStartDate());
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [saving, setSaving] = useState(false);
 
@@ -402,15 +407,25 @@ export function ProductionView({
     assemblyLogs,
   ]);
 
-  const openExportModal = (scope: ProductionExportScope) => {
+  const openExportModal = (
+    scope: ProductionExportScope,
+    preferredFormat: 'csv' | 'pdf' = 'csv'
+  ) => {
     setExportScope(scope);
+    setExportPreferredFormat(preferredFormat);
     setExportAllDates(true);
     setExportFromDate(formatMonthStartDate());
     setExportToDate(formatTodayDate());
   };
 
   const handleConfirmExportCsv = () => {
-    if (!exportScope || isInvalidExportRange || !exportPreview || exportPreview.totalItemCount === 0) {
+    if (
+      !exportScope ||
+      isInvalidExportRange ||
+      !exportPreview ||
+      exportPreview.totalItemCount === 0 ||
+      isGeneratingPdf
+    ) {
       return;
     }
     const filename = downloadProductionCsv(exportPreview, exportScope.filenameSlug, {
@@ -423,6 +438,58 @@ export function ProductionView({
       `Exported ${exportPreview.totalItemCount} item(s) across ${exportPreview.uniqueDatesCount} date(s) to ${filename}.`
     );
   };
+
+  const handleConfirmExportPdf = async () => {
+    if (
+      !exportScope ||
+      isInvalidExportRange ||
+      !exportPreview ||
+      exportPreview.totalItemCount === 0 ||
+      isGeneratingPdf
+    ) {
+      return;
+    }
+    setIsGeneratingPdf(true);
+    try {
+      const filename = await downloadProductionPdf(exportPreview, exportScope.filenameSlug, {
+        allDates: exportAllDates,
+        fromDate: exportFromDate,
+        toDate: exportToDate,
+      });
+      setExportScope(null);
+      onSuccess(
+        `Downloaded A4 PDF report (${exportPreview.totalItemCount} item(s) across ${exportPreview.uniqueDatesCount} date(s)) as ${filename}.`
+      );
+    } catch {
+      onNotice(
+        'PDF Export Failed',
+        'Could not generate the printable A4 PDF on this device. Please try again or use Export Excel (.csv).'
+      );
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  const renderExportButtons = (scope: ProductionExportScope) => (
+    <>
+      <button
+        type="button"
+        onClick={() => openExportModal(scope, 'csv')}
+        className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+      >
+        <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+        <span>Export Excel (.csv)</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => openExportModal(scope, 'pdf')}
+        className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-[#2A3B4D] bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.08)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+      >
+        <FileText className="w-4 h-4 text-[#F4B476] shrink-0" />
+        <span>Download PDF</span>
+      </button>
+    </>
+  );
 
   const toggleNoteDateGroup = (dateKey: string) => {
     setExpandedNoteDates((prev) => ({
@@ -839,60 +906,32 @@ export function ProductionView({
           </div>
         </div>
 
-        {/* Contextual Actions (Custom Date-Range Export Excel .csv + Primary Add/Log) */}
+        {/* Contextual Actions (Custom Date-Range Export Excel .csv + Download PDF + Primary Add/Log) */}
         <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 shrink-0">
-          {subView === 'divisions' && (
-            <button
-              type="button"
-              onClick={() =>
-                openExportModal({
-                  title: 'All Production Units (Machines & Assembly)',
-                  filenameSlug: 'All-Production-Logs',
-                  mode: 'all-production',
-                })
-              }
-              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-              <span>Export Excel (.csv)</span>
-            </button>
-          )}
+          {subView === 'divisions' &&
+            renderExportButtons({
+              title: 'All Production Units (Machines & Assembly)',
+              filenameSlug: 'All-Production-Logs',
+              mode: 'all-production',
+            })}
 
-          {subView === 'division-home' && activeDivision && (
-            <button
-              type="button"
-              onClick={() =>
-                openExportModal({
-                  title: `${activeDivision} Unit · All Machines & Assembly`,
-                  filenameSlug: `${activeDivision}-Production`,
-                  mode: 'division-all',
-                  division: activeDivision,
-                })
-              }
-              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-              <span>Export Excel (.csv)</span>
-            </button>
-          )}
+          {subView === 'division-home' &&
+            activeDivision &&
+            renderExportButtons({
+              title: `${activeDivision} Unit · All Machines & Assembly`,
+              filenameSlug: `${activeDivision}-Production`,
+              mode: 'division-all',
+              division: activeDivision,
+            })}
 
           {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  openExportModal({
-                    title: `${activeDivision} · All Machines & Operators`,
-                    filenameSlug: `${activeDivision}-Machines`,
-                    mode: 'division-machines',
-                    division: activeDivision,
-                  })
-                }
-                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-                <span>Export Excel (.csv)</span>
-              </button>
+              {renderExportButtons({
+                title: `${activeDivision} · All Machines & Operators`,
+                filenameSlug: `${activeDivision}-Machines`,
+                mode: 'division-machines',
+                division: activeDivision,
+              })}
               <button
                 type="button"
                 onClick={() => {
@@ -909,22 +948,13 @@ export function ProductionView({
 
           {subView === 'machine-notes' && selectedMachine && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  openExportModal({
-                    title: `${selectedMachine.name} · ${selectedMachine.division} (${selectedMachine.type})`,
-                    filenameSlug: `${selectedMachine.division}-${selectedMachine.name}`,
-                    mode: 'single-machine',
-                    division: selectedMachine.division,
-                    machineId: selectedMachine.id,
-                  })
-                }
-                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-                <span>Export Excel (.csv)</span>
-              </button>
+              {renderExportButtons({
+                title: `${selectedMachine.name} · ${selectedMachine.division} (${selectedMachine.type})`,
+                filenameSlug: `${selectedMachine.division}-${selectedMachine.name}`,
+                mode: 'single-machine',
+                division: selectedMachine.division,
+                machineId: selectedMachine.id,
+              })}
               <button
                 type="button"
                 onClick={openAddNote}
@@ -938,21 +968,12 @@ export function ProductionView({
 
           {subView === 'assembly' && activeDivision && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  openExportModal({
-                    title: `${activeDivision} · All Assembly Workers`,
-                    filenameSlug: `${activeDivision}-Assembly`,
-                    mode: 'division-assembly',
-                    division: activeDivision,
-                  })
-                }
-                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-                <span>Export Excel (.csv)</span>
-              </button>
+              {renderExportButtons({
+                title: `${activeDivision} · All Assembly Workers`,
+                filenameSlug: `${activeDivision}-Assembly`,
+                mode: 'division-assembly',
+                division: activeDivision,
+              })}
               <button
                 type="button"
                 onClick={() => {
@@ -969,22 +990,13 @@ export function ProductionView({
 
           {subView === 'worker-logs' && selectedWorker && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  openExportModal({
-                    title: `${selectedWorker.name} · ${selectedWorker.division} (Assembly)`,
-                    filenameSlug: `${selectedWorker.division}-${selectedWorker.name}`,
-                    mode: 'single-worker',
-                    division: selectedWorker.division,
-                    workerId: selectedWorker.id,
-                  })
-                }
-                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-                <span>Export Excel (.csv)</span>
-              </button>
+              {renderExportButtons({
+                title: `${selectedWorker.name} · ${selectedWorker.division} (Assembly)`,
+                filenameSlug: `${selectedWorker.division}-${selectedWorker.name}`,
+                mode: 'single-worker',
+                division: selectedWorker.division,
+                workerId: selectedWorker.id,
+              })}
               <button
                 type="button"
                 onClick={() => {
@@ -2244,29 +2256,36 @@ export function ProductionView({
         </div>
       )}
 
-      {/* MODAL: Custom Date-Range Excel/CSV Export */}
+      {/* MODAL: Custom Date-Range Excel/CSV & Printable A4 PDF Export */}
       {exportScope && (
         <div
           className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setExportScope(null)}
+          onClick={() => {
+            if (!isGeneratingPdf) setExportScope(null);
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-lg bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
             <div className="px-5 sm:px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-lg font-bold text-[#0F172A] flex items-center gap-2">
-                  <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
-                  <span>Export Excel (.csv)</span>
+                  {exportPreferredFormat === 'pdf' ? (
+                    <FileText className="w-4 h-4 text-[#EA580C] shrink-0" />
+                  ) : (
+                    <Download className="w-4 h-4 text-[#EA580C] shrink-0" />
+                  )}
+                  <span>Export Production Log</span>
                 </h3>
                 <p className="text-xs text-[#475569] mt-0.5 truncate">{exportScope.title}</p>
               </div>
               <button
                 type="button"
+                disabled={isGeneratingPdf}
                 onClick={() => setExportScope(null)}
                 aria-label="Close export modal"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-slate-200/80 hover:text-[#0F172A] cursor-pointer shrink-0 transition-colors disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2427,31 +2446,64 @@ export function ProductionView({
                   </span>
                 </div>
                 <p className="text-[11px] text-[#64748B] pt-1 leading-snug">
-                  UTF-8 Excel CSV: Report header, date-grouped blocks (Sr., ITEM / NOTE, QTY + Day
-                  Total &amp; item counts), Day-wise Summary &amp; Grand Total
+                  Includes report header, date-grouped blocks (Sr., ITEM / NOTE, QTY + Day Total
+                  &amp; item counts), Day-wise Summary &amp; Grand Total in both Excel (.csv) and
+                  printable A4 PDF.
                 </p>
               </div>
             </div>
 
-            <div className="px-5 sm:px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2">
+            <div className="px-5 sm:px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
+                disabled={isGeneratingPdf}
                 onClick={() => setExportScope(null)}
-                className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#334155] cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={
-                  isInvalidExportRange || !exportPreview || exportPreview.totalItemCount === 0
-                }
-                onClick={handleConfirmExportCsv}
-                className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download CSV</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    isInvalidExportRange ||
+                    !exportPreview ||
+                    exportPreview.totalItemCount === 0 ||
+                    isGeneratingPdf
+                  }
+                  onClick={handleConfirmExportCsv}
+                  className={`min-h-[44px] px-4 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap ${
+                    exportPreferredFormat === 'csv'
+                      ? 'bg-[#EA580C] hover:bg-[#C2410C] text-white'
+                      : 'border border-slate-300 bg-white hover:bg-slate-100 text-[#0F172A]'
+                  }`}
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Export Excel (.csv)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    isInvalidExportRange ||
+                    !exportPreview ||
+                    exportPreview.totalItemCount === 0 ||
+                    isGeneratingPdf
+                  }
+                  onClick={handleConfirmExportPdf}
+                  className={`min-h-[44px] px-4 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap ${
+                    exportPreferredFormat === 'pdf'
+                      ? 'bg-[#EA580C] hover:bg-[#C2410C] text-white'
+                      : 'bg-[#131C26] hover:bg-[#1E2D3D] text-white'
+                  }`}
+                >
+                  {isGeneratingPdf ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <FileText className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

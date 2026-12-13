@@ -560,7 +560,7 @@ function formatCsvRow(cells: Array<{ value: string; isNumeric?: boolean }>): str
   return cells.map((cell) => escapeCsvCell(cell.value, Boolean(cell.isNumeric))).join(',');
 }
 
-function sanitizeFilenameSegment(input: string): string {
+export function sanitizeFilenameSegment(input: string): string {
   return (
     input
       .trim()
