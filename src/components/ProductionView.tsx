@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Cog,
@@ -211,6 +211,16 @@ export function ProductionView({
       addToStock: true,
     },
   ]);
+  const assemblyRowInputRefs = useRef<
+    Record<
+      string,
+      {
+        item: HTMLInputElement | null;
+        size: HTMLInputElement | null;
+        qty: HTMLInputElement | null;
+      }
+    >
+  >({});
   const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
   const [editingManpowerDate, setEditingManpowerDate] = useState<string | null>(null);
   const [editingManpowerValue, setEditingManpowerValue] = useState('');
@@ -1028,6 +1038,26 @@ export function ProductionView({
     });
   };
 
+  const setAssemblyRowInputRef = (
+    rowId: string,
+    field: 'item' | 'size' | 'qty',
+    el: HTMLInputElement | null
+  ) => {
+    if (!assemblyRowInputRefs.current[rowId]) {
+      assemblyRowInputRefs.current[rowId] = { item: null, size: null, qty: null };
+    }
+    assemblyRowInputRefs.current[rowId][field] = el;
+  };
+
+  const focusAssemblyRowField = (rowId: string, field: 'item' | 'size' | 'qty') => {
+    const target = assemblyRowInputRefs.current[rowId]?.[field];
+    if (!target) return;
+    target.focus();
+    if (field === 'qty') {
+      target.select();
+    }
+  };
+
   const handleUpdateLogRow = (
     rowId: string,
     patch: Partial<{ itemBreakdown: string; size: string; units: string; addToStock: boolean }>
@@ -1036,10 +1066,15 @@ export function ProductionView({
   };
 
   const handleAddLogRow = () => {
-    setLogRows((prev) => [...prev, createEmptyAssemblyRow()]);
+    const nextRow = createEmptyAssemblyRow();
+    setLogRows((prev) => [...prev, nextRow]);
+    window.requestAnimationFrame(() => {
+      focusAssemblyRowField(nextRow.id, 'item');
+    });
   };
 
   const handleRemoveLogRow = (rowId: string) => {
+    delete assemblyRowInputRefs.current[rowId];
     setLogRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== rowId) : prev));
   };
 
@@ -3442,11 +3477,19 @@ export function ProductionView({
                             {idx + 1}.
                           </span>
                           <input
+                            ref={(el) => setAssemblyRowInputRef(row.id, 'item', el)}
                             type="text"
+                            enterKeyHint="next"
                             required={idx === 0}
                             maxLength={300}
                             list={isSolidwoodAssembly ? 'solidwood-stock-item-names' : undefined}
                             value={row.itemBreakdown}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                focusAssemblyRowField(row.id, 'size');
+                              }
+                            }}
                             onChange={(e) =>
                               handleUpdateLogRow(row.id, { itemBreakdown: e.target.value })
                             }
@@ -3460,14 +3503,21 @@ export function ProductionView({
                             className="flex-1 min-w-0 h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
                           />
                           <input
+                            ref={(el) => setAssemblyRowInputRef(row.id, 'size', el)}
                             type="text"
+                            enterKeyHint="next"
                             maxLength={100}
                             value={row.size}
-                            onKeyDown={(e) =>
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                focusAssemblyRowField(row.id, 'qty');
+                                return;
+                              }
                               handleSmartSizeKeyDown(e, row.size, (nextSize) =>
                                 handleUpdateLogRow(row.id, { size: nextSize })
-                              )
-                            }
+                              );
+                            }}
                             onChange={(e) =>
                               handleSmartSizeChange(e, row.size, (nextSize) =>
                                 handleUpdateLogRow(row.id, { size: nextSize })
@@ -3478,11 +3528,23 @@ export function ProductionView({
                             className="w-24 sm:w-32 h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C] shrink-0"
                           />
                           <input
+                            ref={(el) => setAssemblyRowInputRef(row.id, 'qty', el)}
                             type="number"
+                            enterKeyHint={idx < logRows.length - 1 ? 'next' : 'done'}
                             min={0}
                             max={100000}
                             required={idx === 0 || trimmedItem.length > 0}
                             value={row.units}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === 'Enter' &&
+                                !e.nativeEvent.isComposing &&
+                                idx < logRows.length - 1
+                              ) {
+                                e.preventDefault();
+                                focusAssemblyRowField(logRows[idx + 1].id, 'item');
+                              }
+                            }}
                             onChange={(e) =>
                               handleUpdateLogRow(row.id, { units: e.target.value })
                             }
