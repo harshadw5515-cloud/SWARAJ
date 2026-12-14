@@ -417,7 +417,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
     (id, d) => ({
       id,
       workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
-      division: (d.division === 'Solidwood' || d.division === 'Cushion'
+      division: (d.division === 'Solidwood' || d.division === 'Cushion' || d.division === 'Polish'
         ? d.division
         : 'Particle') as ProductionDivision,
       name: String(d.name ?? ''),
@@ -441,6 +441,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       size:
         typeof d.size === 'string' && d.size.trim().length > 0
           ? d.size.trim()
+          : undefined,
+      polish:
+        typeof d.polish === 'string' && d.polish.trim().length > 0
+          ? d.polish.trim()
           : undefined,
       manpower:
         typeof d.manpower === 'number' && Number.isFinite(d.manpower) && d.manpower > 0
@@ -1126,6 +1130,7 @@ export async function updateAssemblyDateManpower(
 export interface AssemblyLogBatchItem {
   itemBreakdown: string;
   size?: string;
+  polish?: string;
   units: number;
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
@@ -1176,6 +1181,7 @@ export async function addAssemblyLogsBatch(params: {
     .map((item) => ({
       itemBreakdown: clampString(item.itemBreakdown, 300),
       size: clampString(item.size || '', 100),
+      polish: clampString(item.polish || '', 100),
       units: Math.max(0, Math.min(100000, Math.floor(item.units))),
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
@@ -1209,6 +1215,7 @@ export async function addAssemblyLogsBatch(params: {
         units: entry.units,
         itemBreakdown: entry.itemBreakdown,
         ...(entry.size ? { size: entry.size } : {}),
+        ...(entry.polish ? { polish: entry.polish } : {}),
         ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
         createdByUid: uid,
         createdAt: serverTimestamp(),

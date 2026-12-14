@@ -178,7 +178,7 @@
         },
         "division": {
           "type": "string",
-          "enum": ["Particle", "Solidwood", "Cushion"]
+          "enum": ["Particle", "Solidwood", "Cushion", "Polish"]
         },
         "createdByUid": {
           "type": "string",
@@ -228,6 +228,10 @@
           "maxLength": 300
         },
         "size": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "polish": {
           "type": "string",
           "maxLength": 100
         },

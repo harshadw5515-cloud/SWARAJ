@@ -120,7 +120,7 @@ service cloud.firestore {
         && data.workspaceId == workspaceId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.roleNote is string && data.roleNote.size() <= 200
-        && (!('division' in data) || (data.division is string && data.division in ['Particle', 'Solidwood', 'Cushion']))
+        && (!('division' in data) || (data.division is string && data.division in ['Particle', 'Solidwood', 'Cushion', 'Polish']))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -128,13 +128,14 @@ service cloud.firestore {
 
     function isValidAssemblyLog(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'polish', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.workerId)
         && isValidDateStr(data.date)
         && data.units is int && data.units >= 0 && data.units <= 100000
         && data.itemBreakdown is string && data.itemBreakdown.size() >= 1 && data.itemBreakdown.size() <= 300
         && (!('size' in data) || (data.size is string && data.size.size() <= 100))
+        && (!('polish' in data) || (data.polish is string && data.polish.size() <= 100))
         && (!('manpower' in data) || ((data.manpower is int || data.manpower is float) && data.manpower > 0 && data.manpower <= 1000))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
@@ -445,7 +446,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'manpower', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'polish', 'manpower', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
       }

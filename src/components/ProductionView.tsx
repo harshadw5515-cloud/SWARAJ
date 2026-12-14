@@ -15,6 +15,7 @@ import {
   Layers,
   Hammer,
   Sofa,
+  Paintbrush,
   Download,
   FileText,
   Loader2,
@@ -184,11 +185,12 @@ export function ProductionView({
   const [workerName, setWorkerName] = useState('');
   const [workerRoleNote, setWorkerRoleNote] = useState('');
 
-  // Add Assembly Log Modal (Single Date & Date Manpower + Multiple Item Rows)
+  // Add Assembly / Polish Log Modal (Single Date & Date Manpower + Multiple Item Rows)
   type AssemblyDraftRow = {
     id: string;
     itemBreakdown: string;
     size: string;
+    polish: string;
     units: string;
     addToStock: boolean;
   };
@@ -196,6 +198,7 @@ export function ProductionView({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     itemBreakdown: '',
     size: '',
+    polish: '',
     units: '1',
     addToStock: true,
   });
@@ -207,6 +210,7 @@ export function ProductionView({
       id: 'row_initial',
       itemBreakdown: '',
       size: '',
+      polish: '',
       units: '1',
       addToStock: true,
     },
@@ -217,6 +221,7 @@ export function ProductionView({
       {
         item: HTMLInputElement | null;
         size: HTMLInputElement | null;
+        polish: HTMLInputElement | null;
         qty: HTMLInputElement | null;
       }
     >
@@ -271,13 +276,15 @@ export function ProductionView({
     }
   }, [workers, selectedWorkerId, subView]);
 
-  // Division-level summary metrics for the 3 main division cards
+  // Division-level summary metrics for the 4 main division cards
   const divisionStats = useMemo(() => {
     const compute = (div: ProductionDivision) => {
-      const divMachines = div === 'Cushion' ? [] : machines.filter((m) => m.division === div);
+      const workerOnly = div === 'Cushion' || div === 'Polish';
+      const divMachines = workerOnly ? [] : machines.filter((m) => m.division === div);
       const divMachineIds = new Set(divMachines.map((m) => m.id));
-      const divNotesCount =
-        div === 'Cushion' ? 0 : machineNotes.filter((n) => divMachineIds.has(n.machineId)).length;
+      const divNotesCount = workerOnly
+        ? 0
+        : machineNotes.filter((n) => divMachineIds.has(n.machineId)).length;
 
       const divWorkers = workers.filter((w) => w.division === div);
       const divWorkerIds = new Set(divWorkers.map((w) => w.id));
@@ -297,12 +304,13 @@ export function ProductionView({
       Particle: compute('Particle'),
       Solidwood: compute('Solidwood'),
       Cushion: compute('Cushion'),
+      Polish: compute('Polish'),
     };
   }, [machines, machineNotes, workers, assemblyLogs]);
 
   // Scoped lists for the currently selected division
   const divisionMachines = useMemo(() => {
-    if (!activeDivision || activeDivision === 'Cushion') return [];
+    if (!activeDivision || activeDivision === 'Cushion' || activeDivision === 'Polish') return [];
     return machines.filter((m) => m.division === activeDivision);
   }, [machines, activeDivision]);
 
@@ -744,6 +752,8 @@ export function ProductionView({
 
   const isSolidwoodAssembly =
     activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
+  const isPolishDivision =
+    activeDivision === 'Polish' || selectedWorker?.division === 'Polish';
 
   const stockItemsByLowerName = useMemo(() => {
     const map = new Map<string, StockItem>();
@@ -777,8 +787,8 @@ export function ProductionView({
     setActiveDivision(division);
     setSelectedMachineId(null);
     setSelectedWorkerId(null);
-    if (division === 'Cushion') {
-      // Cushion has ONLY Assembly (no Machine / Operator)
+    if (division === 'Cushion' || division === 'Polish') {
+      // Cushion and Polish route directly into their worker/team output logs
       setSubView('assembly');
     } else {
       setSubView('division-home');
@@ -789,7 +799,7 @@ export function ProductionView({
     e.preventDefault();
     if (!requireEdit()) return;
     if (!machName.trim()) return;
-    if (!activeDivision || activeDivision === 'Cushion') return;
+    if (!activeDivision || activeDivision === 'Cushion' || activeDivision === 'Polish') return;
     const targetDivision: MachineDivision = activeDivision;
     setSaving(true);
     try {
@@ -1012,7 +1022,11 @@ export function ProductionView({
       setWorkerName('');
       setWorkerRoleNote('');
       setShowAddWorker(false);
-      onSuccess(`${getDivisionLabel(activeDivision)} assembly worker added.`);
+      onSuccess(
+        activeDivision === 'Polish'
+          ? 'Polish worker added.'
+          : `${getDivisionLabel(activeDivision)} assembly worker added.`
+      );
     } finally {
       setSaving(false);
     }
@@ -1040,16 +1054,19 @@ export function ProductionView({
 
   const setAssemblyRowInputRef = (
     rowId: string,
-    field: 'item' | 'size' | 'qty',
+    field: 'item' | 'size' | 'polish' | 'qty',
     el: HTMLInputElement | null
   ) => {
     if (!assemblyRowInputRefs.current[rowId]) {
-      assemblyRowInputRefs.current[rowId] = { item: null, size: null, qty: null };
+      assemblyRowInputRefs.current[rowId] = { item: null, size: null, polish: null, qty: null };
     }
     assemblyRowInputRefs.current[rowId][field] = el;
   };
 
-  const focusAssemblyRowField = (rowId: string, field: 'item' | 'size' | 'qty') => {
+  const focusAssemblyRowField = (
+    rowId: string,
+    field: 'item' | 'size' | 'polish' | 'qty'
+  ) => {
     const target = assemblyRowInputRefs.current[rowId]?.[field];
     if (!target) return;
     target.focus();
@@ -1060,7 +1077,13 @@ export function ProductionView({
 
   const handleUpdateLogRow = (
     rowId: string,
-    patch: Partial<{ itemBreakdown: string; size: string; units: string; addToStock: boolean }>
+    patch: Partial<{
+      itemBreakdown: string;
+      size: string;
+      polish: string;
+      units: string;
+      addToStock: boolean;
+    }>
   ) => {
     setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
   };
@@ -1087,6 +1110,7 @@ export function ProductionView({
       .map((row) => {
         const itemBreakdown = row.itemBreakdown.trim();
         const size = row.size.trim();
+        const polish = row.polish.trim();
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
           isSolidwoodAssembly && itemBreakdown
@@ -1095,6 +1119,7 @@ export function ProductionView({
         return {
           itemBreakdown,
           ...(size ? { size } : {}),
+          ...(polish ? { polish } : {}),
           units,
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
@@ -1195,7 +1220,9 @@ export function ProductionView({
 
       onSuccess(
         result.savedCount === 1
-          ? 'Assembly output logged.'
+          ? workerDivision === 'Polish'
+            ? 'Polish output logged.'
+            : 'Assembly output logged.'
           : `Logged ${result.savedCount} items (${result.totalUnits} units) for ${formatDisplayDate(submitDate)}.`
       );
     } finally {
@@ -1272,7 +1299,7 @@ export function ProductionView({
     } else if (subView === 'machines') {
       setSubView('division-home');
     } else if (subView === 'assembly') {
-      if (activeDivision === 'Cushion') {
+      if (activeDivision === 'Cushion' || activeDivision === 'Polish') {
         setActiveDivision(null);
         setSubView('divisions');
       } else {
@@ -1305,7 +1332,10 @@ export function ProductionView({
               {subView === 'division-home' && `${activeDivisionLabel} Production`}
               {subView === 'machines' && `${activeDivisionLabel} · Machine / Operator`}
               {subView === 'machine-notes' && (selectedMachine?.name || 'Notes')}
-              {subView === 'assembly' && `${activeDivisionLabel} · Assembly`}
+              {subView === 'assembly' &&
+                (activeDivision === 'Polish'
+                  ? 'Polish · Work Logs'
+                  : `${activeDivisionLabel} · Assembly`)}
               {subView === 'worker-logs' && (selectedWorker?.name || 'Worker Output')}
             </h1>
             <p className="text-xs text-[#475569] truncate mt-0.5">
@@ -1317,7 +1347,9 @@ export function ProductionView({
               {subView === 'machine-notes' &&
                 `${activeDivisionLabel} · ${selectedMachine?.type || ''} · Date-wise production notes`}
               {subView === 'assembly' &&
-                `${divisionWorkers.length} assembly worker${divisionWorkers.length === 1 ? '' : 's'} in ${activeDivisionLabel}`}
+                (activeDivision === 'Polish'
+                  ? `${divisionWorkers.length} polish worker${divisionWorkers.length === 1 ? '' : 's'} / team${divisionWorkers.length === 1 ? '' : 's'}`
+                  : `${divisionWorkers.length} assembly worker${divisionWorkers.length === 1 ? '' : 's'} in ${activeDivisionLabel}`)}
               {subView === 'worker-logs' &&
                 `${activeDivisionLabel} · Date-wise output & item breakdown`}
             </p>
@@ -1328,7 +1360,7 @@ export function ProductionView({
         <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 shrink-0">
           {subView === 'divisions' &&
             renderExportButtons({
-              title: 'All Production Units (Machines & Assembly)',
+              title: 'All Production Units (Machines, Assembly & Polish)',
               filenameSlug: 'All-Production-Logs',
               mode: 'all-production',
             })}
@@ -1342,7 +1374,10 @@ export function ProductionView({
               division: activeDivision,
             })}
 
-          {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
+          {subView === 'machines' &&
+            activeDivision &&
+            activeDivision !== 'Cushion' &&
+            activeDivision !== 'Polish' && (
             <>
               {renderExportButtons({
                 title: `${activeDivisionLabel} · All Machines & Operators`,
@@ -1387,8 +1422,14 @@ export function ProductionView({
           {subView === 'assembly' && activeDivision && (
             <>
               {renderExportButtons({
-                title: `${activeDivisionLabel} · All Assembly Workers`,
-                filenameSlug: `${activeDivisionLabel}-Assembly`,
+                title:
+                  activeDivision === 'Polish'
+                    ? 'Polish · All Workers'
+                    : `${activeDivisionLabel} · All Assembly Workers`,
+                filenameSlug:
+                  activeDivision === 'Polish'
+                    ? 'Polish-Logs'
+                    : `${activeDivisionLabel}-Assembly`,
                 mode: 'division-assembly',
                 division: activeDivision,
               })}
@@ -1409,7 +1450,10 @@ export function ProductionView({
           {subView === 'worker-logs' && selectedWorker && (
             <>
               {renderExportButtons({
-                title: `${selectedWorker.name} · ${getDivisionLabel(selectedWorker.division)} (Assembly)`,
+                title:
+                  selectedWorker.division === 'Polish'
+                    ? `${selectedWorker.name} · Polish`
+                    : `${selectedWorker.name} · ${getDivisionLabel(selectedWorker.division)} (Assembly)`,
                 filenameSlug: `${getDivisionLabel(selectedWorker.division)}-${selectedWorker.name}`,
                 mode: 'single-worker',
                 division: selectedWorker.division,
@@ -1438,9 +1482,9 @@ export function ProductionView({
         </div>
       </div>
 
-      {/* LEVEL 1: PRODUCTION MAIN SCREEN — 3 DIVISION CARDS */}
+      {/* LEVEL 1: PRODUCTION MAIN SCREEN — 4 DIVISION CARDS */}
       {subView === 'divisions' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {/* 1. Panel Processing */}
           <button
             type="button"
@@ -1579,11 +1623,59 @@ export function ProductionView({
               </div>
             </div>
           </button>
+
+          {/* 4. Polish (Work & Finish Logs) */}
+          <button
+            type="button"
+            onClick={() => handleOpenDivision('Polish')}
+            className="group text-left bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 hover:bg-white/95 hover:border-amber-500/60 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] transition-all cursor-pointer flex flex-col justify-between gap-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-11 h-11 rounded-lg bg-amber-50/90 border border-amber-200/90 text-[#B45309] flex items-center justify-center shrink-0">
+                <Paintbrush className="w-5 h-5" />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-amber-50/90 border border-amber-200/90 text-[10px] font-bold uppercase tracking-wider text-[#92400E]">
+                  Finishing
+                </span>
+                <span className="w-8 h-8 rounded-lg bg-slate-100/85 border border-slate-200 group-hover:bg-[#131C26] group-hover:border-[#131C26] text-[#475569] group-hover:text-[#F4B476] flex items-center justify-center transition-colors">
+                  <ChevronRight className="w-4 h-4" />
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-[#0F172A] group-hover:text-[#92400E] transition-colors">
+                Polish
+              </h2>
+              <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
+                Polish worker tracking, finish notes &amp; date-wise unit output logs
+              </p>
+            </div>
+
+            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
+              <div>
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
+                  {divisionStats.Polish.unitsLogged}
+                </p>
+                <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
+              </div>
+              <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
+                <p className="font-semibold text-[#64748B]">Polish Work Logs</p>
+                <p className="font-semibold text-[#B45309]">
+                  {divisionStats.Polish.workersCount} Workers Active
+                </p>
+              </div>
+            </div>
+          </button>
         </div>
       )}
 
       {/* LEVEL 2 (Particle & Solidwood): Two Sub-Module Cards */}
-      {subView === 'division-home' && activeDivision && activeDivision !== 'Cushion' && (
+      {subView === 'division-home' &&
+        activeDivision &&
+        activeDivision !== 'Cushion' &&
+        activeDivision !== 'Polish' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           <button
             type="button"
@@ -1640,7 +1732,10 @@ export function ProductionView({
       )}
 
       {/* MACHINE / OPERATOR LIST (Scoped to Panel Processing or Solidwood) */}
-      {subView === 'machines' && activeDivision && activeDivision !== 'Cushion' && (
+      {subView === 'machines' &&
+        activeDivision &&
+        activeDivision !== 'Cushion' &&
+        activeDivision !== 'Polish' && (
         <div className="space-y-3.5">
           {divisionMachines.length > 0 && (
             <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center gap-2.5">
@@ -2288,8 +2383,16 @@ export function ProductionView({
                 type="text"
                 value={workerSearch}
                 onChange={(e) => setWorkerSearch(e.target.value)}
-                placeholder={`Search ${activeDivisionLabel} assembly workers...`}
-                aria-label={`Search ${activeDivisionLabel} assembly workers`}
+                placeholder={
+                  activeDivision === 'Polish'
+                    ? 'Search Polish workers...'
+                    : `Search ${activeDivisionLabel} assembly workers...`
+                }
+                aria-label={
+                  activeDivision === 'Polish'
+                    ? 'Search Polish workers'
+                    : `Search ${activeDivisionLabel} assembly workers`
+                }
                 className="flex-1 min-w-0 bg-transparent text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
               />
               {workerSearch.trim() && (
@@ -2314,16 +2417,22 @@ export function ProductionView({
             {divisionWorkers.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  No assembly workers in {activeDivisionLabel} yet
+                  {activeDivision === 'Polish'
+                    ? 'No Polish workers yet'
+                    : `No assembly workers in ${activeDivisionLabel} yet`}
                 </p>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Tap &ldquo;+ Add&rdquo; to add a {activeDivisionLabel} assembly worker.
+                  {activeDivision === 'Polish'
+                    ? 'Tap "+ Add" to add a Polish worker or team.'
+                    : `Tap "+ Add" to add a ${activeDivisionLabel} assembly worker.`}
                 </p>
               </div>
             ) : filteredDivisionWorkers.length === 0 ? (
               <div className="p-10 text-center space-y-2.5">
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  No assembly workers match &ldquo;{workerSearch.trim()}&rdquo;
+                  {activeDivision === 'Polish'
+                    ? `No Polish workers match "${workerSearch.trim()}"`
+                    : `No assembly workers match "${workerSearch.trim()}"`}
                 </p>
                 <p className="text-xs text-[#64748B]">
                   Try a different worker name, or clear your search filter.
@@ -2570,6 +2679,11 @@ export function ProductionView({
                                       Size: {log.size}
                                     </span>
                                   )}
+                                  {log.polish && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-[#92400E]">
+                                      Polish: {log.polish}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-xs font-mono font-semibold text-[#475569] tabular-nums mt-0.5">
                                   {log.units} {log.units === 1 ? 'unit' : 'units'}
@@ -2597,7 +2711,10 @@ export function ProductionView({
       )}
 
       {/* MODAL: Add Machine / Operator */}
-      {showAddMachine && activeDivision && activeDivision !== 'Cushion' && (
+      {showAddMachine &&
+        activeDivision &&
+        activeDivision !== 'Cushion' &&
+        activeDivision !== 'Polish' && (
         <div
           className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowAddMachine(false)}
@@ -3279,9 +3396,15 @@ export function ProductionView({
             <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
-                  Add Assembly Worker
+                  {activeDivision === 'Polish'
+                    ? 'Add Polish Worker / Team'
+                    : 'Add Assembly Worker'}
                 </h3>
-                <p className="text-xs text-[#15803D] font-semibold mt-0.5">
+                <p
+                  className={`text-xs font-semibold mt-0.5 ${
+                    activeDivision === 'Polish' ? 'text-[#B45309]' : 'text-[#15803D]'
+                  }`}
+                >
                   Division: {activeDivisionLabel}
                 </p>
               </div>
@@ -3297,7 +3420,7 @@ export function ProductionView({
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-[#334155] mb-1.5">
-                  WORKER NAME *
+                  WORKER / TEAM NAME *
                 </label>
                 <input
                   type="text"
@@ -3320,9 +3443,11 @@ export function ProductionView({
                   value={workerRoleNote}
                   onChange={(e) => setWorkerRoleNote(e.target.value)}
                   placeholder={
-                    activeDivision === 'Cushion'
-                      ? 'e.g. Sofa Upholstery & Foam Fitting'
-                      : 'e.g. Dining Chairs & Sofas'
+                    activeDivision === 'Polish'
+                      ? 'e.g. PU Matte, Melamine & Teak Polish'
+                      : activeDivision === 'Cushion'
+                        ? 'e.g. Sofa Upholstery & Foam Fitting'
+                        : 'e.g. Dining Chairs & Sofas'
                   }
                   className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
                 />
@@ -3349,7 +3474,7 @@ export function ProductionView({
         </div>
       )}
 
-      {/* MODAL: Log Assembly Output */}
+      {/* MODAL: Log Assembly / Polish Output */}
       {showLogModal && (
         <div
           className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
@@ -3358,16 +3483,19 @@ export function ProductionView({
           <form
             onSubmit={handleSaveLog}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/80 rounded-xl overflow-hidden shadow-2xl"
           >
             <div className="px-6 py-4 bg-slate-50/90 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
-                  Log Assembly Output
+                  {isPolishDivision ? 'Log Polish Output' : 'Log Assembly Output'}
                 </h3>
                 {selectedWorker && (
                   <p className="text-xs font-semibold text-[#64748B] mt-0.5">
-                    {selectedWorker.name} · {getDivisionLabel(selectedWorker.division)} Assembly
+                    {selectedWorker.name} ·{' '}
+                    {selectedWorker.division === 'Polish'
+                      ? 'Polish Work'
+                      : `${getDivisionLabel(selectedWorker.division)} Assembly`}
                   </p>
                 )}
               </div>
@@ -3424,13 +3552,15 @@ export function ProductionView({
                 </p>
               </div>
 
-              {/* Multiple Item Rows */}
+              {/* Multiple Item Rows (ITEM NAME -> SIZE (OPT.) -> POLISH (OPT.) -> QTY) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-[#334155]">
                     {isSolidwoodAssembly
                       ? 'ITEMS PRODUCED (SOLIDWOOD ASSEMBLY) *'
-                      : 'ITEMS PRODUCED *'}
+                      : isPolishDivision
+                        ? 'POLISH WORK ITEMS *'
+                        : 'ITEMS PRODUCED *'}
                   </label>
                   <button
                     type="button"
@@ -3450,12 +3580,13 @@ export function ProductionView({
                   </datalist>
                 )}
 
-                <div className="flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                  <span className="w-5 text-center shrink-0">#</span>
-                  <span className="flex-1 min-w-0">Item Name</span>
-                  <span className="w-24 sm:w-32 shrink-0">Size (Opt.)</span>
-                  <span className="w-16 sm:w-20 shrink-0">Qty</span>
-                  {logRows.length > 1 && <span className="w-9 shrink-0" />}
+                <div className="hidden sm:grid sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto] items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <span className="text-center">#</span>
+                  <span>Item Name</span>
+                  <span>Size (Opt.)</span>
+                  <span>Polish (Opt.)</span>
+                  <span>Qty</span>
+                  {logRows.length > 1 && <span className="w-9" />}
                 </div>
 
                 <div className="space-y-2.5">
@@ -3472,91 +3603,141 @@ export function ProductionView({
                         key={row.id}
                         className="rounded-lg border border-slate-200/90 bg-slate-50/70 p-2.5 space-y-2"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="w-5 text-center text-[11px] font-mono font-bold text-[#94A3B8] shrink-0">
+                        <div className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_72px] sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto] items-end sm:items-center gap-2">
+                          <span className="col-start-1 row-start-1 text-center text-[11px] font-mono font-bold text-[#94A3B8] self-center">
                             {idx + 1}.
                           </span>
-                          <input
-                            ref={(el) => setAssemblyRowInputRef(row.id, 'item', el)}
-                            type="text"
-                            enterKeyHint="next"
-                            required={idx === 0}
-                            maxLength={300}
-                            list={isSolidwoodAssembly ? 'solidwood-stock-item-names' : undefined}
-                            value={row.itemBreakdown}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                e.preventDefault();
-                                focusAssemblyRowField(row.id, 'size');
+
+                          <div
+                            className={`col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto min-w-0 ${
+                              logRows.length > 1 ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1'
+                            }`}
+                          >
+                            <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                              Item Name
+                            </span>
+                            <input
+                              ref={(el) => setAssemblyRowInputRef(row.id, 'item', el)}
+                              type="text"
+                              enterKeyHint="next"
+                              required={idx === 0}
+                              maxLength={300}
+                              list={isSolidwoodAssembly ? 'solidwood-stock-item-names' : undefined}
+                              value={row.itemBreakdown}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  focusAssemblyRowField(row.id, 'size');
+                                }
+                              }}
+                              onChange={(e) =>
+                                handleUpdateLogRow(row.id, { itemBreakdown: e.target.value })
                               }
-                            }}
-                            onChange={(e) =>
-                              handleUpdateLogRow(row.id, { itemBreakdown: e.target.value })
-                            }
-                            placeholder={
-                              isSolidwoodAssembly
-                                ? 'e.g. Royal Sofa'
-                                : activeDivision === 'Cushion'
-                                  ? 'e.g. Velvet Sofa Cushion'
-                                  : 'e.g. Mandir, Wardrobe'
-                            }
-                            className="flex-1 min-w-0 h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
-                          />
-                          <input
-                            ref={(el) => setAssemblyRowInputRef(row.id, 'size', el)}
-                            type="text"
-                            enterKeyHint="next"
-                            maxLength={100}
-                            value={row.size}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                e.preventDefault();
-                                focusAssemblyRowField(row.id, 'qty');
-                                return;
+                              placeholder={
+                                isSolidwoodAssembly
+                                  ? 'e.g. Royal Sofa'
+                                  : isPolishDivision
+                                    ? 'e.g. Dining Chair, Bed'
+                                    : activeDivision === 'Cushion'
+                                      ? 'e.g. Velvet Sofa Cushion'
+                                      : 'e.g. Mandir, Wardrobe'
                               }
-                              handleSmartSizeKeyDown(e, row.size, (nextSize) =>
-                                handleUpdateLogRow(row.id, { size: nextSize })
-                              );
-                            }}
-                            onChange={(e) =>
-                              handleSmartSizeChange(e, row.size, (nextSize) =>
-                                handleUpdateLogRow(row.id, { size: nextSize })
-                              )
-                            }
-                            placeholder="e.g. 6 x 3"
-                            aria-label={`Size for item ${idx + 1} (optional)`}
-                            className="w-24 sm:w-32 h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C] shrink-0"
-                          />
-                          <input
-                            ref={(el) => setAssemblyRowInputRef(row.id, 'qty', el)}
-                            type="number"
-                            enterKeyHint={idx < logRows.length - 1 ? 'next' : 'done'}
-                            min={0}
-                            max={100000}
-                            required={idx === 0 || trimmedItem.length > 0}
-                            value={row.units}
-                            onKeyDown={(e) => {
-                              if (
-                                e.key === 'Enter' &&
-                                !e.nativeEvent.isComposing &&
-                                idx < logRows.length - 1
-                              ) {
-                                e.preventDefault();
-                                focusAssemblyRowField(logRows[idx + 1].id, 'item');
+                              className="w-full h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                            />
+                          </div>
+
+                          <div className="col-start-2 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                            <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                              Size (Opt.)
+                            </span>
+                            <input
+                              ref={(el) => setAssemblyRowInputRef(row.id, 'size', el)}
+                              type="text"
+                              enterKeyHint="next"
+                              maxLength={100}
+                              value={row.size}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  focusAssemblyRowField(row.id, 'polish');
+                                  return;
+                                }
+                                handleSmartSizeKeyDown(e, row.size, (nextSize) =>
+                                  handleUpdateLogRow(row.id, { size: nextSize })
+                                );
+                              }}
+                              onChange={(e) =>
+                                handleSmartSizeChange(e, row.size, (nextSize) =>
+                                  handleUpdateLogRow(row.id, { size: nextSize })
+                                )
                               }
-                            }}
-                            onChange={(e) =>
-                              handleUpdateLogRow(row.id, { units: e.target.value })
-                            }
-                            aria-label={`Quantity for item ${idx + 1}`}
-                            className="w-16 sm:w-20 h-10 px-2 rounded-lg border border-slate-200 bg-white text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C] shrink-0"
-                          />
+                              placeholder="e.g. 6 x 3"
+                              aria-label={`Size for item ${idx + 1} (optional)`}
+                              className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-mono text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                            />
+                          </div>
+
+                          <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                            <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                              Polish (Opt.)
+                            </span>
+                            <input
+                              ref={(el) => setAssemblyRowInputRef(row.id, 'polish', el)}
+                              type="text"
+                              enterKeyHint="next"
+                              maxLength={100}
+                              value={row.polish}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  focusAssemblyRowField(row.id, 'qty');
+                                }
+                              }}
+                              onChange={(e) =>
+                                handleUpdateLogRow(row.id, { polish: e.target.value })
+                              }
+                              placeholder="e.g. Matte, PU"
+                              aria-label={`Polish for item ${idx + 1} (optional)`}
+                              className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                            />
+                          </div>
+
+                          <div className="col-start-4 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                            <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                              Qty
+                            </span>
+                            <input
+                              ref={(el) => setAssemblyRowInputRef(row.id, 'qty', el)}
+                              type="number"
+                              enterKeyHint={idx < logRows.length - 1 ? 'next' : 'done'}
+                              min={0}
+                              max={100000}
+                              required={idx === 0 || trimmedItem.length > 0}
+                              value={row.units}
+                              onKeyDown={(e) => {
+                                if (
+                                  e.key === 'Enter' &&
+                                  !e.nativeEvent.isComposing &&
+                                  idx < logRows.length - 1
+                                ) {
+                                  e.preventDefault();
+                                  focusAssemblyRowField(logRows[idx + 1].id, 'item');
+                                }
+                              }}
+                              onChange={(e) =>
+                                handleUpdateLogRow(row.id, { units: e.target.value })
+                              }
+                              aria-label={`Quantity for item ${idx + 1}`}
+                              className="w-full h-10 px-2 rounded-lg border border-slate-200 bg-white text-sm font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
+                            />
+                          </div>
+
                           {logRows.length > 1 && (
                             <button
                               type="button"
                               onClick={() => handleRemoveLogRow(row.id)}
                               aria-label={`Remove item ${idx + 1}`}
-                              className="w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              className="col-start-4 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-auto w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

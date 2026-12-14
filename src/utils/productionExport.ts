@@ -272,6 +272,7 @@ export interface ProductionExportItemLine {
   sr: number;
   itemNote: string;
   size?: string;
+  polish?: string;
   qty: number | null;
 }
 
@@ -376,7 +377,7 @@ function resolveReportMetadata(params: {
   const selectedMachine = scope.machineId ? machineMap.get(scope.machineId) : undefined;
   const selectedWorker = scope.workerId ? workerMap.get(scope.workerId) : undefined;
 
-  let unitLabel = 'All (Panel Processing / Solidwood / Cushion)';
+  let unitLabel = 'All (Panel Processing / Solidwood / Cushion / Polish)';
   if (scope.mode === 'single-machine' && selectedMachine) {
     unitLabel = getDivisionLabel(selectedMachine.division);
   } else if (scope.mode === 'single-worker' && selectedWorker) {
@@ -389,7 +390,9 @@ function resolveReportMetadata(params: {
   if (scope.mode === 'single-machine' || scope.mode === 'division-machines') {
     sectionLabel = 'Machine / Operator';
   } else if (scope.mode === 'single-worker' || scope.mode === 'division-assembly') {
-    sectionLabel = 'Assembly';
+    const targetDiv =
+      scope.mode === 'single-worker' ? selectedWorker?.division || scope.division : scope.division;
+    sectionLabel = targetDiv === 'Polish' ? 'Polish' : 'Assembly';
   }
 
   let entityNameLabel = 'All';
@@ -506,7 +509,7 @@ export function buildProductionExportReport(params: {
     operatorNames: string[];
     dayManpower: number | null;
     dayManpowerUpdatedAtMs: number;
-    lines: { itemNote: string; size?: string; qty: number | null }[];
+    lines: { itemNote: string; size?: string; polish?: string; qty: number | null }[];
     dayTotal: number;
     hasAnyQty: boolean;
   }
@@ -626,7 +629,7 @@ export function buildProductionExportReport(params: {
           entityKey,
           isoDate: log.date,
           unit: getDivisionLabel(worker.division),
-          category: 'Assembly',
+          category: worker.division === 'Polish' ? 'Polish' : 'Assembly',
           machineOrOperator: worker.name,
           isEdgeBanding: false,
           operatorNames: [],
@@ -650,9 +653,11 @@ export function buildProductionExportReport(params: {
       const qty = Number.isFinite(log.units) ? log.units : 0;
       const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
       const cleanSize = (log.size || '').trim();
+      const cleanPolish = (log.polish || '').trim();
       bucket.lines.push({
-        itemNote: cleanBreakdown || 'Assembly Output',
+        itemNote: cleanBreakdown || (worker.division === 'Polish' ? 'Polish Output' : 'Assembly Output'),
         ...(cleanSize ? { size: cleanSize } : {}),
+        ...(cleanPolish ? { polish: cleanPolish } : {}),
         qty,
       });
       bucket.dayTotal += qty;
@@ -668,8 +673,9 @@ export function buildProductionExportReport(params: {
       if (isMultiEntity) {
         const unitCmp = a.unit.localeCompare(b.unit);
         if (unitCmp !== 0) return unitCmp;
-        const sectionCmp =
-          (a.category === 'Assembly' ? 1 : 0) - (b.category === 'Assembly' ? 1 : 0);
+        const aIsWorkerCat = a.category === 'Assembly' || a.category === 'Polish';
+        const bIsWorkerCat = b.category === 'Assembly' || b.category === 'Polish';
+        const sectionCmp = (aIsWorkerCat ? 1 : 0) - (bIsWorkerCat ? 1 : 0);
         if (sectionCmp !== 0) return sectionCmp;
         const nameCmp = a.machineOrOperator.localeCompare(b.machineOrOperator, undefined, {
           numeric: true,
@@ -701,6 +707,7 @@ export function buildProductionExportReport(params: {
       sr: index + 1,
       itemNote: line.itemNote,
       ...(line.size ? { size: line.size } : {}),
+      ...(line.polish ? { polish: line.polish } : {}),
       qty: line.qty,
     }));
 
@@ -736,7 +743,7 @@ export function buildProductionExportReport(params: {
       displayDate,
       unit: bucket.unit,
       category: bucket.category,
-      isAssemblyBlock: bucket.category === 'Assembly',
+      isAssemblyBlock: bucket.category === 'Assembly' || bucket.category === 'Polish',
       isEdgeBandingBlock: bucket.isEdgeBanding,
       edgeBandingBreakdown,
       dayManpower: bucket.dayManpower,
@@ -912,6 +919,7 @@ export function downloadProductionCsv(
           { value: 'Sr.' },
           { value: 'ITEM NAME' },
           { value: 'SIZE' },
+          { value: 'POLISH' },
           { value: 'QTY' },
         ])
       );
@@ -922,10 +930,24 @@ export function downloadProductionCsv(
             { value: String(line.sr), isNumeric: true },
             { value: line.itemNote },
             { value: line.size || '' },
+            { value: line.polish || '' },
             { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
           ])
         );
       });
+
+      csvLines.push(
+        formatCsvRow([
+          { value: '' },
+          { value: 'Day Total' },
+          { value: '' },
+          { value: `Items: ${block.lines.length}` },
+          {
+            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
+            isNumeric: true,
+          },
+        ])
+      );
     } else {
       csvLines.push(
         formatCsvRow([
@@ -944,19 +966,19 @@ export function downloadProductionCsv(
           ])
         );
       });
-    }
 
-    csvLines.push(
-      formatCsvRow([
-        { value: '' },
-        { value: block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total' },
-        { value: `Items: ${block.lines.length}` },
-        {
-          value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
-          isNumeric: true,
-        },
-      ])
-    );
+      csvLines.push(
+        formatCsvRow([
+          { value: '' },
+          { value: block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total' },
+          { value: `Items: ${block.lines.length}` },
+          {
+            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
+            isNumeric: true,
+          },
+        ])
+      );
+    }
 
     // Blank separator row after each date block
     csvLines.push('');

@@ -38,7 +38,7 @@ export type AppScreen =
 
 export type MachineType = 'Machine' | 'Operator';
 
-export type ProductionDivision = 'Particle' | 'Solidwood' | 'Cushion';
+export type ProductionDivision = 'Particle' | 'Solidwood' | 'Cushion' | 'Polish';
 export type MachineDivision = 'Particle' | 'Solidwood';
 
 export function getDivisionLabel(
@@ -105,6 +105,7 @@ export interface AssemblyLog {
   units: number;
   itemBreakdown: string;
   size?: string;
+  polish?: string;
   manpower?: number;
   createdByUid: string;
   createdAt: Date;

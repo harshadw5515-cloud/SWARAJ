@@ -44,7 +44,7 @@ interface AnalyticsViewProps {
 
 type DateFilter = 'today' | 'week' | 'month' | 'all';
 type BarChartMode = 'selected' | 'compare';
-type WorkMaterialCategory = 'Solid Wood' | 'Panel Processing' | 'Cushion / Fabric';
+type WorkMaterialCategory = 'Solid Wood' | 'Panel Processing' | 'Cushion / Fabric' | 'Polish';
 
 const FILTER_OPTIONS: { key: DateFilter; label: string; shortLabel: string }[] = [
   { key: 'today', label: 'Today', shortLabel: 'Today' },
@@ -308,8 +308,8 @@ export function AnalyticsView({
       if (hasActiveFabricSpec(sub) || sub.stage === 'Cushion') {
         cats.add('Cushion / Fabric');
       }
-      if (sub.polishSpec.trim().length > 0 && cats.size === 0) {
-        cats.add('Solid Wood');
+      if (sub.polishSpec.trim().length > 0 || sub.stage === 'Polish') {
+        cats.add('Polish');
       }
 
       return Array.from(cats);
@@ -370,6 +370,21 @@ export function AnalyticsView({
         lightHex: '#BBF7D0',
         barColor: 'bg-[#15803D]',
         pillClass: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
+        floorUnits: 0,
+        logEntries: 0,
+        workerCount: 0,
+        machineCount: 0,
+        machineNotesCount: 0,
+        orderedUnits: 0,
+        orderedItems: 0,
+      },
+      {
+        category: 'Polish',
+        division: 'Polish',
+        hex: '#B45309',
+        lightHex: '#FDE68A',
+        barColor: 'bg-[#B45309]',
+        pillClass: 'bg-amber-50 text-[#92400E] border-amber-200',
         floorUnits: 0,
         logEntries: 0,
         workerCount: 0,
@@ -1419,7 +1434,7 @@ export function AnalyticsView({
                       <span className="text-sm font-bold text-[#0F172A]">{row.category}</span>
                       <span className="text-xs text-[#475569] tabular-nums">
                         {row.workerCount} worker{row.workerCount === 1 ? '' : 's'}
-                        {row.division !== 'Cushion'
+                        {row.division !== 'Cushion' && row.division !== 'Polish'
                           ? ` · ${row.machineCount} machine${row.machineCount === 1 ? '' : 's'}/op`
                           : ''}
                       </span>

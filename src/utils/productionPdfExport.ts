@@ -245,13 +245,15 @@ export async function downloadProductionPdf(
   // 2. DATE-GROUPED BLOCK TABLES (Grouped by Machine/Worker First for "All")
   // =========================================================================
   const colSrW = 14;
-  const colSizeW = 38;
+  const colSizeW = 28;
+  const colPolishW = 30;
   const colQtyW = 28;
   const colNoteW = contentW - colSrW - colQtyW; // 144mm (Machine / Operator)
-  const colAssemblyNoteW = contentW - colSrW - colSizeW - colQtyW; // 106mm (Assembly)
+  const colAssemblyNoteW = contentW - colSrW - colSizeW - colPolishW - colQtyW; // 86mm (Assembly / Polish)
   const colSrX = marginX;
   const colNoteX = colSrX + colSrW;
   const colSizeX = colNoteX + colAssemblyNoteW;
+  const colPolishX = colSizeX + colSizeW;
   const colQtyX = colNoteX + colNoteW;
 
   const entityBannerH = 8.2;
@@ -323,6 +325,7 @@ export async function downloadProductionPdf(
     pdf.line(colNoteX, y, colNoteX, y + tableHeaderH);
     if (isAssembly) {
       pdf.line(colSizeX, y, colSizeX, y + tableHeaderH);
+      pdf.line(colPolishX, y, colPolishX, y + tableHeaderH);
     }
     pdf.line(colQtyX, y, colQtyX, y + tableHeaderH);
 
@@ -333,6 +336,7 @@ export async function downloadProductionPdf(
     pdf.text(isAssembly ? 'ITEM NAME' : 'ITEM / NOTE', colNoteX + 3, y + 4.6);
     if (isAssembly) {
       pdf.text('SIZE', colSizeX + colSizeW / 2, y + 4.6, { align: 'center' });
+      pdf.text('POLISH', colPolishX + colPolishW / 2, y + 4.6, { align: 'center' });
     }
     pdf.text(isEdgeBanding ? 'R.MTR' : 'QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
 
@@ -371,12 +375,17 @@ export async function downloadProductionPdf(
       const wrappedSize = safeSize
         ? (pdf.splitTextToSize(safeSize, colSizeW - 4) as string[])
         : [];
-      const lineCount = Math.max(wrapped.length, wrappedSize.length, 1);
+      const safePolish = block.isAssemblyBlock && line.polish ? toPdfSafeText(line.polish) : '';
+      const wrappedPolish = safePolish
+        ? (pdf.splitTextToSize(safePolish, colPolishW - 4) as string[])
+        : [];
+      const lineCount = Math.max(wrapped.length, wrappedSize.length, wrappedPolish.length, 1);
       const rowH = Math.max(6.6, lineCount * 4.0 + 2.8);
       return {
         sr: String(line.sr),
         wrapped,
         wrappedSize,
+        wrappedPolish,
         qtyText: line.qty !== null ? formatParsedQty(line.qty) : '-',
         hasQty: line.qty !== null,
         rowH,
@@ -438,6 +447,7 @@ export async function downloadProductionPdf(
       pdf.line(colNoteX, y, colNoteX, y + item.rowH);
       if (block.isAssemblyBlock) {
         pdf.line(colSizeX, y, colSizeX, y + item.rowH);
+        pdf.line(colPolishX, y, colPolishX, y + item.rowH);
       }
       pdf.line(colQtyX, y, colQtyX, y + item.rowH);
 
@@ -463,13 +473,25 @@ export async function downloadProductionPdf(
         pdf.text(lineText, colNoteX + 3, firstLineBaseline + idx * 4.0);
       });
 
-      // SIZE (Assembly only, blank when omitted)
+      // SIZE (Assembly / Polish only, blank when omitted)
       if (block.isAssemblyBlock && item.wrappedSize.length > 0) {
         pdf.setTextColor(...SLATE_700);
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(8.2);
         item.wrappedSize.forEach((sizeLine, idx) => {
           pdf.text(sizeLine, colSizeX + colSizeW / 2, firstLineBaseline + idx * 4.0, {
+            align: 'center',
+          });
+        });
+      }
+
+      // POLISH (Assembly / Polish only, blank when omitted)
+      if (block.isAssemblyBlock && item.wrappedPolish.length > 0) {
+        pdf.setTextColor(...SLATE_700);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        item.wrappedPolish.forEach((polishLine, idx) => {
+          pdf.text(polishLine, colPolishX + colPolishW / 2, firstLineBaseline + idx * 4.0, {
             align: 'center',
           });
         });
