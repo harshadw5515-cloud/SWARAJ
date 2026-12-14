@@ -8,7 +8,7 @@ import {
   type WorkerItem,
 } from '../types';
 
-export const EDGE_BANDING_SUB_MACHINES = ['Machine 1', 'Machine 2', 'Machine 3'] as const;
+export const EDGE_BANDING_SUB_MACHINES = ['JADE-340', 'KDT-665J', 'Machine 3'] as const;
 export type EdgeBandingSubMachine = (typeof EDGE_BANDING_SUB_MACHINES)[number];
 
 export interface EdgeBandingMachineBreakdown {
@@ -138,20 +138,50 @@ export function sumMachineNotesQuantities(notes: MachineNote[]): {
 }
 
 /**
- * Extracts `Machine 1`, `Machine 2`, or `Machine 3` from the start of an Edge Banding note line.
- * Supports prefixes like "Machine 1 | ...", "Machine 2 = 85", "M1 - ...", "EB 3 | ...".
+ * Extracts `JADE-340`, `KDT-665J`, or `Machine 3` from the start of an Edge Banding note line.
+ * Supports both new names ("JADE-340 | ...", "KDT-665J = 85") and legacy prefixes ("Machine 1", "Machine 2", "M1", "M2", "EB 3").
  */
 export function parseEdgeBandingSubMachine(line: string): EdgeBandingSubMachine | null {
   const cleaned = (line || '').replace(/^\s*\*\s*/, '').trim();
   if (!cleaned) return null;
+
+  if (/^(?:edge\s*banding\s*[-:|/]?\s*)?jade[\s\-_]*340(?=$|[\s|:\-=,/])/i.test(cleaned)) {
+    return 'JADE-340';
+  }
+  if (/^(?:edge\s*banding\s*[-:|/]?\s*)?kdt[\s\-_]*665\s*j(?=$|[\s|:\-=,/])/i.test(cleaned)) {
+    return 'KDT-665J';
+  }
+
   const match = /^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)([123])(?=$|[\s|:\-=,/])/i.exec(
     cleaned
   );
   if (!match) return null;
-  if (match[1] === '1') return 'Machine 1';
-  if (match[1] === '2') return 'Machine 2';
+  if (match[1] === '1') return 'JADE-340';
+  if (match[1] === '2') return 'KDT-665J';
   if (match[1] === '3') return 'Machine 3';
   return null;
+}
+
+/**
+ * Normalizes legacy `Machine 1` / `Machine 2` prefixes in Edge Banding lines to `JADE-340` / `KDT-665J`
+ * while keeping `Machine 3` and any item details intact.
+ */
+export function normalizeEdgeBandingLineDisplay(line: string): string {
+  const trimmed = (line || '').trim();
+  if (!trimmed) return '';
+  if (/^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)1(?=$|[\s|:\-=,/])/i.test(trimmed)) {
+    return trimmed.replace(
+      /^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)1/i,
+      'JADE-340'
+    );
+  }
+  if (/^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)2(?=$|[\s|:\-=,/])/i.test(trimmed)) {
+    return trimmed.replace(
+      /^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)2/i,
+      'KDT-665J'
+    );
+  }
+  return trimmed;
 }
 
 function roundQty(val: number): number {
@@ -161,8 +191,8 @@ function roundQty(val: number): number {
 export function createEmptyEdgeBandingBreakdown(): EdgeBandingMachineBreakdown {
   return {
     byMachine: {
-      'Machine 1': 0,
-      'Machine 2': 0,
+      'JADE-340': 0,
+      'KDT-665J': 0,
       'Machine 3': 0,
     },
     unassignedQty: 0,
@@ -542,12 +572,16 @@ export function buildProductionExportReport(params: {
       if (parsed.lines.length === 0) {
         const fallbackText = stripEqualsQtyFromItemNote(note.note);
         if (fallbackText) {
-          bucket.lines.push({ itemNote: fallbackText, qty: null });
+          bucket.lines.push({
+            itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(fallbackText) : fallbackText,
+            qty: null,
+          });
         }
       } else {
         for (const line of parsed.lines) {
+          const strippedNote = stripEqualsQtyFromItemNote(line.cleanLine);
           bucket.lines.push({
-            itemNote: stripEqualsQtyFromItemNote(line.cleanLine),
+            itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(strippedNote) : strippedNote,
             qty: line.parsedQty,
           });
           if (line.parsedQty !== null) {

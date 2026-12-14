@@ -174,7 +174,7 @@ export function ProductionView({
   const [bsNote, setBsNote] = useState('');
   const [bsQty, setBsQty] = useState('');
 
-  const [ebMachine, setEbMachine] = useState<EdgeBandingSubMachine>('Machine 1');
+  const [ebMachine, setEbMachine] = useState<EdgeBandingSubMachine>('JADE-340');
   const [ebDetail, setEbDetail] = useState('');
   const [ebRunningMeter, setEbRunningMeter] = useState('');
   const [ebMachineFilter, setEbMachineFilter] = useState<'all' | EdgeBandingSubMachine>('all');
@@ -829,7 +829,7 @@ export function ProductionView({
     setBsCustomThickness('');
     setBsNote('');
     setBsQty('');
-    setEbMachine('Machine 1');
+    setEbMachine('JADE-340');
     setEbDetail('');
     setEbRunningMeter('');
   };
@@ -1678,7 +1678,7 @@ export function ProductionView({
                       : `Qty: ${formatParsedQty(qtySummary.totalQty)}`;
                   const displayDesc =
                     specialKind === 'edge-banding'
-                      ? 'Machine 1, 2 & 3 · Running meter (R.Mtr) log'
+                      ? 'JADE-340, KDT-665J & Machine 3 · Running meter (R.Mtr) log'
                       : m.description || 'No description';
                   return (
                     <div
@@ -1779,7 +1779,7 @@ export function ProductionView({
             <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl px-4 py-3 text-xs text-[#475569] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <span className="font-semibold text-[#0F172A]">Description:</span>{' '}
               {specialMachineKind === 'edge-banding'
-                ? 'Machine 1, 2 & 3 · Running meter (R.Mtr) log'
+                ? 'JADE-340, KDT-665J & Machine 3 · Running meter (R.Mtr) log'
                 : selectedMachine.description}
             </div>
           )}
@@ -1920,7 +1920,7 @@ export function ProductionView({
                 <p className="text-sm font-semibold text-[#0F172A]">No date-wise notes yet</p>
                 <p className="text-xs text-[#64748B] mt-1">
                   {specialMachineKind === 'edge-banding'
-                    ? 'Tap "+ Add" to log daily Running Meter (R.Mtr) work for Machine 1, Machine 2, or Machine 3.'
+                    ? 'Tap "+ Add" to log daily Running Meter (R.Mtr) work for JADE-340, KDT-665J, or Machine 3.'
                     : specialMachineKind === 'hot-press'
                       ? 'Tap "+ Add" to log daily Hot Press size, thickness, side, quantity, and operator name.'
                       : specialMachineKind === 'beam-saw'
@@ -3120,7 +3120,7 @@ export function ProductionView({
                   onKeyDown={handleNoteKeyDown}
                   placeholder={
                     specialMachineKind === 'edge-banding'
-                      ? '* Machine 1 | 2mm PVC White = 120\n* Machine 2 = 85\n* Machine 3 = 110'
+                      ? '* JADE-340 | 2mm PVC White = 120\n* KDT-665J = 85\n* Machine 3 = 110'
                       : specialMachineKind === 'hot-press'
                         ? '* 8 x 4 | 18mm | 2 Side = 20\n* 8 x 6 | 12mm | 1 Side = 14'
                         : specialMachineKind === 'beam-saw'

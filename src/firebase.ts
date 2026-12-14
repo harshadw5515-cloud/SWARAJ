@@ -706,7 +706,7 @@ const DEFAULT_PARTICLE_MACHINES: ReadonlyArray<{
     name: 'Edge Banding',
     normalizedNames: ['edge banding', 'edgebanding'],
     type: 'Machine',
-    description: 'Machine 1, 2 & 3 · Running meter (R.Mtr) log',
+    description: 'JADE-340, KDT-665J & Machine 3 · Running meter (R.Mtr) log',
   },
   {
     id: 'mach_particle_beam_saw',
@@ -717,23 +717,35 @@ const DEFAULT_PARTICLE_MACHINES: ReadonlyArray<{
   },
 ];
 
-function detectSeparateEdgeBandingSlot(name: string): 'Machine 1' | 'Machine 2' | 'Machine 3' | null {
+type EdgeBandingMigrationSlot = 'JADE-340' | 'KDT-665J' | 'Machine 3';
+
+function detectSeparateEdgeBandingSlot(name: string): EdgeBandingMigrationSlot | null {
   const normalized = (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (/^(?:edge\s*banding\s*[-:·/]?\s*)?jade[\s\-_]*340$/i.test(normalized)) {
+    return 'JADE-340';
+  }
+  if (/^(?:edge\s*banding\s*[-:·/]?\s*)?kdt[\s\-_]*665\s*j$/i.test(normalized)) {
+    return 'KDT-665J';
+  }
   const match =
     /^edge\s*banding(?:\s*[-:·/]?\s*(?:machine\s*|eb\s*|m)?)([123])$/i.exec(normalized);
   if (!match) return null;
-  if (match[1] === '1') return 'Machine 1';
-  if (match[1] === '2') return 'Machine 2';
+  if (match[1] === '1') return 'JADE-340';
+  if (match[1] === '2') return 'KDT-665J';
   if (match[1] === '3') return 'Machine 3';
   return null;
 }
 
-function tagMigratedEdgeBandingNote(noteText: string, subMachine: 'Machine 1' | 'Machine 2' | 'Machine 3'): string {
+function tagMigratedEdgeBandingNote(noteText: string, subMachine: EdgeBandingMigrationSlot): string {
   const lines = (noteText || '').split(/\r?\n/);
   const tagged = lines.map((raw) => {
     const stripped = raw.replace(/^\s*\*\s*/, '').trim();
     if (!stripped) return '';
-    if (/^(?:edge\s*banding\s*[-:|/]?\s*)?(?:machine\s*|eb\s*|m)[123](?=$|[\s|:\-=,/])/i.test(stripped)) {
+    if (
+      /^(?:edge\s*banding\s*[-:|/]?\s*)?(?:jade[\s\-_]*340|kdt[\s\-_]*665\s*j|(?:machine\s*|eb\s*|m)[123])(?=$|[\s|:\-=,/])/i.test(
+        stripped
+      )
+    ) {
       return `* ${stripped}`;
     }
     return `* ${subMachine} | ${stripped}`;
@@ -761,7 +773,7 @@ export async function ensureDefaultParticleMachines(
   const separateEdgeBandingCards = particleMachines
     .map((machine) => ({ machine, slot: detectSeparateEdgeBandingSlot(machine.name) }))
     .filter(
-      (entry): entry is { machine: MachineItem; slot: 'Machine 1' | 'Machine 2' | 'Machine 3' } =>
+      (entry): entry is { machine: MachineItem; slot: EdgeBandingMigrationSlot } =>
         entry.slot !== null
     );
 
