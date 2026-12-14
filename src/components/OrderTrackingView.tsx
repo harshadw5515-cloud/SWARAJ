@@ -7,6 +7,7 @@ import {
   Search,
   Trash2,
   History,
+  ChevronDown,
   ChevronRight,
   Calendar,
   CheckCircle2,
@@ -30,7 +31,6 @@ import {
   Pencil,
   Ruler,
   Trees,
-  Hash,
   MessageSquare,
   Copy,
   Check,
@@ -618,6 +618,7 @@ export function OrderTrackingView({
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [highlightedSubId, setHighlightedSubId] = useState<string | null>(null);
+  const [expandedSubOrderIds, setExpandedSubOrderIds] = useState<Record<string, boolean>>({});
 
   // Stage Handover Modal State (captures optional note & direct camera handover photo + exact timestamp)
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -677,6 +678,7 @@ export function OrderTrackingView({
 
   useEffect(() => {
     if (!highlightedSubId) return;
+    setExpandedSubOrderIds((prev) => ({ ...prev, [highlightedSubId]: true }));
     const el = document.getElementById(`sub-card-${highlightedSubId}`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -699,6 +701,7 @@ export function OrderTrackingView({
     setShowOrderForm(false);
     setWhatsappPreview(null);
     setWhatsappCopied(false);
+    setExpandedSubOrderIds({});
   }, [activeTab, selectedOrderId]);
 
   // Clean up stale detail/modal state if an order or sub-order is deleted
@@ -1415,445 +1418,580 @@ export function OrderTrackingView({
           </div>
         </div>
 
-        {/* Sub-Order Cards */}
-        <div className="space-y-4">
-          {selectedOrderSubs.length === 0 ? (
-            <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <p className="text-sm font-semibold text-[#0F172A]">No sub-orders in this order</p>
-            </div>
-          ) : (
-            selectedOrderSubs.map((sub) => {
-              const isBusy = busyId === sub.id;
-              const hasStructuredFabric = Boolean(
-                sub.fabricBody || sub.fabricSeat || sub.fabricPillow || sub.fabricLoad
-              );
-              const allFabricNA =
-                hasStructuredFabric &&
-                isFabricNA(sub.fabricBody) &&
-                isFabricNA(sub.fabricSeat) &&
-                isFabricNA(sub.fabricPillow) &&
-                isFabricNA(sub.fabricLoad);
-              const hasSpecs = Boolean(
-                sub.productId ||
-                  sub.size ||
-                  sub.woodType ||
-                  sub.polishSpec ||
-                  sub.cushionSpec ||
-                  hasStructuredFabric ||
-                  sub.specialNote ||
-                  sub.referencePhoto
-              );
-              const subEvents = timelineEventsBySubId.get(sub.id) || [];
-              const stageAccepted = isCurrentStageAccepted(sub, subEvents);
-              const isHighlighted = highlightedSubId === sub.id;
-              const aging = workload.agingBySubId.get(sub.id);
+        {/* Sub-Order Cards (Compact One-by-One with Expandable Specs & Timeline) */}
+        {(() => {
+          const allExpanded =
+            selectedOrderSubs.length > 0 &&
+            selectedOrderSubs.every((s) => Boolean(expandedSubOrderIds[s.id]));
+          const totalUnits = selectedOrderSubs.reduce((sum, s) => sum + (s.quantity || 0), 0);
 
-              return (
-                <div
-                  key={sub.id}
-                  id={`sub-card-${sub.id}`}
-                  className={`bg-white/85 backdrop-blur-md ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] transition-all ${
-                    isHighlighted
-                      ? 'border-2 border-[#EA580C] ring-4 ring-[#EA580C]/15'
-                      : aging?.isDelayed
-                        ? 'border border-[#FCA5A5] hover:border-[#DC2626]/70'
-                        : 'border border-slate-200/85 hover:border-slate-300'
-                  }`}
-                >
-                  {/* Top Row: Code, Product ID, Product Name, Units, Stage & Edit/Sticker/History/Delete Controls */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm font-bold text-[#EA580C] tabular-nums">
-                          {sub.subOrderCode}
-                        </span>
-                        {sub.productId && (
-                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-[#0F172A] tabular-nums">
-                            {sub.productId}
-                          </span>
-                        )}
-                        <span className="text-base font-bold text-[#0F172A] break-words">
-                          {sub.itemName}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-[#475569]">
-                        <span className="font-mono font-semibold tabular-nums">
-                          Qty: {sub.quantity}
-                        </span>
-                        <span className="text-slate-300">·</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md font-bold ${STAGE_COLORS[sub.stage]}`}
-                        >
-                          {sub.stage}
-                          {(sub.stage === 'Polish' || sub.stage === 'Cushion') && !stageAccepted
-                            ? ' · Awaiting Accept'
-                            : ''}
-                        </span>
-                        {aging && (
-                          aging.isDelayed ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2F2]/90 border border-[#FECACA] text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
-                              <AlertTriangle className="w-3 h-3 shrink-0" />
-                              Delayed · {aging.durationLabel} (&gt;{agingThresholdHours}h)
+          const toggleSubExpanded = (subId: string) => {
+            setExpandedSubOrderIds((prev) => ({
+              ...prev,
+              [subId]: !prev[subId],
+            }));
+          };
+
+          const handleToggleAllSubCards = () => {
+            if (allExpanded) {
+              setExpandedSubOrderIds({});
+            } else {
+              const next: Record<string, boolean> = {};
+              selectedOrderSubs.forEach((s) => {
+                next[s.id] = true;
+              });
+              setExpandedSubOrderIds(next);
+            }
+          };
+
+          return (
+            <div className="space-y-3">
+              {selectedOrderSubs.length > 0 && (
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <p className="text-xs font-semibold text-[#475569] tabular-nums">
+                    <span className="font-bold text-[#0F172A]">Sub-Orders</span>
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="font-mono">{selectedOrderSubs.length}</span>{' '}
+                    {selectedOrderSubs.length === 1 ? 'item' : 'items'}
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="font-mono">{totalUnits}</span>{' '}
+                    {totalUnits === 1 ? 'unit' : 'units'}
+                  </p>
+                  {selectedOrderSubs.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllSubCards}
+                      className="text-xs font-semibold text-[#475569] hover:text-[#EA580C] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {allExpanded ? 'Collapse All' : 'Expand All'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {selectedOrderSubs.length === 0 ? (
+                <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  <p className="text-sm font-semibold text-[#0F172A]">
+                    No sub-orders in this order
+                  </p>
+                </div>
+              ) : (
+                selectedOrderSubs.map((sub) => {
+                  const isBusy = busyId === sub.id;
+                  const isExpanded = Boolean(expandedSubOrderIds[sub.id]);
+                  const hasStructuredFabric = Boolean(
+                    sub.fabricBody || sub.fabricSeat || sub.fabricPillow || sub.fabricLoad
+                  );
+                  const allFabricNA =
+                    hasStructuredFabric &&
+                    isFabricNA(sub.fabricBody) &&
+                    isFabricNA(sub.fabricSeat) &&
+                    isFabricNA(sub.fabricPillow) &&
+                    isFabricNA(sub.fabricLoad);
+                  const hasCoreSpecs = Boolean(
+                    sub.size ||
+                      sub.woodType ||
+                      sub.polishSpec ||
+                      hasStructuredFabric ||
+                      sub.cushionSpec
+                  );
+                  const hasExtraDetails = Boolean(sub.referencePhoto || sub.specialNote);
+                  const subEvents = timelineEventsBySubId.get(sub.id) || [];
+                  const stageAccepted = isCurrentStageAccepted(sub, subEvents);
+                  const isHighlighted = highlightedSubId === sub.id;
+                  const aging = workload.agingBySubId.get(sub.id);
+                  const loggedCount =
+                    subEvents.length > 0 ? subEvents.length : Math.max(1, sub.history.length);
+
+                  return (
+                    <div
+                      key={sub.id}
+                      id={`sub-card-${sub.id}`}
+                      className={`bg-white/85 backdrop-blur-md ring-1 ring-inset ring-white/70 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] overflow-hidden transition-all ${
+                        isHighlighted
+                          ? 'border-2 border-[#EA580C] ring-4 ring-[#EA580C]/15'
+                          : aging?.isDelayed
+                            ? 'border border-[#FCA5A5] hover:border-[#DC2626]/70'
+                            : 'border border-slate-200/85 hover:border-slate-300'
+                      }`}
+                    >
+                      {/* Compact Summary Row (Click anywhere on summary to expand/collapse full specs & timeline) */}
+                      <div className="p-3.5 sm:p-4">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSubExpanded(sub.id)}
+                            aria-expanded={isExpanded}
+                            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} details for ${sub.subOrderCode}`}
+                            className="flex-1 min-w-0 flex items-start gap-2.5 text-left cursor-pointer group"
+                          >
+                            <span
+                              className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                                isExpanded
+                                  ? 'bg-[#131C26] border-[#131C26] text-[#F4B476]'
+                                  : 'bg-slate-50 border-slate-200 text-[#475569] group-hover:border-[#EA580C]/60 group-hover:text-[#EA580C]'
+                              }`}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4" />
+                              )}
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[#475569] font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap">
-                              <Clock className="w-3 h-3 shrink-0 text-[#EA580C]" />
-                              {aging.durationLabel} in stage
-                            </span>
-                          )
-                        )}
-                      </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {canModifyExistingOrder(session.role) && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditSubOrder(sub)}
-                          className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-orange-50/80 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                        >
-                          <Pencil className="w-3.5 h-3.5 text-[#EA580C]" />
-                          Edit
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setStickerPreview({
-                            order: selectedOrder,
-                            items: selectedOrderSubs,
-                          })
-                        }
-                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Tag className="w-3.5 h-3.5 text-[#334155]" />
-                        Sticker
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHistorySubOrder(sub)}
-                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <History className="w-3.5 h-3.5 text-[#334155]" />
-                        View History
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSubOrder(sub)}
-                        aria-label={`Delete ${sub.subOrderCode}`}
-                        className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Manufacturing Specifications & Reference Photo (Visible across all departments) */}
-                  {hasSpecs && (
-                    <div className="mt-4 pt-3.5 border-t border-slate-200 flex flex-col sm:flex-row gap-4">
-                      {sub.referencePhoto && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPhotoLightbox({
-                              src: sub.referencePhoto,
-                              title: `${sub.subOrderCode} · ${sub.itemName}`,
-                              subtitle: `Reference Photo · ${sub.customerName}`,
-                            })
-                          }
-                          className="group relative w-full sm:w-28 h-40 sm:h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0 cursor-pointer"
-                          aria-label={`View reference photo for ${sub.itemName}`}
-                        >
-                          <img
-                            src={sub.referencePhoto}
-                            alt={`Reference photo for ${sub.itemName}`}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          />
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0F172A]/80 to-transparent px-2 py-1.5 flex items-center justify-center gap-1 text-[10px] font-semibold text-white">
-                            <ZoomIn className="w-3 h-3" />
-                            View Photo
-                          </div>
-                        </button>
-                      )}
-
-                      <div className="flex-1 min-w-0 space-y-2.5">
-                        {/* Primary Spec Tiles: Product ID, Size, Type of Wood, Polish */}
-                        {(sub.productId || sub.size || sub.woodType || sub.polishSpec) && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            {sub.productId && (
-                              <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
-                                  <Hash className="w-3 h-3 text-[#334155] shrink-0" />
-                                  Product ID
-                                </p>
-                                <p className="font-mono text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words tabular-nums">
-                                  {sub.productId}
-                                </p>
-                              </div>
-                            )}
-
-                            {sub.size && (
-                              <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1">
-                                  <Ruler className="w-3 h-3 text-[#334155] shrink-0" />
-                                  Size
-                                </p>
-                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
-                                  {sub.size}
-                                </p>
-                              </div>
-                            )}
-
-                            {sub.woodType && (
-                              <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
-                                  <Trees className="w-3 h-3 shrink-0" />
-                                  Type of Wood
-                                </p>
-                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
-                                  {sub.woodType}
-                                </p>
-                              </div>
-                            )}
-
-                            {sub.polishSpec && (
-                              <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
-                                  <Paintbrush className="w-3 h-3 shrink-0" />
-                                  Polish
-                                </p>
-                                <p className="text-xs sm:text-sm font-bold text-[#0F172A] mt-0.5 break-words">
-                                  {sub.polishSpec}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Cushion / Fabric Specifications Box */}
-                        {(hasStructuredFabric || sub.cushionSpec) && (
-                          <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2.5">
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5">
-                                <Sofa className="w-3.5 h-3.5 shrink-0" />
-                                Cushion / Fabric Specifications
-                              </p>
-                              {allFabricNA && (
-                                <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-[#475569] font-mono text-[10px] font-bold">
-                                  ALL N/A
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span className="font-mono text-sm font-bold text-[#EA580C] tabular-nums shrink-0">
+                                  {sub.subOrderCode}
                                 </span>
+                                <span className="text-sm sm:text-base font-bold text-[#0F172A] break-words group-hover:text-[#C2410C] transition-colors">
+                                  {sub.itemName}
+                                </span>
+                                {sub.productId && (
+                                  <span className="font-mono text-[11px] font-semibold text-[#64748B] tabular-nums">
+                                    · {sub.productId}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-[#475569]">
+                                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                                  Qty: {sub.quantity}
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">
+                                  ·
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${STAGE_COLORS[sub.stage]}`}
+                                >
+                                  {sub.stage}
+                                  {(sub.stage === 'Polish' || sub.stage === 'Cushion') &&
+                                  !stageAccepted
+                                    ? ' · Awaiting Accept'
+                                    : ''}
+                                </span>
+                                {aging &&
+                                  (aging.isDelayed ? (
+                                    <span className="inline-flex items-center gap-1 text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                                      Delayed · {aging.durationLabel}
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums whitespace-nowrap">
+                                      · {aging.durationLabel}
+                                    </span>
+                                  ))}
+                              </div>
+                            </div>
+                          </button>
+
+                          {/* Compact Utility Controls */}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {canModifyExistingOrder(session.role) && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditSubOrder(sub)}
+                                aria-label={`Edit ${sub.subOrderCode}`}
+                                title="Edit item"
+                                className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-orange-50/80 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                                <span className="hidden sm:inline">Edit</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStickerPreview({
+                                  order: selectedOrder,
+                                  items: selectedOrderSubs,
+                                })
+                              }
+                              aria-label={`Sticker for ${sub.subOrderCode}`}
+                              title="Order Sticker"
+                              className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                            >
+                              <Tag className="w-3.5 h-3.5 text-[#334155] shrink-0" />
+                              <span className="hidden sm:inline">Sticker</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setHistorySubOrder(sub)}
+                              aria-label={`History for ${sub.subOrderCode}`}
+                              title="View History"
+                              className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                            >
+                              <History className="w-3.5 h-3.5 text-[#334155] shrink-0" />
+                              <span className="hidden sm:inline">History</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubOrder(sub)}
+                              aria-label={`Delete ${sub.subOrderCode}`}
+                              title="Delete item"
+                              className="min-h-[36px] min-w-[36px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Always-Visible Core Specifications: Size, Type of Wood, Polish & Cushion / Fabric */}
+                        {hasCoreSpecs && (
+                          <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2">
+                            {(sub.size || sub.woodType || sub.polishSpec) && (
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                {sub.size && (
+                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1">
+                                      <Ruler className="w-3 h-3 text-[#475569] shrink-0" />
+                                      Size
+                                    </p>
+                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                      {sub.size}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {sub.woodType && (
+                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
+                                      <Trees className="w-3 h-3 shrink-0" />
+                                      Type of Wood
+                                    </p>
+                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                      {sub.woodType}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {sub.polishSpec && (
+                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
+                                      <Paintbrush className="w-3 h-3 shrink-0" />
+                                      Polish
+                                    </p>
+                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                      {sub.polishSpec}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {(hasStructuredFabric || sub.cushionSpec) && (
+                              <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-2">
+                                {hasStructuredFabric ? (
+                                  allFabricNA ? (
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1.5">
+                                        <Sofa className="w-3.5 h-3.5 shrink-0" />
+                                        Cushion / Fabric
+                                      </span>
+                                      <span className="font-mono text-[11px] font-semibold text-[#64748B]">
+                                        All N/A
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 mb-1.5">
+                                        <Sofa className="w-3.5 h-3.5 shrink-0" />
+                                        Cushion / Fabric
+                                      </p>
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5">
+                                        {[
+                                          {
+                                            label: 'Body',
+                                            value: normalizeFabricValue(sub.fabricBody),
+                                          },
+                                          {
+                                            label: 'Seat',
+                                            value: normalizeFabricValue(sub.fabricSeat),
+                                          },
+                                          {
+                                            label: 'Pillow',
+                                            value: normalizeFabricValue(sub.fabricPillow),
+                                          },
+                                          {
+                                            label: 'Load',
+                                            value: normalizeFabricValue(sub.fabricLoad),
+                                          },
+                                        ].map((f) => {
+                                          const isNa = isFabricNA(f.value);
+                                          return (
+                                            <div key={f.label} className="min-w-0">
+                                              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                                                {f.label}
+                                              </p>
+                                              <p
+                                                className={`text-xs font-bold break-words leading-snug ${
+                                                  isNa
+                                                    ? 'font-mono font-medium text-[#94A3B8]'
+                                                    : 'text-[#0F172A]'
+                                                }`}
+                                              >
+                                                {f.value}
+                                              </p>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )
+                                ) : (
+                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#334155] inline-flex items-center gap-1 shrink-0">
+                                      <Sofa className="w-3.5 h-3.5 shrink-0" />
+                                      Cushion / Fabric:
+                                    </span>
+                                    <span className="text-xs font-bold text-[#0F172A] break-words">
+                                      {sub.cushionSpec}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Quick Stage Workflow Action Bar (Always accessible on main card) */}
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          {sub.stage === 'Awaiting' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleRequestStageAction(
+                                  sub,
+                                  'Assembly',
+                                  'Accepted into Production'
+                                )
+                              }
+                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                              Accept Order
+                            </button>
+                          )}
+
+                          {sub.stage === 'Assembly' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleRequestStageAction(sub, 'Polish', 'Forwarded to Polish')
+                              }
+                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Camera className="w-4 h-4 shrink-0" />
+                              Forward to Polish
+                              <ArrowRight className="w-4 h-4 shrink-0" />
+                            </button>
+                          )}
+
+                          {sub.stage === 'Polish' &&
+                            (!stageAccepted ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleRequestStageAction(sub, 'Polish', 'Accepted into Polish')
+                                }
+                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                Accept in Polish
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleRequestStageAction(
+                                      sub,
+                                      'Cushion',
+                                      'Forwarded to Cushion'
+                                    )
+                                  }
+                                  className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  <Camera className="w-4 h-4 shrink-0" />
+                                  Forward to Cushion
+                                  <ArrowRight className="w-4 h-4 shrink-0" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleRequestStageAction(
+                                      sub,
+                                      'Completed',
+                                      'Polish Completed · Ready for Dispatch'
+                                    )
+                                  }
+                                  className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  <Camera className="w-4 h-4 shrink-0" />
+                                  Complete
+                                </button>
+                              </>
+                            ))}
+
+                          {sub.stage === 'Cushion' &&
+                            (!stageAccepted ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleRequestStageAction(sub, 'Cushion', 'Accepted into Cushion')
+                                }
+                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                Accept in Cushion
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleRequestStageAction(
+                                    sub,
+                                    'Completed',
+                                    'Ready for Dispatch'
+                                  )
+                                }
+                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <Camera className="w-4 h-4 shrink-0" />
+                                Complete
+                              </button>
+                            ))}
+
+                          {sub.stage === 'Completed' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleRequestStageAction(sub, 'Delivered', 'Dispatched')
+                              }
+                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Camera className="w-4 h-4 text-[#F4B476] shrink-0" />
+                              <Truck className="w-4 h-4 text-[#F4B476] shrink-0" />
+                              Mark as Delivered
+                            </button>
+                          )}
+
+                          {sub.stage === 'Delivered' && (
+                            <div className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              Delivered &amp; Dispatched
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleSubExpanded(sub.id)}
+                            aria-expanded={isExpanded}
+                            className="min-h-[40px] px-3 rounded-lg border border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <span>
+                              {isExpanded
+                                ? 'Hide Details'
+                                : hasExtraDetails
+                                  ? 'Details & Timeline'
+                                  : 'Timeline'}
+                            </span>
+                            {isExpanded ? (
+                              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expandable Reference Photo, Special Note & Stage Timeline */}
+                      {isExpanded && (
+                        <div className="border-t border-slate-200/90 bg-slate-50/55 px-3.5 sm:px-5 py-4 space-y-4">
+                          {hasExtraDetails && (
+                            <div className="flex flex-col sm:flex-row gap-3.5">
+                              {sub.referencePhoto && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPhotoLightbox({
+                                      src: sub.referencePhoto,
+                                      title: `${sub.subOrderCode} · ${sub.itemName}`,
+                                      subtitle: `Reference Photo · ${sub.customerName}`,
+                                    })
+                                  }
+                                  className="group relative w-full sm:w-28 h-40 sm:h-28 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0 cursor-pointer"
+                                  aria-label={`View reference photo for ${sub.itemName}`}
+                                >
+                                  <img
+                                    src={sub.referencePhoto}
+                                    alt={`Reference photo for ${sub.itemName}`}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                  />
+                                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0F172A]/80 to-transparent px-2 py-1.5 flex items-center justify-center gap-1 text-[10px] font-semibold text-white">
+                                    <ZoomIn className="w-3 h-3" />
+                                    View Photo
+                                  </div>
+                                </button>
+                              )}
+
+                              {sub.specialNote && (
+                                <div className="flex-1 min-w-0 rounded-lg bg-white border border-slate-200 px-3 py-2.5">
+                                  <p className="text-[11px] font-bold text-[#475569] flex items-center gap-1.5">
+                                    <FileText className="w-3 h-3 shrink-0" />
+                                    Special / Customization Note
+                                  </p>
+                                  <p className="text-xs sm:text-sm text-[#1E293B] mt-1 whitespace-pre-wrap break-words leading-relaxed">
+                                    {sub.specialNote}
+                                  </p>
+                                </div>
                               )}
                             </div>
+                          )}
 
-                            {hasStructuredFabric ? (
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                {[
-                                  { label: 'Body', value: normalizeFabricValue(sub.fabricBody) },
-                                  { label: 'Seat', value: normalizeFabricValue(sub.fabricSeat) },
-                                  { label: 'Pillow', value: normalizeFabricValue(sub.fabricPillow) },
-                                  { label: 'Load', value: normalizeFabricValue(sub.fabricLoad) },
-                                ].map((f) => {
-                                  const isNa = isFabricNA(f.value);
-                                  return (
-                                    <div
-                                      key={f.label}
-                                      className={`rounded-lg px-2.5 py-1.5 border ${
-                                        isNa
-                                          ? 'bg-white/75 border-slate-200'
-                                          : 'bg-slate-100/90 border-slate-300'
-                                      }`}
-                                    >
-                                      <p className="text-[10px] font-bold uppercase text-[#64748B]">
-                                        Fabric - {f.label}
-                                      </p>
-                                      <p
-                                        className={`text-xs font-bold mt-0.5 break-words ${
-                                          isNa
-                                            ? 'font-mono text-[#94A3B8]'
-                                            : 'text-[#0F172A]'
-                                        }`}
-                                      >
-                                        {f.value}
-                                      </p>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <p className="text-xs sm:text-sm font-medium text-[#0F172A] break-words">
-                                {sub.cushionSpec}
+                          {/* Chronological Order / Sub-Order Timeline */}
+                          <div className={hasExtraDetails ? 'pt-3.5 border-t border-slate-200/80' : ''}>
+                            <div className="flex items-center justify-between gap-2 mb-2.5">
+                              <p className="text-xs font-bold tracking-wide text-[#334155] uppercase flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
+                                Stage Timeline
                               </p>
-                            )}
+                              <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums">
+                                {loggedCount} logged
+                              </span>
+                            </div>
+                            <div className="rounded-lg bg-white border border-slate-200 p-3.5 sm:p-4">
+                              <OrderTimeline
+                                subOrder={sub}
+                                events={subEvents}
+                                onViewPhoto={(src, title, subtitle) =>
+                                  setPhotoLightbox({ src, title, subtitle })
+                                }
+                              />
+                            </div>
                           </div>
-                        )}
-
-                        {sub.specialNote && (
-                          <div className="rounded-lg bg-slate-50/85 border border-slate-200 px-3 py-2">
-                            <p className="text-[11px] font-bold text-[#475569] flex items-center gap-1.5">
-                              <FileText className="w-3 h-3 shrink-0" />
-                              Special / Customization Note
-                            </p>
-                            <p className="text-xs sm:text-sm text-[#1E293B] mt-0.5 whitespace-pre-wrap break-words leading-relaxed">
-                              {sub.specialNote}
-                            </p>
-                          </div>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-
-                  {/* Chronological Order / Sub-Order Timeline */}
-                  <div className="mt-4 pt-3.5 border-t border-slate-200">
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <p className="text-xs font-bold tracking-wide text-[#334155] uppercase flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
-                        Stage Timeline
-                      </p>
-                      <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums">
-                        {subEvents.length > 0 ? subEvents.length : Math.max(1, sub.history.length)}{' '}
-                        logged
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-slate-50/85 border border-slate-200 p-3.5 sm:p-4">
-                      <OrderTimeline
-                        subOrder={sub}
-                        events={subEvents}
-                        onViewPhoto={(src, title, subtitle) =>
-                          setPhotoLightbox({ src, title, subtitle })
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  {/* Stage Workflow Action Buttons (Always visible for stage, Denied if unauthorized role) */}
-                  <div className="mt-4 pt-3.5 border-t border-slate-200 flex flex-wrap items-center gap-2.5">
-                    {sub.stage === 'Awaiting' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          handleRequestStageAction(sub, 'Assembly', 'Accepted into Production')
-                        }
-                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-[#F4B476]" />
-                        ACCEPT ORDER
-                      </button>
-                    )}
-
-                    {sub.stage === 'Assembly' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          handleRequestStageAction(sub, 'Polish', 'Forwarded to Polish')
-                        }
-                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <Camera className="w-4 h-4 shrink-0" />
-                        Forward to Polish
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    )}
-
-                    {sub.stage === 'Polish' &&
-                      (!stageAccepted ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleRequestStageAction(sub, 'Polish', 'Accepted into Polish')
-                          }
-                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-[#F4B476]" />
-                          ACCEPT IN POLISH
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleRequestStageAction(sub, 'Cushion', 'Forwarded to Cushion')
-                            }
-                            className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                          >
-                            <Camera className="w-4 h-4 shrink-0" />
-                            Forward to Cushion
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleRequestStageAction(
-                                sub,
-                                'Completed',
-                                'Polish Completed · Ready for Dispatch'
-                              )
-                            }
-                            className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                          >
-                            <Camera className="w-4 h-4 shrink-0" />
-                            Complete
-                          </button>
-                        </>
-                      ))}
-
-                    {sub.stage === 'Cushion' &&
-                      (!stageAccepted ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleRequestStageAction(sub, 'Cushion', 'Accepted into Cushion')
-                          }
-                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-[#F4B476]" />
-                          ACCEPT IN CUSHION
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleRequestStageAction(sub, 'Completed', 'Ready for Dispatch')
-                          }
-                          className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          <Camera className="w-4 h-4 shrink-0" />
-                          Complete
-                        </button>
-                      ))}
-
-                    {sub.stage === 'Completed' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleRequestStageAction(sub, 'Delivered', 'Dispatched')}
-                        className="flex-1 min-h-[44px] px-4 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <Camera className="w-4 h-4 text-[#F4B476] shrink-0" />
-                        <Truck className="w-4 h-4 text-[#F4B476] shrink-0" />
-                        MARK AS DELIVERED
-                      </button>
-                    )}
-
-                    {sub.stage === 'Delivered' && (
-                      <div className="w-full py-2.5 px-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" />
-                        Delivered &amp; Dispatched
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+                  );
+                })
+              )}
+            </div>
+          );
+        })()}
 
         {/* Delete Order & All Items */}
         <div className="mt-6 pt-5 border-t border-slate-200">
