@@ -224,6 +224,7 @@ export function ProductionView({
     polish: string;
     units: string;
     addToStock: boolean;
+    deductFromStock: boolean;
   };
   const createEmptyAssemblyRow = (): AssemblyDraftRow => ({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -232,6 +233,7 @@ export function ProductionView({
     polish: '',
     units: '1',
     addToStock: true,
+    deductFromStock: false,
   });
   const [showLogModal, setShowLogModal] = useState(false);
   const [logDate, setLogDate] = useState(formatTodayDate());
@@ -245,6 +247,7 @@ export function ProductionView({
       polish: '',
       units: '1',
       addToStock: true,
+      deductFromStock: false,
     },
   ]);
   const assemblyRowInputRefs = useRef<
@@ -1212,6 +1215,7 @@ export function ProductionView({
       polish: string;
       units: string;
       addToStock: boolean;
+      deductFromStock: boolean;
     }>
   ) => {
     setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
@@ -1240,7 +1244,7 @@ export function ProductionView({
         const polish = row.polish.trim();
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
-          isSolidwoodAssembly && itemBreakdown
+          (isSolidwoodAssembly || isPolishDivision) && itemBreakdown
             ? stockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
             : null;
         return {
@@ -1250,6 +1254,7 @@ export function ProductionView({
           units,
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
+          deductFromStock: isPolishDivision ? row.deductFromStock : false,
         };
       })
       .filter((row) => row.itemBreakdown.length > 0);
@@ -1345,6 +1350,23 @@ export function ProductionView({
 
         onSuccess(
           `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units).`
+        );
+        return;
+      }
+
+      if (workerDivision === 'Polish' && result.stockUpdates.length > 0) {
+        if (result.stockUpdates.length === 1 && preparedItems.length === 1) {
+          const su = result.stockUpdates[0];
+          onSuccess(
+            `Polish logged & Stock deducted: -${su.deductedQty} from "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
+          );
+          return;
+        }
+        const stockSummary = result.stockUpdates
+          .map((su) => `-${su.deductedQty} ${su.stockItemName}`)
+          .join(', ');
+        onSuccess(
+          `Logged ${result.savedCount} polish item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Stock deducted (${stockSummary}).`
         );
         return;
       }
@@ -3888,7 +3910,7 @@ export function ProductionView({
                   </button>
                 </div>
 
-                {isSolidwoodAssembly && (
+                {(isSolidwoodAssembly || isPolishDivision) && (
                   <datalist id="solidwood-stock-item-names">
                     {stockItems.map((item) => (
                       <option key={item.id} value={item.name} />
@@ -3909,7 +3931,7 @@ export function ProductionView({
                   {logRows.map((row, idx) => {
                     const trimmedItem = row.itemBreakdown.trim();
                     const matchedStock =
-                      isSolidwoodAssembly && trimmedItem
+                      (isSolidwoodAssembly || isPolishDivision) && trimmedItem
                         ? stockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
                         : null;
                     const rowQty = Math.max(0, parseInt(row.units, 10) || 0);
@@ -3938,7 +3960,11 @@ export function ProductionView({
                               enterKeyHint="next"
                               required={idx === 0}
                               maxLength={300}
-                              list={isSolidwoodAssembly ? 'solidwood-stock-item-names' : undefined}
+                              list={
+                                isSolidwoodAssembly || isPolishDivision
+                                  ? 'solidwood-stock-item-names'
+                                  : undefined
+                              }
                               value={row.itemBreakdown}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -4114,6 +4140,59 @@ export function ProductionView({
                             </p>
                           )
                         )}
+
+                        {/* Polish Output Optional 1-Click Stock Deduct per matched row */}
+                        {isPolishDivision && matchedStock && (() => {
+                          const availableQty = Math.max(0, Math.floor(matchedStock.quantity));
+                          const nextQty = Math.max(0, availableQty - rowQty);
+                          const actualDeduct = Math.max(0, availableQty - nextQty);
+                          const isChecked = row.deductFromStock && availableQty > 0;
+                          return (
+                            <label
+                              className={`ml-7 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                availableQty === 0
+                                  ? 'border-slate-200 bg-slate-100/80 cursor-not-allowed opacity-75'
+                                  : isChecked
+                                    ? 'border-orange-300 bg-orange-50/85 cursor-pointer'
+                                    : 'border-slate-200 bg-white hover:border-orange-200 cursor-pointer'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  disabled={availableQty === 0}
+                                  checked={isChecked}
+                                  onChange={(e) =>
+                                    handleUpdateLogRow(row.id, {
+                                      deductFromStock: e.target.checked,
+                                    })
+                                  }
+                                  className="w-4 h-4 rounded border-slate-300 text-[#EA580C] accent-[#EA580C] cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                />
+                                <span className="text-[11px] font-bold text-[#0F172A] truncate">
+                                  Deduct from Stock
+                                  <span className="font-semibold text-[#64748B]">
+                                    {' '}
+                                    · {matchedStock.name}
+                                  </span>
+                                </span>
+                              </span>
+                              <span
+                                className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                                  isChecked
+                                    ? 'text-[#C2410C]'
+                                    : 'text-[#475569]'
+                                }`}
+                              >
+                                {availableQty === 0
+                                  ? 'Stock: 0 available'
+                                  : isChecked
+                                    ? `${availableQty} → ${nextQty} (-${actualDeduct})`
+                                    : `Available: ${availableQty}`}
+                              </span>
+                            </label>
+                          );
+                        })()}
                       </div>
                     );
                   })}

@@ -1152,13 +1152,16 @@ export interface AssemblyLogBatchItem {
   units: number;
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
+  deductFromStock?: boolean;
 }
 
 export interface AssemblyBatchStockUpdate {
   stockItemName: string;
+  action: StockLogAction;
   previousQty: number;
   newQty: number;
   addedQty: number;
+  deductedQty: number;
 }
 
 export interface AddAssemblyLogsBatchResult {
@@ -1168,9 +1171,9 @@ export interface AddAssemblyLogsBatchResult {
 }
 
 /**
- * Atomically logs one or more Assembly output item rows under a single date & date-wise manpower,
- * syncing same-date manpower across existing records and performing optional one-way Stock additions
- * for matched Solidwood Assembly items in a single Firestore batch.
+ * Atomically logs one or more Assembly / Polish output item rows under a single date & date-wise
+ * manpower, syncing same-date manpower across existing records and performing optional one-way
+ * Stock additions (Solidwood Assembly) or Stock deductions (Polish) in a single Firestore batch.
  */
 export async function addAssemblyLogsBatch(params: {
   uid: string;
@@ -1206,6 +1209,7 @@ export async function addAssemblyLogsBatch(params: {
       units: Math.max(0, Math.min(100000, Math.floor(item.units))),
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
+      deductFromStock: Boolean(item.deductFromStock),
     }))
     .filter((item) => item.itemBreakdown.length > 0);
 
@@ -1221,9 +1225,12 @@ export async function addAssemblyLogsBatch(params: {
     const batch = writeBatch(db);
     let totalUnits = 0;
 
-    // Aggregate one-way stock additions by stockItem.id so duplicate matches in one submission
-    // produce a single clean stock item update + stock log entry.
-    const stockTotalsById = new Map<string, { item: StockItem; addUnits: number }>();
+    // Aggregate one-way stock additions or deductions by stockItem.id so duplicate matches in one
+    // submission produce a single clean stock item update + stock log entry.
+    const stockTotalsById = new Map<
+      string,
+      { item: StockItem; addUnits: number; deductUnits: number }
+    >();
 
     validItems.forEach((entry, idx) => {
       const alogId = idx === 0 ? firstId : makeDocId(`alog${idx}`);
@@ -1244,14 +1251,18 @@ export async function addAssemblyLogsBatch(params: {
         updatedAt: serverTimestamp(),
       });
 
-      if (entry.addToStock && entry.matchedStockItem && entry.units > 0) {
+      if (entry.matchedStockItem && entry.units > 0 && (entry.addToStock || entry.deductFromStock)) {
         const existing = stockTotalsById.get(entry.matchedStockItem.id);
+        const addDelta = entry.addToStock ? entry.units : 0;
+        const deductDelta = !entry.addToStock && entry.deductFromStock ? entry.units : 0;
         if (existing) {
-          existing.addUnits += entry.units;
+          existing.addUnits += addDelta;
+          existing.deductUnits += deductDelta;
         } else {
           stockTotalsById.set(entry.matchedStockItem.id, {
             item: entry.matchedStockItem,
-            addUnits: entry.units,
+            addUnits: addDelta,
+            deductUnits: deductDelta,
           });
         }
       }
@@ -1268,45 +1279,93 @@ export async function addAssemblyLogsBatch(params: {
 
     const stockUpdates: AssemblyBatchStockUpdate[] = [];
     let stockIdx = 0;
-    stockTotalsById.forEach(({ item: matchedStockItem, addUnits }) => {
+    const cleanWorker = workerName.trim();
+    stockTotalsById.forEach(({ item: matchedStockItem, addUnits, deductUnits }) => {
       const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
-      const nextQty = Math.min(1000000, previousQty + addUnits);
-      const addedQty = Math.max(0, nextQty - previousQty);
 
-      if (addedQty >= 1) {
-        const slogId = makeDocId(`slog${stockIdx}`);
-        stockIdx += 1;
-        const cleanWorker = workerName.trim();
-        const noteText = cleanWorker
-          ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}`
-          : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}`;
+      if (addUnits > 0) {
+        const nextQty = Math.min(1000000, previousQty + addUnits);
+        const addedQty = Math.max(0, nextQty - previousQty);
 
-        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
-          quantity: nextQty,
-          updatedAt: serverTimestamp(),
-        });
+        if (addedQty >= 1) {
+          const slogId = makeDocId(`slog${stockIdx}`);
+          stockIdx += 1;
+          const noteText = cleanWorker
+            ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}`
+            : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}`;
 
-        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
-          workspaceId: WORKSPACE_ID,
-          stockItemId: matchedStockItem.id,
-          itemName: clampString(matchedStockItem.name, 100),
-          action: 'add',
-          changeAmount: addedQty,
-          previousQty,
-          newQty: nextQty,
-          note: clampString(noteText, 300),
-          actorEmail: clampString(actorEmail, 120),
-          createdByUid: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+          batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+            quantity: nextQty,
+            updatedAt: serverTimestamp(),
+          });
 
-        stockUpdates.push({
-          stockItemName: matchedStockItem.name,
-          previousQty,
-          newQty: nextQty,
-          addedQty,
-        });
+          batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+            workspaceId: WORKSPACE_ID,
+            stockItemId: matchedStockItem.id,
+            itemName: clampString(matchedStockItem.name, 100),
+            action: 'add',
+            changeAmount: addedQty,
+            previousQty,
+            newQty: nextQty,
+            note: clampString(noteText, 300),
+            actorEmail: clampString(actorEmail, 120),
+            createdByUid: uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+
+          stockUpdates.push({
+            stockItemName: matchedStockItem.name,
+            action: 'add',
+            previousQty,
+            newQty: nextQty,
+            addedQty,
+            deductedQty: 0,
+          });
+        }
+        return;
+      }
+
+      if (deductUnits > 0) {
+        const nextQty = Math.max(0, previousQty - deductUnits);
+        const deductedQty = Math.max(0, previousQty - nextQty);
+
+        if (deductedQty >= 1) {
+          const slogId = makeDocId(`slog${stockIdx}`);
+          stockIdx += 1;
+          const noteText = cleanWorker
+            ? `Polish (${cleanDate}) · ${cleanWorker} · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}`
+            : `Polish (${cleanDate}) · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}`;
+
+          batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+            quantity: nextQty,
+            updatedAt: serverTimestamp(),
+          });
+
+          batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+            workspaceId: WORKSPACE_ID,
+            stockItemId: matchedStockItem.id,
+            itemName: clampString(matchedStockItem.name, 100),
+            action: 'dispatch',
+            changeAmount: deductedQty,
+            previousQty,
+            newQty: nextQty,
+            note: clampString(noteText, 300),
+            actorEmail: clampString(actorEmail, 120),
+            createdByUid: uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+
+          stockUpdates.push({
+            stockItemName: matchedStockItem.name,
+            action: 'dispatch',
+            previousQty,
+            newQty: nextQty,
+            addedQty: 0,
+            deductedQty,
+          });
+        }
       }
     });
 
