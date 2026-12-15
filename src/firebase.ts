@@ -38,6 +38,7 @@ import {
   formatTodayDate,
   isPhotoRequiredForTransition,
   normalizeFabricValue,
+  normalizePanelShift,
   type AssemblyLog,
   type FactoryRole,
   type FactorySession,
@@ -51,6 +52,7 @@ import {
   type MeasurementUnit,
   type OrderItem,
   type OrderStatus,
+  type PanelShift,
   type ProductionDivision,
   type StockItem,
   type StockLog,
@@ -405,6 +407,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       date: String(d.date ?? ''),
       note: String(d.note ?? ''),
       operatorName: typeof d.operatorName === 'string' ? d.operatorName : '',
+      shift: normalizePanelShift(d.shift),
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
@@ -446,6 +449,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
         typeof d.polish === 'string' && d.polish.trim().length > 0
           ? d.polish.trim()
           : undefined,
+      shift: normalizePanelShift(d.shift),
       manpower:
         typeof d.manpower === 'number' && Number.isFinite(d.manpower) && d.manpower > 0
           ? d.manpower
@@ -847,6 +851,10 @@ export async function ensureDefaultParticleMachines(
           if (cleanOperator) {
             newPayload.operatorName = cleanOperator;
           }
+          const cleanShift = normalizePanelShift(data.shift);
+          if (cleanShift) {
+            newPayload.shift = cleanShift;
+          }
           batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', newId), newPayload);
           batch.delete(noteDoc.ref);
         });
@@ -868,11 +876,13 @@ export async function addMachineNote(
   machineId: string,
   date: string,
   note: string,
-  operatorName = ''
+  operatorName = '',
+  shift?: PanelShift | ''
 ): Promise<void> {
   const id = makeDocId('mnote');
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${id}`;
   const cleanOperator = clampString(operatorName, 100);
+  const cleanShift = normalizePanelShift(shift);
   const payload: Record<string, unknown> = {
     workspaceId: WORKSPACE_ID,
     machineId,
@@ -885,6 +895,9 @@ export async function addMachineNote(
   if (cleanOperator) {
     payload.operatorName = cleanOperator;
   }
+  if (cleanShift) {
+    payload.shift = cleanShift;
+  }
   try {
     await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', id), payload);
   } catch (error) {
@@ -896,7 +909,8 @@ export async function updateMachineNote(
   noteId: string,
   date: string,
   note: string,
-  operatorName?: string
+  operatorName?: string,
+  shift?: PanelShift | ''
 ): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${noteId}`;
   const payload: Record<string, unknown> = {
@@ -906,6 +920,10 @@ export async function updateMachineNote(
   };
   if (operatorName !== undefined) {
     payload.operatorName = clampString(operatorName, 100);
+  }
+  if (shift !== undefined) {
+    const cleanShift = normalizePanelShift(shift);
+    payload.shift = cleanShift ? cleanShift : deleteField();
   }
   try {
     await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId), payload);
@@ -1162,6 +1180,7 @@ export async function addAssemblyLogsBatch(params: {
   items: AssemblyLogBatchItem[];
   actorEmail: string;
   manpower?: number;
+  shift?: PanelShift | '';
   syncSameDateLogIds?: string[];
 }): Promise<AddAssemblyLogsBatchResult> {
   const {
@@ -1172,11 +1191,13 @@ export async function addAssemblyLogsBatch(params: {
     items,
     actorEmail,
     manpower,
+    shift,
     syncSameDateLogIds,
   } = params;
 
   const cleanDate = sanitizeDate(date);
   const cleanManpower = sanitizeManpower(manpower);
+  const cleanShift = normalizePanelShift(shift);
   const validItems = items
     .map((item) => ({
       itemBreakdown: clampString(item.itemBreakdown, 300),
@@ -1216,6 +1237,7 @@ export async function addAssemblyLogsBatch(params: {
         itemBreakdown: entry.itemBreakdown,
         ...(entry.size ? { size: entry.size } : {}),
         ...(entry.polish ? { polish: entry.polish } : {}),
+        ...(cleanShift ? { shift: cleanShift } : {}),
         ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
         createdByUid: uid,
         createdAt: serverTimestamp(),

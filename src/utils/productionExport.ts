@@ -1,9 +1,11 @@
 import {
   getDivisionLabel,
   getSpecialParticleMachineKind,
+  PANEL_SHIFT_OPTIONS,
   type AssemblyLog,
   type MachineItem,
   type MachineNote,
+  type PanelShift,
   type ProductionDivision,
   type WorkerItem,
 } from '../types';
@@ -268,11 +270,22 @@ export function formatEdgeBandingBreakdownInline(
   return parts.join(' | ');
 }
 
+export function formatShiftBreakdownInline(
+  shiftTotals: Array<{ shift: PanelShift; qty: number }>,
+  isEdgeBanding = false
+): string {
+  const suffix = isEdgeBanding ? ' R.Mtr' : '';
+  return shiftTotals
+    .map((entry) => `${entry.shift}: ${formatParsedQty(entry.qty)}${suffix}`)
+    .join(' | ');
+}
+
 export interface ProductionExportItemLine {
   sr: number;
   itemNote: string;
   size?: string;
   polish?: string;
+  shift?: PanelShift;
   qty: number | null;
 }
 
@@ -287,6 +300,8 @@ export interface ProductionDateBlock {
   dayManpower: number | null;
   machineOrOperator: string;
   operatorNames: string[];
+  shifts: PanelShift[];
+  shiftTotals: Array<{ shift: PanelShift; qty: number }>;
   lines: ProductionExportItemLine[];
   dayTotal: number;
   hasAnyQty: boolean;
@@ -507,9 +522,17 @@ export function buildProductionExportReport(params: {
     machineOrOperator: string;
     isEdgeBanding: boolean;
     operatorNames: string[];
+    shiftsSet: Set<PanelShift>;
+    shiftQtyMap: Map<PanelShift, number>;
     dayManpower: number | null;
     dayManpowerUpdatedAtMs: number;
-    lines: { itemNote: string; size?: string; polish?: string; qty: number | null }[];
+    lines: {
+      itemNote: string;
+      size?: string;
+      polish?: string;
+      shift?: PanelShift;
+      qty: number | null;
+    }[];
     dayTotal: number;
     hasAnyQty: boolean;
   }
@@ -555,6 +578,8 @@ export function buildProductionExportReport(params: {
           machineOrOperator: machine.name,
           isEdgeBanding,
           operatorNames: [],
+          shiftsSet: new Set<PanelShift>(),
+          shiftQtyMap: new Map<PanelShift, number>(),
           dayManpower: null,
           dayManpowerUpdatedAtMs: -1,
           lines: [],
@@ -572,11 +597,16 @@ export function buildProductionExportReport(params: {
         bucket.operatorNames.push(cleanOperator);
       }
 
+      if (note.shift) {
+        bucket.shiftsSet.add(note.shift);
+      }
+
       if (parsed.lines.length === 0) {
         const fallbackText = stripEqualsQtyFromItemNote(note.note);
         if (fallbackText) {
           bucket.lines.push({
             itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(fallbackText) : fallbackText,
+            ...(note.shift ? { shift: note.shift } : {}),
             qty: null,
           });
         }
@@ -585,11 +615,18 @@ export function buildProductionExportReport(params: {
           const strippedNote = stripEqualsQtyFromItemNote(line.cleanLine);
           bucket.lines.push({
             itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(strippedNote) : strippedNote,
+            ...(note.shift ? { shift: note.shift } : {}),
             qty: line.parsedQty,
           });
           if (line.parsedQty !== null) {
             bucket.dayTotal += line.parsedQty;
             bucket.hasAnyQty = true;
+            if (note.shift) {
+              bucket.shiftQtyMap.set(
+                note.shift,
+                roundQty((bucket.shiftQtyMap.get(note.shift) ?? 0) + line.parsedQty)
+              );
+            }
           }
         }
       }
@@ -633,6 +670,8 @@ export function buildProductionExportReport(params: {
           machineOrOperator: worker.name,
           isEdgeBanding: false,
           operatorNames: [],
+          shiftsSet: new Set<PanelShift>(),
+          shiftQtyMap: new Map<PanelShift, number>(),
           dayManpower: null,
           dayManpowerUpdatedAtMs: -1,
           lines: [],
@@ -654,10 +693,18 @@ export function buildProductionExportReport(params: {
       const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
       const cleanSize = (log.size || '').trim();
       const cleanPolish = (log.polish || '').trim();
+      if (log.shift) {
+        bucket.shiftsSet.add(log.shift);
+        bucket.shiftQtyMap.set(
+          log.shift,
+          roundQty((bucket.shiftQtyMap.get(log.shift) ?? 0) + qty)
+        );
+      }
       bucket.lines.push({
         itemNote: cleanBreakdown || (worker.division === 'Polish' ? 'Polish Output' : 'Assembly Output'),
         ...(cleanSize ? { size: cleanSize } : {}),
         ...(cleanPolish ? { polish: cleanPolish } : {}),
+        ...(log.shift ? { shift: log.shift } : {}),
         qty,
       });
       bucket.dayTotal += qty;
@@ -708,6 +755,7 @@ export function buildProductionExportReport(params: {
       itemNote: line.itemNote,
       ...(line.size ? { size: line.size } : {}),
       ...(line.polish ? { polish: line.polish } : {}),
+      ...(line.shift ? { shift: line.shift } : {}),
       qty: line.qty,
     }));
 
@@ -738,6 +786,12 @@ export function buildProductionExportReport(params: {
         )
       : null;
 
+    const shifts = PANEL_SHIFT_OPTIONS.filter((opt) => bucket.shiftsSet.has(opt));
+    const shiftTotals = shifts.map((shift) => ({
+      shift,
+      qty: roundQty(bucket.shiftQtyMap.get(shift) ?? 0),
+    }));
+
     const dateBlock: ProductionDateBlock = {
       isoDate: bucket.isoDate,
       displayDate,
@@ -749,6 +803,8 @@ export function buildProductionExportReport(params: {
       dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
       operatorNames: bucket.operatorNames,
+      shifts,
+      shiftTotals,
       lines: numberedLines,
       dayTotal: roundedDayTotal,
       hasAnyQty: bucket.hasAnyQty,
@@ -906,6 +962,19 @@ export function downloadProductionCsv(
     if (block.isAssemblyBlock && block.dayManpower !== null) {
       csvLines.push(escapeCsvCell(`Manpower: ${formatParsedQty(block.dayManpower)}`));
     }
+    if (block.shifts.length > 0) {
+      csvLines.push(escapeCsvCell(`Shift: ${block.shifts.join(', ')}`));
+      if (block.shifts.length > 1 && block.hasAnyQty) {
+        csvLines.push(
+          escapeCsvCell(
+            `Shift Breakdown: ${formatShiftBreakdownInline(
+              block.shiftTotals,
+              block.isEdgeBandingBlock
+            )}`
+          )
+        );
+      }
+    }
     if (block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown) {
       csvLines.push(
         escapeCsvCell(
@@ -913,6 +982,7 @@ export function downloadProductionCsv(
         )
       );
     }
+    const showLineShiftPrefix = block.shifts.length > 1;
     if (block.isAssemblyBlock) {
       csvLines.push(
         formatCsvRow([
@@ -925,10 +995,12 @@ export function downloadProductionCsv(
       );
 
       block.lines.forEach((line) => {
+        const itemDisplay =
+          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
         csvLines.push(
           formatCsvRow([
             { value: String(line.sr), isNumeric: true },
-            { value: line.itemNote },
+            { value: itemDisplay },
             { value: line.size || '' },
             { value: line.polish || '' },
             { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
@@ -958,10 +1030,12 @@ export function downloadProductionCsv(
       );
 
       block.lines.forEach((line) => {
+        const itemDisplay =
+          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
         csvLines.push(
           formatCsvRow([
             { value: String(line.sr), isNumeric: true },
-            { value: line.itemNote },
+            { value: itemDisplay },
             { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
           ])
         );

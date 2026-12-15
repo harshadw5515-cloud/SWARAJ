@@ -49,6 +49,23 @@ export function getDivisionLabel(
   return division;
 }
 
+export const PANEL_SHIFT_OPTIONS = [
+  'Regular (9 to 5)',
+  'Shift 1 (7 to 3)',
+  'Shift 2 (3 to 11)',
+] as const;
+
+export type PanelShift = (typeof PANEL_SHIFT_OPTIONS)[number];
+
+export function normalizePanelShift(value: unknown): PanelShift | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if ((PANEL_SHIFT_OPTIONS as readonly string[]).includes(trimmed)) {
+    return trimmed as PanelShift;
+  }
+  return undefined;
+}
+
 export interface MachineItem {
   id: string;
   workspaceId: string;
@@ -81,6 +98,7 @@ export interface MachineNote {
   date: string;
   note: string;
   operatorName?: string;
+  shift?: PanelShift;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;
@@ -106,6 +124,7 @@ export interface AssemblyLog {
   itemBreakdown: string;
   size?: string;
   polish?: string;
+  shift?: PanelShift;
   manpower?: number;
   createdByUid: string;
   createdAt: Date;

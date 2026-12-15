@@ -21,6 +21,7 @@ import {
   Loader2,
   Calculator,
   Search,
+  Clock,
 } from 'lucide-react';
 import {
   addAssemblyLogsBatch,
@@ -39,12 +40,14 @@ import {
   formatTodayDate,
   getDivisionLabel,
   getSpecialParticleMachineKind,
+  PANEL_SHIFT_OPTIONS,
   type AssemblyLog,
   type FactorySession,
   type MachineDivision,
   type MachineItem,
   type MachineNote,
   type MachineType,
+  type PanelShift,
   type ProductionDivision,
   type StockItem,
   type WorkerItem,
@@ -126,6 +129,33 @@ const HOT_PRESS_THICKNESSES = ['6mm', '9mm', '12mm', '15mm', '18mm', '25mm', 'Cu
 const BEAM_SAW_SIZES = ['4 x 8', '6 x 4', 'Custom'] as const;
 const BEAM_SAW_THICKNESSES = ['9mm', '12mm', '15mm', '17mm', '18mm', '25mm', 'Custom'] as const;
 
+function getShiftBadgeStyle(shift: PanelShift): { badge: string; icon: string; activeBtn: string } {
+  if (shift === 'Shift 1 (7 to 3)') {
+    return {
+      badge: 'bg-sky-50/90 border-sky-200/90 text-[#0369A1]',
+      icon: 'text-[#0284C7]',
+      activeBtn: 'bg-[#0369A1] text-white border-[#0369A1] shadow-xs',
+    };
+  }
+  if (shift === 'Shift 2 (3 to 11)') {
+    return {
+      badge: 'bg-indigo-50/90 border-indigo-200/90 text-[#4338CA]',
+      icon: 'text-[#4F46E5]',
+      activeBtn: 'bg-[#4338CA] text-white border-[#4338CA] shadow-xs',
+    };
+  }
+  return {
+    badge: 'bg-slate-100 border-slate-300/90 text-[#334155]',
+    icon: 'text-[#475569]',
+    activeBtn: 'bg-[#131C26] text-white border-[#131C26] shadow-xs',
+  };
+}
+
+function sortPanelShifts(shifts: Iterable<PanelShift>): PanelShift[] {
+  const unique = new Set(shifts);
+  return PANEL_SHIFT_OPTIONS.filter((opt) => unique.has(opt));
+}
+
 export function ProductionView({
   uid,
   session,
@@ -156,6 +186,7 @@ export function ProductionView({
   const [editingNote, setEditingNote] = useState<MachineNote | null>(null);
   const [noteDate, setNoteDate] = useState(formatTodayDate());
   const [noteOperatorName, setNoteOperatorName] = useState('');
+  const [noteShift, setNoteShift] = useState<PanelShift | ''>('');
   const [noteText, setNoteText] = useState('');
   const [expandedNoteDates, setExpandedNoteDates] = useState<Record<string, boolean>>({});
 
@@ -205,6 +236,7 @@ export function ProductionView({
   const [showLogModal, setShowLogModal] = useState(false);
   const [logDate, setLogDate] = useState(formatTodayDate());
   const [logManpower, setLogManpower] = useState('');
+  const [logShift, setLogShift] = useState<PanelShift | ''>('');
   const [logRows, setLogRows] = useState<AssemblyDraftRow[]>(() => [
     {
       id: 'row_initial',
@@ -226,6 +258,7 @@ export function ProductionView({
       }
     >
   >({});
+  const pendingFocusRowIdRef = useRef<string | null>(null);
   const [expandedLogDates, setExpandedLogDates] = useState<Record<string, boolean>>({});
   const [editingManpowerDate, setEditingManpowerDate] = useState<string | null>(null);
   const [editingManpowerValue, setEditingManpowerValue] = useState('');
@@ -421,6 +454,8 @@ export function ProductionView({
         matchedLineCount: number;
         hasParsedQty: boolean;
         operatorNames: string[];
+        shiftsSet: Set<PanelShift>;
+        shiftQtyMap: Map<PanelShift, { totalQty: number; hasParsedQty: boolean }>;
         entries: MachineNote[];
         edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
       }
@@ -443,8 +478,30 @@ export function ProductionView({
         ) {
           existing.operatorNames.push(cleanOp);
         }
+        if (n.shift) {
+          existing.shiftsSet.add(n.shift);
+          const prevShift = existing.shiftQtyMap.get(n.shift);
+          if (prevShift) {
+            prevShift.totalQty = Math.round((prevShift.totalQty + parsed.totalQty) * 1000) / 1000;
+            prevShift.hasParsedQty = prevShift.hasParsedQty || parsed.hasParsedQty;
+          } else {
+            existing.shiftQtyMap.set(n.shift, {
+              totalQty: parsed.totalQty,
+              hasParsedQty: parsed.hasParsedQty,
+            });
+          }
+        }
         existing.entries.push(n);
       } else {
+        const shiftsSet = new Set<PanelShift>();
+        const shiftQtyMap = new Map<PanelShift, { totalQty: number; hasParsedQty: boolean }>();
+        if (n.shift) {
+          shiftsSet.add(n.shift);
+          shiftQtyMap.set(n.shift, {
+            totalQty: parsed.totalQty,
+            hasParsedQty: parsed.hasParsedQty,
+          });
+        }
         groups.set(dateKey, {
           date: dateKey,
           displayDate: formatDisplayDate(dateKey),
@@ -453,6 +510,8 @@ export function ProductionView({
           matchedLineCount: parsed.matchedLineCount,
           hasParsedQty: parsed.hasParsedQty,
           operatorNames: cleanOp ? [cleanOp] : [],
+          shiftsSet,
+          shiftQtyMap,
           entries: [n],
           edgeBandingBreakdown: null,
         });
@@ -464,8 +523,22 @@ export function ProductionView({
         const sortedEntries = [...group.entries].sort(
           (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
         );
+        const shifts = sortPanelShifts(group.shiftsSet);
+        const shiftTotals = shifts.map((shift) => ({
+          shift,
+          totalQty: group.shiftQtyMap.get(shift)?.totalQty ?? 0,
+          hasParsedQty: group.shiftQtyMap.get(shift)?.hasParsedQty ?? false,
+        }));
         return {
-          ...group,
+          date: group.date,
+          displayDate: group.displayDate,
+          lineCount: group.lineCount,
+          dayTotalQty: group.dayTotalQty,
+          matchedLineCount: group.matchedLineCount,
+          hasParsedQty: group.hasParsedQty,
+          operatorNames: group.operatorNames,
+          shifts,
+          shiftTotals,
           entries: sortedEntries,
           edgeBandingBreakdown:
             specialMachineKind === 'edge-banding'
@@ -685,6 +758,8 @@ export function ProductionView({
         totalUnits: number;
         dayManpower: number | null;
         dayManpowerUpdatedAtMs: number;
+        shiftsSet: Set<PanelShift>;
+        shiftUnitsMap: Map<PanelShift, number>;
         entries: AssemblyLog[];
       }
     >();
@@ -699,6 +774,13 @@ export function ProductionView({
       if (existing) {
         existing.totalUnits += log.units;
         existing.entries.push(log);
+        if (log.shift) {
+          existing.shiftsSet.add(log.shift);
+          existing.shiftUnitsMap.set(
+            log.shift,
+            (existing.shiftUnitsMap.get(log.shift) ?? 0) + log.units
+          );
+        }
         if (
           hasManpower &&
           (existing.dayManpower === null || updatedMs >= existing.dayManpowerUpdatedAtMs)
@@ -707,27 +789,44 @@ export function ProductionView({
           existing.dayManpowerUpdatedAtMs = updatedMs;
         }
       } else {
+        const shiftsSet = new Set<PanelShift>();
+        const shiftUnitsMap = new Map<PanelShift, number>();
+        if (log.shift) {
+          shiftsSet.add(log.shift);
+          shiftUnitsMap.set(log.shift, log.units);
+        }
         groups.set(dateKey, {
           date: dateKey,
           displayDate: formatDisplayDate(dateKey),
           totalUnits: log.units,
           dayManpower: hasManpower ? log.manpower! : null,
           dayManpowerUpdatedAtMs: hasManpower ? updatedMs : -1,
+          shiftsSet,
+          shiftUnitsMap,
           entries: [log],
         });
       }
     });
 
     return Array.from(groups.values())
-      .map((group) => ({
-        date: group.date,
-        displayDate: group.displayDate,
-        totalUnits: group.totalUnits,
-        dayManpower: group.dayManpower,
-        entries: [...group.entries].sort(
-          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
-        ),
-      }))
+      .map((group) => {
+        const shifts = sortPanelShifts(group.shiftsSet);
+        const shiftTotals = shifts.map((shift) => ({
+          shift,
+          units: group.shiftUnitsMap.get(shift) ?? 0,
+        }));
+        return {
+          date: group.date,
+          displayDate: group.displayDate,
+          totalUnits: group.totalUnits,
+          dayManpower: group.dayManpower,
+          shifts,
+          shiftTotals,
+          entries: [...group.entries].sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+          ),
+        };
+      })
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [currentWorkerLogs]);
 
@@ -750,6 +849,10 @@ export function ProductionView({
     }));
   };
 
+  const isPanelProcessingMachine =
+    selectedMachine?.division === 'Particle' || activeDivision === 'Particle';
+  const isPanelProcessingAssembly =
+    activeDivision === 'Particle' || selectedWorker?.division === 'Particle';
   const isSolidwoodAssembly =
     activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
   const isPolishDivision =
@@ -909,6 +1012,7 @@ export function ProductionView({
     setEditingNote(null);
     setNoteDate(formatTodayDate());
     setNoteOperatorName(specialMachineKind ? lastUsedOperatorName : '');
+    setNoteShift(isPanelProcessingMachine ? 'Regular (9 to 5)' : '');
     setNoteText('* ');
     resetQuickBuilders();
     setShowNoteModal(true);
@@ -919,6 +1023,7 @@ export function ProductionView({
     setEditingNote(n);
     setNoteDate(n.date);
     setNoteOperatorName(n.operatorName || '');
+    setNoteShift(n.shift || '');
     setNoteText(n.note);
     resetQuickBuilders();
     setShowNoteModal(true);
@@ -973,11 +1078,15 @@ export function ProductionView({
     const targetMachineId = selectedMachineId;
     const targetDate = noteDate;
     const targetOperator = specialMachineKind ? noteOperatorName.trim() : (editingNote?.operatorName || '').trim();
+    const targetShift: PanelShift | '' | undefined = isPanelProcessingMachine
+      ? noteShift
+      : undefined;
 
     // Close modal immediately and reset inputs
     setShowNoteModal(false);
     setEditingNote(null);
     setNoteOperatorName('');
+    setNoteShift('');
     setNoteText('');
 
     setSaving(true);
@@ -987,11 +1096,19 @@ export function ProductionView({
           targetEditing.id,
           targetDate,
           cleanedNote,
-          specialMachineKind ? targetOperator : undefined
+          specialMachineKind ? targetOperator : undefined,
+          targetShift
         );
         onSuccess('Note updated.');
       } else {
-        await addMachineNote(uid, targetMachineId, targetDate, cleanedNote, targetOperator);
+        await addMachineNote(
+          uid,
+          targetMachineId,
+          targetDate,
+          cleanedNote,
+          targetOperator,
+          targetShift
+        );
         onSuccess('Note added.');
       }
     } finally {
@@ -1070,10 +1187,22 @@ export function ProductionView({
     const target = assemblyRowInputRefs.current[rowId]?.[field];
     if (!target) return;
     target.focus();
+    target.scrollIntoView({ block: 'nearest' });
     if (field === 'qty') {
       target.select();
     }
   };
+
+  useEffect(() => {
+    const rowId = pendingFocusRowIdRef.current;
+    if (!rowId) return;
+    const target = assemblyRowInputRefs.current[rowId]?.item;
+    if (target) {
+      pendingFocusRowIdRef.current = null;
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+    }
+  }, [logRows]);
 
   const handleUpdateLogRow = (
     rowId: string,
@@ -1090,10 +1219,8 @@ export function ProductionView({
 
   const handleAddLogRow = () => {
     const nextRow = createEmptyAssemblyRow();
+    pendingFocusRowIdRef.current = nextRow.id;
     setLogRows((prev) => [...prev, nextRow]);
-    window.requestAnimationFrame(() => {
-      focusAssemblyRowField(nextRow.id, 'item');
-    });
   };
 
   const handleRemoveLogRow = (rowId: string) => {
@@ -1138,6 +1265,8 @@ export function ProductionView({
     const submitWorkerId = selectedWorkerId;
     const workerDivision = selectedWorker?.division || activeDivision;
     const workerLabel = selectedWorker?.name || '';
+    const submitShift: PanelShift | '' | undefined =
+      workerDivision === 'Particle' ? logShift : undefined;
     const syncSameDateLogIds =
       parsedManpower !== undefined
         ? currentWorkerLogs
@@ -1149,6 +1278,7 @@ export function ProductionView({
     setShowLogModal(false);
     setLogDate(formatTodayDate());
     setLogManpower('');
+    setLogShift('');
     setLogRows([createEmptyAssemblyRow()]);
 
     setSaving(true);
@@ -1161,6 +1291,7 @@ export function ProductionView({
         items: preparedItems,
         actorEmail: session.email,
         manpower: parsedManpower,
+        shift: submitShift,
         syncSameDateLogIds,
       });
 
@@ -1469,6 +1600,7 @@ export function ProductionView({
                   setLogManpower(
                     existingManpower !== undefined ? formatParsedQty(existingManpower) : ''
                   );
+                  setLogShift(isPanelProcessingAssembly ? 'Regular (9 to 5)' : '');
                   setLogRows([createEmptyAssemblyRow()]);
                   setShowLogModal(true);
                 }}
@@ -1929,6 +2061,15 @@ export function ProductionView({
                       <Calendar className="w-3 h-3 text-[#F4B476]" />
                       {previousDayMachineSummary.displayDate}
                     </span>
+                    {previousDayMachineSummary.group?.shifts.map((shift) => (
+                      <span
+                        key={shift}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-100"
+                      >
+                        <Clock className="w-3 h-3 text-[#F4B476] shrink-0" />
+                        {shift}
+                      </span>
+                    ))}
                   </div>
                   <p className="text-xs text-slate-300 mt-1.5">
                     {previousDayMachineSummary.group
@@ -2118,9 +2259,29 @@ export function ProductionView({
                                   {group.operatorNames.join(', ')}
                                 </span>
                               )}
+                              {group.shifts.map((shift) => {
+                                const style = getShiftBadgeStyle(shift);
+                                return (
+                                  <span
+                                    key={shift}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${style.badge}`}
+                                  >
+                                    <Clock className={`w-3 h-3 shrink-0 ${style.icon}`} />
+                                    {shift}
+                                  </span>
+                                );
+                              })}
                             </div>
                             <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
                               {entryLabel} · {itemLabel}
+                              {group.shifts.length > 1 && group.hasParsedQty
+                                ? ` · ${group.shiftTotals
+                                    .map(
+                                      (st) =>
+                                        `${st.shift}: ${formatParsedQty(st.totalQty)}${unitSuffix}`
+                                    )
+                                    .join(' | ')}`
+                                : ''}
                             </p>
                             {specialMachineKind === 'edge-banding' &&
                               group.edgeBandingBreakdown?.hasMachineBreakdown && (
@@ -2200,10 +2361,28 @@ export function ProductionView({
                                 className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/85 transition-colors flex items-start justify-between gap-3"
                               >
                                 <div className="min-w-0 flex-1 space-y-1.5">
-                                  {n.operatorName?.trim() && (
-                                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50/85 border border-orange-200/85 text-[11px] font-bold text-[#9A3412]">
-                                      <UserCheck className="w-3 h-3 text-[#EA580C] shrink-0" />
-                                      Operator: {n.operatorName.trim()}
+                                  {(n.operatorName?.trim() || n.shift) && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {n.shift && (
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                                            getShiftBadgeStyle(n.shift).badge
+                                          }`}
+                                        >
+                                          <Clock
+                                            className={`w-3 h-3 shrink-0 ${
+                                              getShiftBadgeStyle(n.shift).icon
+                                            }`}
+                                          />
+                                          {n.shift}
+                                        </span>
+                                      )}
+                                      {n.operatorName?.trim() && (
+                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50/85 border border-orange-200/85 text-[11px] font-bold text-[#9A3412]">
+                                          <UserCheck className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                          Operator: {n.operatorName.trim()}
+                                        </span>
+                                      )}
                                     </div>
                                   )}
                                   <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed">
@@ -2269,6 +2448,16 @@ export function ProductionView({
                                 </span>
                               </span>
                               <div className="flex flex-wrap items-center gap-2 ml-auto">
+                                {group.shifts.length > 1 &&
+                                  group.shiftTotals.map((st) => (
+                                    <span
+                                      key={st.shift}
+                                      className="text-[11px] font-mono font-semibold text-[#475569] tabular-nums"
+                                    >
+                                      {st.shift}: {formatParsedQty(st.totalQty)}
+                                      {unitSuffix}
+                                    </span>
+                                  ))}
                                 {specialMachineKind === 'edge-banding' &&
                                   group.edgeBandingBreakdown?.hasMachineBreakdown &&
                                   EDGE_BANDING_SUB_MACHINES.map((sm) => (
@@ -2575,9 +2764,26 @@ export function ProductionView({
                                   Manpower: {formatParsedQty(group.dayManpower)}
                                 </span>
                               )}
+                              {group.shifts.map((shift) => {
+                                const style = getShiftBadgeStyle(shift);
+                                return (
+                                  <span
+                                    key={shift}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${style.badge}`}
+                                  >
+                                    <Clock className={`w-3 h-3 shrink-0 ${style.icon}`} />
+                                    {shift}
+                                  </span>
+                                );
+                              })}
                             </div>
                             <p className="text-xs text-[#64748B] mt-0.5 font-mono tabular-nums">
                               {entryCountLabel}
+                              {group.shifts.length > 1
+                                ? ` · ${group.shiftTotals
+                                    .map((st) => `${st.shift}: ${st.units}`)
+                                    .join(' | ')}`
+                                : ''}
                             </p>
                           </div>
                         </div>
@@ -2682,6 +2888,20 @@ export function ProductionView({
                                   {log.polish && (
                                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-[#92400E]">
                                       Polish: {log.polish}
+                                    </span>
+                                  )}
+                                  {log.shift && (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                                        getShiftBadgeStyle(log.shift).badge
+                                      }`}
+                                    >
+                                      <Clock
+                                        className={`w-3 h-3 shrink-0 ${
+                                          getShiftBadgeStyle(log.shift).icon
+                                        }`}
+                                      />
+                                      {log.shift}
                                     </span>
                                   )}
                                 </div>
@@ -2886,6 +3106,47 @@ export function ProductionView({
                   </div>
                 )}
               </div>
+
+              {/* Panel Processing Shift Selector */}
+              {isPanelProcessingMachine && (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
+                      SHIFT
+                    </label>
+                    {noteShift && (
+                      <button
+                        type="button"
+                        onClick={() => setNoteShift('')}
+                        className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {PANEL_SHIFT_OPTIONS.map((shiftOpt) => {
+                      const active = noteShift === shiftOpt;
+                      const style = getShiftBadgeStyle(shiftOpt);
+                      return (
+                        <button
+                          key={shiftOpt}
+                          type="button"
+                          onClick={() => setNoteShift(shiftOpt)}
+                          className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                            active
+                              ? style.activeBtn
+                              : 'bg-slate-50/85 text-[#334155] border-slate-200 hover:bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          {shiftOpt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* HOT PRESS: Ready Customizable Quick-Add Builder */}
               {specialMachineKind === 'hot-press' && (
@@ -3520,6 +3781,11 @@ export function ProductionView({
                       type="date"
                       required
                       value={logDate}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                        }
+                      }}
                       onChange={(e) => {
                         const nextDate = e.target.value;
                         setLogDate(nextDate);
@@ -3535,10 +3801,19 @@ export function ProductionView({
                     </label>
                     <input
                       type="number"
+                      enterKeyHint="next"
                       min={1}
                       max={1000}
                       step="any"
                       value={logManpower}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          if (logRows[0]) {
+                            focusAssemblyRowField(logRows[0].id, 'item');
+                          }
+                        }
+                      }}
                       onChange={(e) => setLogManpower(e.target.value)}
                       placeholder="e.g. 8"
                       className="w-full h-11 px-3 rounded-lg border border-slate-200 bg-slate-50/85 text-sm font-mono tabular-nums text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
@@ -3551,6 +3826,47 @@ export function ProductionView({
                     : 'Total people working on this date (applied once for the date, not summed across items).'}
                 </p>
               </div>
+
+              {/* Panel Processing Shift Selector */}
+              {isPanelProcessingAssembly && (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
+                      SHIFT
+                    </label>
+                    {logShift && (
+                      <button
+                        type="button"
+                        onClick={() => setLogShift('')}
+                        className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {PANEL_SHIFT_OPTIONS.map((shiftOpt) => {
+                      const active = logShift === shiftOpt;
+                      const style = getShiftBadgeStyle(shiftOpt);
+                      return (
+                        <button
+                          key={shiftOpt}
+                          type="button"
+                          onClick={() => setLogShift(shiftOpt)}
+                          className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                            active
+                              ? style.activeBtn
+                              : 'bg-slate-50/85 text-[#334155] border-slate-200 hover:bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          {shiftOpt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Multiple Item Rows (ITEM NAME -> SIZE (OPT.) -> POLISH (OPT.) -> QTY) */}
               <div className="space-y-2.5">
@@ -3709,19 +4025,19 @@ export function ProductionView({
                             <input
                               ref={(el) => setAssemblyRowInputRef(row.id, 'qty', el)}
                               type="number"
-                              enterKeyHint={idx < logRows.length - 1 ? 'next' : 'done'}
+                              enterKeyHint="next"
                               min={0}
                               max={100000}
                               required={idx === 0 || trimmedItem.length > 0}
                               value={row.units}
                               onKeyDown={(e) => {
-                                if (
-                                  e.key === 'Enter' &&
-                                  !e.nativeEvent.isComposing &&
-                                  idx < logRows.length - 1
-                                ) {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                                   e.preventDefault();
-                                  focusAssemblyRowField(logRows[idx + 1].id, 'item');
+                                  if (idx < logRows.length - 1) {
+                                    focusAssemblyRowField(logRows[idx + 1].id, 'item');
+                                  } else {
+                                    handleAddLogRow();
+                                  }
                                 }
                               }}
                               onChange={(e) =>

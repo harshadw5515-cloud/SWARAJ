@@ -44,6 +44,10 @@ service cloud.firestore {
       return d is string && d.size() >= 8 && d.size() <= 20 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    function isValidPanelShift(s) {
+      return s is string && s in ['Regular (9 to 5)', 'Shift 1 (7 to 3)', 'Shift 2 (3 to 11)'];
+    }
+
     function isValidHistoryList(listVal) {
       return listVal is list
         && listVal.size() >= 1
@@ -103,12 +107,13 @@ service cloud.firestore {
 
     function isValidMachineNote(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'machineId', 'date', 'note', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'machineId', 'date', 'note', 'operatorName', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'machineId', 'date', 'note', 'operatorName', 'shift', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.machineId)
         && isValidDateStr(data.date)
         && data.note is string && data.note.size() >= 1 && data.note.size() <= 2000
         && (!('operatorName' in data) || (data.operatorName is string && data.operatorName.size() <= 100))
+        && (!('shift' in data) || isValidPanelShift(data.shift))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -128,7 +133,7 @@ service cloud.firestore {
 
     function isValidAssemblyLog(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'polish', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'polish', 'shift', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.workerId)
         && isValidDateStr(data.date)
@@ -136,6 +141,7 @@ service cloud.firestore {
         && data.itemBreakdown is string && data.itemBreakdown.size() >= 1 && data.itemBreakdown.size() <= 300
         && (!('size' in data) || (data.size is string && data.size.size() <= 100))
         && (!('polish' in data) || (data.polish is string && data.polish.size() <= 100))
+        && (!('shift' in data) || isValidPanelShift(data.shift))
         && (!('manpower' in data) || ((data.manpower is int || data.manpower is float) && data.manpower > 0 && data.manpower <= 1000))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
@@ -387,7 +393,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'operatorName', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'operatorName', 'shift', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(noteId) && isMainWorkspace(workspaceId);
       }
@@ -446,7 +452,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'polish', 'manpower', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'polish', 'shift', 'manpower', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
       }

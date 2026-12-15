@@ -3,6 +3,7 @@ import {
   EDGE_BANDING_SUB_MACHINES,
   formatEdgeBandingBreakdownInline,
   formatParsedQty,
+  formatShiftBreakdownInline,
   sanitizeFilenameSegment,
   type DateRangeFilter,
   type EdgeBandingMachineBreakdown,
@@ -306,7 +307,7 @@ export async function downloadProductionPdf(
     if (entityHint) {
       pdf.setTextColor(...SLATE_600);
       pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.1);
+      pdf.setFontSize(entityHint.length > 64 ? 7.2 : 8.0);
       pdf.text(entityHint, marginX + contentW - 3, y + 4.8, { align: 'right' });
     }
 
@@ -364,12 +365,29 @@ export async function downloadProductionPdf(
     y += edgeBreakdownStripH;
   };
 
+  const drawInfoBreakdownStrip = (textLine: string) => {
+    pdf.setFillColor(...WHITE);
+    pdf.setDrawColor(...INK);
+    pdf.setLineWidth(0.35);
+    pdf.rect(marginX, y, contentW, edgeBreakdownStripH, 'FD');
+
+    pdf.setTextColor(...SLATE_700);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    pdf.text(toPdfSafeText(textLine), marginX + 3, y + 4.2);
+
+    y += edgeBreakdownStripH;
+  };
+
   const measureBlockLines = (block: (typeof blocks)[number]) => {
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
     const activeNoteW = block.isAssemblyBlock ? colAssemblyNoteW : colNoteW;
+    const showLineShiftPrefix = block.shifts.length > 1;
     return block.lines.map((line) => {
-      const safeText = toPdfSafeText(line.itemNote) || '-';
+      const rawNote =
+        showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
+      const safeText = toPdfSafeText(rawNote) || '-';
       const wrapped = pdf.splitTextToSize(safeText, activeNoteW - 6) as string[];
       const safeSize = block.isAssemblyBlock && line.size ? toPdfSafeText(line.size) : '';
       const wrappedSize = safeSize
@@ -409,7 +427,12 @@ export async function downloadProductionPdf(
       block.isAssemblyBlock && block.dayManpower !== null
         ? toPdfSafeText(`Manpower: ${formatParsedQty(block.dayManpower)}`)
         : null;
-    const dateRightHint = [operatorHint, manpowerHint].filter(Boolean).join(' | ') || null;
+    const shiftHint =
+      block.shifts.length > 0
+        ? toPdfSafeText(`Shift: ${block.shifts.join(', ')}`)
+        : null;
+    const dateRightHint =
+      [operatorHint, manpowerHint, shiftHint].filter(Boolean).join(' | ') || null;
     const continuationHint =
       [continuationEntityHint, dateRightHint].filter(Boolean).join(' | ') || null;
 
@@ -506,11 +529,15 @@ export async function downloadProductionPdf(
       y += item.rowH;
     });
 
-    // Bottom Highlighted Day Total Row (+ optional Edge Banding Machine 1/2/3 breakdown strip)
+    // Bottom Highlighted Day Total Row (+ optional Shift & Edge Banding breakdown strips)
+    const hasShiftStrip = block.shifts.length > 1 && block.hasAnyQty;
     const hasEbStrip = Boolean(
       block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown
     );
-    const totalFooterNeededH = dayTotalRowH + (hasEbStrip ? edgeBreakdownStripH : 0);
+    const totalFooterNeededH =
+      dayTotalRowH +
+      (hasShiftStrip ? edgeBreakdownStripH : 0) +
+      (hasEbStrip ? edgeBreakdownStripH : 0);
     if (y + totalFooterNeededH > maxY) {
       pdf.setDrawColor(...INK);
       pdf.setLineWidth(0.35);
@@ -552,6 +579,15 @@ export async function downloadProductionPdf(
     pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
 
     y += dayTotalRowH;
+
+    if (hasShiftStrip) {
+      drawInfoBreakdownStrip(
+        `Shift Breakdown: ${formatShiftBreakdownInline(
+          block.shiftTotals,
+          block.isEdgeBandingBlock
+        )}`
+      );
+    }
 
     if (hasEbStrip && block.edgeBandingBreakdown) {
       drawEdgeBandingBreakdownStrip(block.edgeBandingBreakdown, 'Day Breakdown');

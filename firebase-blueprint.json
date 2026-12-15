@@ -140,6 +140,10 @@
           "type": "string",
           "maxLength": 100
         },
+        "shift": {
+          "type": "string",
+          "enum": ["Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,
@@ -234,6 +238,10 @@
         "polish": {
           "type": "string",
           "maxLength": 100
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
         },
         "manpower": {
           "type": "number"
