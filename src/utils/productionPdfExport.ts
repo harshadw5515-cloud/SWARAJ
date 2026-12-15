@@ -246,15 +246,18 @@ export async function downloadProductionPdf(
   // 2. DATE-GROUPED BLOCK TABLES (Grouped by Machine/Worker First for "All")
   // =========================================================================
   const colSrW = 14;
-  const colSizeW = 28;
+  const colSizeW = 32;
+  const colPolishSizeW = 28;
   const colPolishW = 30;
   const colQtyW = 28;
   const colNoteW = contentW - colSrW - colQtyW; // 144mm (Machine / Operator)
-  const colAssemblyNoteW = contentW - colSrW - colSizeW - colPolishW - colQtyW; // 86mm (Assembly / Polish)
+  const colAssemblyNoteW = contentW - colSrW - colSizeW - colQtyW; // 112mm (Assembly)
+  const colPolishNoteW = contentW - colSrW - colPolishSizeW - colPolishW - colQtyW; // 86mm (Polish)
   const colSrX = marginX;
   const colNoteX = colSrX + colSrW;
-  const colSizeX = colNoteX + colAssemblyNoteW;
-  const colPolishX = colSizeX + colSizeW;
+  const colAssemblySizeX = colNoteX + colAssemblyNoteW;
+  const colPolishSizeX = colNoteX + colPolishNoteW;
+  const colPolishX = colPolishSizeX + colPolishSizeW;
   const colQtyX = colNoteX + colNoteW;
 
   const entityBannerH = 8.2;
@@ -314,7 +317,11 @@ export async function downloadProductionPdf(
     y += dateBarH;
   };
 
-  const drawBlockTableHeader = (isAssembly: boolean, isEdgeBanding = false) => {
+  const drawBlockTableHeader = (
+    isAssembly: boolean,
+    isPolish: boolean,
+    isEdgeBanding = false
+  ) => {
     pdf.setFillColor(...DARK_HEADER);
     pdf.setDrawColor(...INK);
     pdf.setLineWidth(0.35);
@@ -324,9 +331,11 @@ export async function downloadProductionPdf(
     pdf.setDrawColor(...SLATE_700);
     pdf.setLineWidth(0.2);
     pdf.line(colNoteX, y, colNoteX, y + tableHeaderH);
-    if (isAssembly) {
-      pdf.line(colSizeX, y, colSizeX, y + tableHeaderH);
+    if (isPolish) {
+      pdf.line(colPolishSizeX, y, colPolishSizeX, y + tableHeaderH);
       pdf.line(colPolishX, y, colPolishX, y + tableHeaderH);
+    } else if (isAssembly) {
+      pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + tableHeaderH);
     }
     pdf.line(colQtyX, y, colQtyX, y + tableHeaderH);
 
@@ -335,9 +344,11 @@ export async function downloadProductionPdf(
     pdf.setFontSize(8.3);
     pdf.text('Sr.', colSrX + colSrW / 2, y + 4.6, { align: 'center' });
     pdf.text(isAssembly ? 'ITEM NAME' : 'ITEM / NOTE', colNoteX + 3, y + 4.6);
-    if (isAssembly) {
-      pdf.text('SIZE', colSizeX + colSizeW / 2, y + 4.6, { align: 'center' });
+    if (isPolish) {
+      pdf.text('SIZE', colPolishSizeX + colPolishSizeW / 2, y + 4.6, { align: 'center' });
       pdf.text('POLISH', colPolishX + colPolishW / 2, y + 4.6, { align: 'center' });
+    } else if (isAssembly) {
+      pdf.text('SIZE', colAssemblySizeX + colSizeW / 2, y + 4.6, { align: 'center' });
     }
     pdf.text(isEdgeBanding ? 'R.MTR' : 'QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
 
@@ -382,7 +393,12 @@ export async function downloadProductionPdf(
   const measureBlockLines = (block: (typeof blocks)[number]) => {
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
-    const activeNoteW = block.isAssemblyBlock ? colAssemblyNoteW : colNoteW;
+    const activeNoteW = block.isPolishBlock
+      ? colPolishNoteW
+      : block.isAssemblyBlock
+        ? colAssemblyNoteW
+        : colNoteW;
+    const activeSizeW = block.isPolishBlock ? colPolishSizeW : colSizeW;
     const showLineShiftPrefix = block.shifts.length > 1;
     return block.lines.map((line) => {
       const rawNote =
@@ -391,9 +407,9 @@ export async function downloadProductionPdf(
       const wrapped = pdf.splitTextToSize(safeText, activeNoteW - 6) as string[];
       const safeSize = block.isAssemblyBlock && line.size ? toPdfSafeText(line.size) : '';
       const wrappedSize = safeSize
-        ? (pdf.splitTextToSize(safeSize, colSizeW - 4) as string[])
+        ? (pdf.splitTextToSize(safeSize, activeSizeW - 4) as string[])
         : [];
-      const safePolish = block.isAssemblyBlock && line.polish ? toPdfSafeText(line.polish) : '';
+      const safePolish = block.isPolishBlock && line.polish ? toPdfSafeText(line.polish) : '';
       const wrappedPolish = safePolish
         ? (pdf.splitTextToSize(safePolish, colPolishW - 4) as string[])
         : [];
@@ -443,7 +459,10 @@ export async function downloadProductionPdf(
     }
 
     drawDateBar(block.displayDate, dateRightHint, false);
-    drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
+    drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
+
+    const activeSizeX = block.isPolishBlock ? colPolishSizeX : colAssemblySizeX;
+    const activeSizeColW = block.isPolishBlock ? colPolishSizeW : colSizeW;
 
     measuredLines.forEach((item, rowIdx) => {
       // Prevent mid-row splits across pages
@@ -455,7 +474,7 @@ export async function downloadProductionPdf(
         pdf.addPage();
         y = marginTop;
         drawDateBar(block.displayDate, continuationHint, true);
-        drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
+        drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
       }
 
       // Row background fill
@@ -468,9 +487,11 @@ export async function downloadProductionPdf(
       pdf.setLineWidth(0.2);
       pdf.line(marginX, y + item.rowH, marginX + contentW, y + item.rowH);
       pdf.line(colNoteX, y, colNoteX, y + item.rowH);
-      if (block.isAssemblyBlock) {
-        pdf.line(colSizeX, y, colSizeX, y + item.rowH);
+      if (block.isPolishBlock) {
+        pdf.line(colPolishSizeX, y, colPolishSizeX, y + item.rowH);
         pdf.line(colPolishX, y, colPolishX, y + item.rowH);
+      } else if (block.isAssemblyBlock) {
+        pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + item.rowH);
       }
       pdf.line(colQtyX, y, colQtyX, y + item.rowH);
 
@@ -502,14 +523,14 @@ export async function downloadProductionPdf(
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(8.2);
         item.wrappedSize.forEach((sizeLine, idx) => {
-          pdf.text(sizeLine, colSizeX + colSizeW / 2, firstLineBaseline + idx * 4.0, {
+          pdf.text(sizeLine, activeSizeX + activeSizeColW / 2, firstLineBaseline + idx * 4.0, {
             align: 'center',
           });
         });
       }
 
-      // POLISH (Assembly / Polish only, blank when omitted)
-      if (block.isAssemblyBlock && item.wrappedPolish.length > 0) {
+      // POLISH (Polish department only, blank when omitted)
+      if (block.isPolishBlock && item.wrappedPolish.length > 0) {
         pdf.setTextColor(...SLATE_700);
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8.2);
@@ -546,7 +567,7 @@ export async function downloadProductionPdf(
       pdf.addPage();
       y = marginTop;
       drawDateBar(block.displayDate, continuationHint, true);
-      drawBlockTableHeader(block.isAssemblyBlock, block.isEdgeBandingBlock);
+      drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
     }
 
     pdf.setFillColor(...SHADE_HEADER);

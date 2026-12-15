@@ -1241,7 +1241,7 @@ export function ProductionView({
       .map((row) => {
         const itemBreakdown = row.itemBreakdown.trim();
         const size = row.size.trim();
-        const polish = row.polish.trim();
+        const polish = isPolishDivision ? row.polish.trim() : '';
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
           (isSolidwoodAssembly || isPolishDivision) && itemBreakdown
@@ -1668,19 +1668,25 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/80 grid grid-cols-2 gap-3">
               <div>
-                <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
-                  {divisionStats.Particle.unitsLogged}
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#C2410C] leading-none">
+                  {divisionStats.Particle.machinesCount}
                 </p>
-                <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Particle.machinesCount === 1
+                    ? 'Machine / Operator'
+                    : 'Machines / Operators'}
+                </p>
               </div>
-              <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#C2410C]">
-                  {divisionStats.Particle.machinesCount} Machines · {divisionStats.Particle.notesCount} Notes
+              <div className="text-right">
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#15803D] leading-none">
+                  {divisionStats.Particle.workersCount}
                 </p>
-                <p className="font-semibold text-[#15803D]">
-                  {divisionStats.Particle.workersCount} Assembly Workers
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Particle.workersCount === 1
+                    ? 'Assembly Worker'
+                    : 'Assembly Workers'}
                 </p>
               </div>
             </div>
@@ -1715,19 +1721,25 @@ export function ProductionView({
               </p>
             </div>
 
-            <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
+            <div className="pt-3.5 border-t border-slate-200/80 grid grid-cols-2 gap-3">
               <div>
-                <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
-                  {divisionStats.Solidwood.unitsLogged}
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#C2410C] leading-none">
+                  {divisionStats.Solidwood.machinesCount}
                 </p>
-                <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Solidwood.machinesCount === 1
+                    ? 'Machine / Operator'
+                    : 'Machines / Operators'}
+                </p>
               </div>
-              <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#C2410C]">
-                  {divisionStats.Solidwood.machinesCount} Machines · {divisionStats.Solidwood.notesCount} Notes
+              <div className="text-right">
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#15803D] leading-none">
+                  {divisionStats.Solidwood.workersCount}
                 </p>
-                <p className="font-semibold text-[#15803D]">
-                  {divisionStats.Solidwood.workersCount} Assembly Workers
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Solidwood.workersCount === 1
+                    ? 'Assembly Worker'
+                    : 'Assembly Workers'}
                 </p>
               </div>
             </div>
@@ -1764,17 +1776,18 @@ export function ProductionView({
 
             <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
               <div>
-                <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
-                  {divisionStats.Cushion.unitsLogged}
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#15803D] leading-none">
+                  {divisionStats.Cushion.workersCount}
                 </p>
-                <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
-              </div>
-              <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#64748B]">Assembly Module Only</p>
-                <p className="font-semibold text-[#15803D]">
-                  {divisionStats.Cushion.workersCount} Workers Active
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Cushion.workersCount === 1
+                    ? 'Assembly Worker'
+                    : 'Assembly Workers'}
                 </p>
               </div>
+              <p className="text-[11px] font-semibold text-[#64748B] text-right">
+                Assembly Only
+              </p>
             </div>
           </button>
 
@@ -1809,17 +1822,18 @@ export function ProductionView({
 
             <div className="pt-3.5 border-t border-slate-200/80 flex items-end justify-between gap-2">
               <div>
-                <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] leading-none">
-                  {divisionStats.Polish.unitsLogged}
+                <p className="text-2xl font-bold font-mono tabular-nums text-[#B45309] leading-none">
+                  {divisionStats.Polish.workersCount}
                 </p>
-                <p className="text-[11px] font-medium text-[#64748B] mt-1">Units logged</p>
-              </div>
-              <div className="text-right text-[11px] font-mono tabular-nums space-y-0.5">
-                <p className="font-semibold text-[#64748B]">Polish Work Logs</p>
-                <p className="font-semibold text-[#B45309]">
-                  {divisionStats.Polish.workersCount} Workers Active
+                <p className="text-[11px] font-semibold text-[#64748B] mt-1">
+                  {divisionStats.Polish.workersCount === 1
+                    ? 'Polish Worker'
+                    : 'Polish Workers'}
                 </p>
               </div>
+              <p className="text-[11px] font-semibold text-[#64748B] text-right">
+                Polish Work
+              </p>
             </div>
           </button>
         </div>
@@ -1848,7 +1862,8 @@ export function ProductionView({
                   Manage {activeDivisionLabel} machines, operators, and date-wise work notes
                 </p>
                 <p className="text-xs font-semibold text-[#C2410C] mt-3 font-mono tabular-nums">
-                  {divisionMachines.length} Entries · {divisionMachineNotesCount} Notes
+                  {divisionMachines.length}{' '}
+                  {divisionMachines.length === 1 ? 'Machine / Operator' : 'Machines / Operators'}
                 </p>
               </div>
             </div>
@@ -1874,7 +1889,7 @@ export function ProductionView({
                   Track {activeDivisionLabel} assembly workers, daily unit output &amp; item breakdowns
                 </p>
                 <p className="text-xs font-semibold text-[#15803D] mt-3 font-mono tabular-nums">
-                  {divisionWorkers.length} Workers · {divisionAssemblyUnits} Units Logged
+                  {divisionWorkers.length} {divisionWorkers.length === 1 ? 'Worker' : 'Workers'}
                 </p>
               </div>
             </div>
@@ -2907,7 +2922,7 @@ export function ProductionView({
                                       Size: {log.size}
                                     </span>
                                   )}
-                                  {log.polish && (
+                                  {isPolishDivision && log.polish && (
                                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-[#92400E]">
                                       Polish: {log.polish}
                                     </span>
@@ -3918,11 +3933,17 @@ export function ProductionView({
                   </datalist>
                 )}
 
-                <div className="hidden sm:grid sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto] items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                <div
+                  className={`hidden sm:grid items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B] ${
+                    isPolishDivision
+                      ? 'sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto]'
+                      : 'sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
+                  }`}
+                >
                   <span className="text-center">#</span>
                   <span>Item Name</span>
                   <span>Size (Opt.)</span>
-                  <span>Polish (Opt.)</span>
+                  {isPolishDivision && <span>Polish (Opt.)</span>}
                   <span>Qty</span>
                   {logRows.length > 1 && <span className="w-9" />}
                 </div>
@@ -3941,14 +3962,26 @@ export function ProductionView({
                         key={row.id}
                         className="rounded-lg border border-slate-200/90 bg-slate-50/70 p-2.5 space-y-2"
                       >
-                        <div className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_72px] sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto] items-end sm:items-center gap-2">
+                        <div
+                          className={`grid items-end sm:items-center gap-2 ${
+                            isPolishDivision
+                              ? 'grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_72px] sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto]'
+                              : 'grid-cols-[20px_minmax(0,1fr)_76px] sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
+                          }`}
+                        >
                           <span className="col-start-1 row-start-1 text-center text-[11px] font-mono font-bold text-[#94A3B8] self-center">
                             {idx + 1}.
                           </span>
 
                           <div
                             className={`col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto min-w-0 ${
-                              logRows.length > 1 ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1'
+                              isPolishDivision
+                                ? logRows.length > 1
+                                  ? 'col-span-2 sm:col-span-1'
+                                  : 'col-span-3 sm:col-span-1'
+                                : logRows.length > 1
+                                  ? 'col-span-1'
+                                  : 'col-span-2 sm:col-span-1'
                             }`}
                           >
                             <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
@@ -4001,7 +4034,10 @@ export function ProductionView({
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                                   e.preventDefault();
-                                  focusAssemblyRowField(row.id, 'polish');
+                                  focusAssemblyRowField(
+                                    row.id,
+                                    isPolishDivision ? 'polish' : 'qty'
+                                  );
                                   return;
                                 }
                                 handleSmartSizeKeyDown(e, row.size, (nextSize) =>
@@ -4019,32 +4055,38 @@ export function ProductionView({
                             />
                           </div>
 
-                          <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
-                            <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
-                              Polish (Opt.)
-                            </span>
-                            <input
-                              ref={(el) => setAssemblyRowInputRef(row.id, 'polish', el)}
-                              type="text"
-                              enterKeyHint="next"
-                              maxLength={100}
-                              value={row.polish}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                  e.preventDefault();
-                                  focusAssemblyRowField(row.id, 'qty');
+                          {isPolishDivision && (
+                            <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                              <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                                Polish (Opt.)
+                              </span>
+                              <input
+                                ref={(el) => setAssemblyRowInputRef(row.id, 'polish', el)}
+                                type="text"
+                                enterKeyHint="next"
+                                maxLength={100}
+                                value={row.polish}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    focusAssemblyRowField(row.id, 'qty');
+                                  }
+                                }}
+                                onChange={(e) =>
+                                  handleUpdateLogRow(row.id, { polish: e.target.value })
                                 }
-                              }}
-                              onChange={(e) =>
-                                handleUpdateLogRow(row.id, { polish: e.target.value })
-                              }
-                              placeholder="e.g. Matte, PU"
-                              aria-label={`Polish for item ${idx + 1} (optional)`}
-                              className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
-                            />
-                          </div>
+                                placeholder="e.g. Matte, PU"
+                                aria-label={`Polish for item ${idx + 1} (optional)`}
+                                className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                              />
+                            </div>
+                          )}
 
-                          <div className="col-start-4 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                          <div
+                            className={`${
+                              isPolishDivision ? 'col-start-4' : 'col-start-3'
+                            } row-start-2 sm:col-start-auto sm:row-start-auto min-w-0`}
+                          >
                             <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
                               Qty
                             </span>
@@ -4079,7 +4121,9 @@ export function ProductionView({
                               type="button"
                               onClick={() => handleRemoveLogRow(row.id)}
                               aria-label={`Remove item ${idx + 1}`}
-                              className="col-start-4 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-auto w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              className={`${
+                                isPolishDivision ? 'col-start-4' : 'col-start-3'
+                              } row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-auto w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0`}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

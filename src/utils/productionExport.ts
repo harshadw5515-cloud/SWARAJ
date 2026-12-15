@@ -295,6 +295,7 @@ export interface ProductionDateBlock {
   unit: string;
   category: string;
   isAssemblyBlock: boolean;
+  isPolishBlock: boolean;
   isEdgeBandingBlock: boolean;
   edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
   dayManpower: number | null;
@@ -692,7 +693,7 @@ export function buildProductionExportReport(params: {
       const qty = Number.isFinite(log.units) ? log.units : 0;
       const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
       const cleanSize = (log.size || '').trim();
-      const cleanPolish = (log.polish || '').trim();
+      const cleanPolish = worker.division === 'Polish' ? (log.polish || '').trim() : '';
       if (log.shift) {
         bucket.shiftsSet.add(log.shift);
         bucket.shiftQtyMap.set(
@@ -798,6 +799,7 @@ export function buildProductionExportReport(params: {
       unit: bucket.unit,
       category: bucket.category,
       isAssemblyBlock: bucket.category === 'Assembly' || bucket.category === 'Polish',
+      isPolishBlock: bucket.category === 'Polish',
       isEdgeBandingBlock: bucket.isEdgeBanding,
       edgeBandingBreakdown,
       dayManpower: bucket.dayManpower,
@@ -983,7 +985,7 @@ export function downloadProductionCsv(
       );
     }
     const showLineShiftPrefix = block.shifts.length > 1;
-    if (block.isAssemblyBlock) {
+    if (block.isPolishBlock) {
       csvLines.push(
         formatCsvRow([
           { value: 'Sr.' },
@@ -1013,6 +1015,40 @@ export function downloadProductionCsv(
           { value: '' },
           { value: 'Day Total' },
           { value: '' },
+          { value: `Items: ${block.lines.length}` },
+          {
+            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
+            isNumeric: true,
+          },
+        ])
+      );
+    } else if (block.isAssemblyBlock) {
+      csvLines.push(
+        formatCsvRow([
+          { value: 'Sr.' },
+          { value: 'ITEM NAME' },
+          { value: 'SIZE' },
+          { value: 'QTY' },
+        ])
+      );
+
+      block.lines.forEach((line) => {
+        const itemDisplay =
+          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
+        csvLines.push(
+          formatCsvRow([
+            { value: String(line.sr), isNumeric: true },
+            { value: itemDisplay },
+            { value: line.size || '' },
+            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+          ])
+        );
+      });
+
+      csvLines.push(
+        formatCsvRow([
+          { value: '' },
+          { value: 'Day Total' },
           { value: `Items: ${block.lines.length}` },
           {
             value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',

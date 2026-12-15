@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Edit3,
+  Calendar,
 } from 'lucide-react';
 import {
   addStockCategory,
@@ -47,6 +48,20 @@ function formatLogDateTime(d: Date): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+function getLocalDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatSlashDate(d: Date): string {
+  const day = String(d.getDate()).padStart(2, '0');
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const y = d.getFullYear();
+  return `${day}/${m}/${y}`;
 }
 
 export function StockInventoryView({
@@ -107,6 +122,41 @@ export function StockInventoryView({
     () => stockItems.reduce((sum, item) => sum + item.quantity, 0),
     [stockItems]
   );
+
+  const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey(new Date()));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const nextKey = getLocalDateKey(new Date());
+      setTodayDateKey((prev) => (prev === nextKey ? prev : nextKey));
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const previousDayMovement = useMemo(() => {
+    const [year, month, day] = todayDateKey.split('-').map(Number);
+    const prevDate = new Date(year, (month || 1) - 1, (day || 1) - 1);
+    const prevDateKey = getLocalDateKey(prevDate);
+    let addedUnits = 0;
+    let removedUnits = 0;
+
+    for (const log of stockLogs) {
+      if (!(log.createdAt instanceof Date) || Number.isNaN(log.createdAt.getTime())) continue;
+      if (getLocalDateKey(log.createdAt) !== prevDateKey) continue;
+      const amount = Number.isFinite(log.changeAmount) ? Math.max(0, log.changeAmount) : 0;
+      if (log.action === 'add') {
+        addedUnits += amount;
+      } else {
+        removedUnits += amount;
+      }
+    }
+
+    return {
+      displayDate: formatSlashDate(prevDate),
+      addedUnits,
+      removedUnits,
+    };
+  }, [stockLogs, todayDateKey]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -746,13 +796,6 @@ export function StockInventoryView({
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-6 sm:gap-10">
             <div>
-              <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">Categories</p>
-              <p className="text-3xl font-bold font-mono tabular-nums mt-0.5 text-[#F8FAFC]">
-                {stockItems.length}
-              </p>
-            </div>
-            <div className="h-10 w-px bg-white/15" />
-            <div>
               <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">Total Units</p>
               <p className="text-3xl font-bold font-mono tabular-nums mt-0.5 text-[#F8FAFC]">
                 {totalItems}
@@ -773,99 +816,134 @@ export function StockInventoryView({
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative mb-4">
-        <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search item by name..."
-          className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-200/90 bg-white/85 backdrop-blur-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
-        />
-      </div>
-
-      {/* Stock List */}
-      <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
-        {filteredItems.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="text-sm font-semibold text-[#0F172A]">
-              {stockItems.length === 0 ? 'No stock categories yet' : 'No matching items found'}
-            </p>
-            <p className="text-xs text-[#64748B] mt-1">
-              {stockItems.length === 0
-                ? 'Tap "+ Add" to create your first furniture stock category.'
-                : 'Try a different search keyword.'}
-            </p>
+      {/* Main Stock Section (Left) + Compact Previous-Day Summary Box (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_272px] gap-4 sm:gap-5 items-start">
+        <div className="min-w-0">
+          {/* Search Bar */}
+          <div className="relative mb-4">
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search item by name..."
+              className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-200/90 bg-white/85 backdrop-blur-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
+            />
           </div>
-        ) : (
-          <div className="divide-y divide-slate-200/80">
-            {filteredItems.map((item) => {
-              const inStock = item.quantity > 0;
-              const logCount = stockLogs.filter((l) => l.stockItemId === item.id).length;
-              return (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItemId(item.id)}
-                    className="flex-1 flex items-center justify-between gap-3 text-left min-w-0 cursor-pointer py-1"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#0F172A] truncate">{item.name}</p>
-                      <p className="text-xs mt-0.5 flex items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold ${
-                            inStock
-                              ? 'bg-[#F0FDF4] text-[#15803D]'
-                              : 'bg-[#FEF2F2] text-[#B91C1C]'
-                          }`}
-                        >
-                          {inStock ? 'In Stock' : 'Out of Stock'}
-                        </span>
-                        <span className="text-slate-300">·</span>
-                        <span className="text-[#64748B] font-mono tabular-nums">
-                          {logCount} log{logCount === 1 ? '' : 's'}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p
-                        className={`text-lg font-bold font-mono tabular-nums leading-none ${
-                          inStock ? 'text-[#15803D]' : 'text-[#B91C1C]'
-                        }`}
+
+          {/* Stock List */}
+          <div className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            {filteredItems.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-semibold text-[#0F172A]">
+                  {stockItems.length === 0 ? 'No stock categories yet' : 'No matching items found'}
+                </p>
+                <p className="text-xs text-[#64748B] mt-1">
+                  {stockItems.length === 0
+                    ? 'Tap "+ Add" to create your first furniture stock category.'
+                    : 'Try a different search keyword.'}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200/80">
+                {filteredItems.map((item) => {
+                  const inStock = item.quantity > 0;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50/80 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedItemId(item.id)}
+                        className="flex-1 flex items-center justify-between gap-3 text-left min-w-0 cursor-pointer py-1"
                       >
-                        {item.quantity}
-                      </p>
-                      <p className="text-[11px] text-[#64748B] mt-0.5">units</p>
-                    </div>
-                  </button>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#0F172A] truncate">{item.name}</p>
+                          <p className="text-xs mt-0.5 flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                inStock
+                                  ? 'bg-[#F0FDF4] text-[#15803D]'
+                                  : 'bg-[#FEF2F2] text-[#B91C1C]'
+                              }`}
+                            >
+                              {inStock ? 'In Stock' : 'Out of Stock'}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p
+                            className={`text-lg font-bold font-mono tabular-nums leading-none ${
+                              inStock ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            {item.quantity}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] mt-0.5">units</p>
+                        </div>
+                      </button>
 
-                  <div className="flex items-center gap-1 shrink-0 pl-2 border-l border-slate-200/80">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteItem(item)}
-                      aria-label={`Delete ${item.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedItemId(item.id)}
-                      aria-label={`Open ${item.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
-                    >
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                      <div className="flex items-center gap-1 shrink-0 pl-2 border-l border-slate-200/80">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(item)}
+                          aria-label={`Delete ${item.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItemId(item.id)}
+                          aria-label={`Open ${item.name}`}
+                          className="min-h-[40px] min-w-[40px] rounded-lg text-[#94A3B8] hover:text-[#EA580C] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
+
+        {/* Compact Previous-Day Stock Movement Box */}
+        <aside className="bg-white/85 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] lg:sticky lg:top-20">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+              Previous Day
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#0F172A] tabular-nums">
+              <Calendar className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+              {previousDayMovement.displayDate}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-2.5 mt-3">
+            <div className="rounded-lg bg-[#F0FDF4]/90 border border-[#BBF7D0] px-3 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ArrowDownLeft className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
+                <span className="text-xs font-semibold text-[#166534]">Added</span>
+              </div>
+              <span className="text-lg font-bold font-mono tabular-nums text-[#15803D]">
+                +{previousDayMovement.addedUnits}
+              </span>
+            </div>
+
+            <div className="rounded-lg bg-[#FEF2F2]/90 border border-[#FECACA] px-3 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#B91C1C] shrink-0" />
+                <span className="text-xs font-semibold text-[#991B1B]">Removed</span>
+              </div>
+              <span className="text-lg font-bold font-mono tabular-nums text-[#B91C1C]">
+                -{previousDayMovement.removedUnits}
+              </span>
+            </div>
+          </div>
+        </aside>
       </div>
 
       {/* MODAL: Add Stock Category */}

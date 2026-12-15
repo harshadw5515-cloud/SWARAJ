@@ -65,6 +65,9 @@ export function DashboardView({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showWorkloadPanel, setShowWorkloadPanel] = useState(false);
 
+  const LOW_STOCK_THRESHOLD = 5;
+  const [stockSpotlightIndex, setStockSpotlightIndex] = useState(0);
+
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
     return () => window.clearInterval(timer);
@@ -77,6 +80,34 @@ export function DashboardView({
 
   const totalStockUnits = stockItems.reduce((sum, s) => sum + s.quantity, 0);
   const outOfStockCount = stockItems.filter((s) => s.quantity === 0).length;
+
+  const lowOrOutStockItems = useMemo(
+    () =>
+      stockItems
+        .filter((item) => item.quantity <= LOW_STOCK_THRESHOLD)
+        .sort((a, b) => {
+          if (a.quantity !== b.quantity) return a.quantity - b.quantity;
+          return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        }),
+    [stockItems]
+  );
+
+  useEffect(() => {
+    if (lowOrOutStockItems.length <= 1) {
+      setStockSpotlightIndex(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setStockSpotlightIndex((prev) => (prev + 1) % lowOrOutStockItems.length);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [lowOrOutStockItems.length]);
+
+  const activeStockAlertIndex =
+    lowOrOutStockItems.length > 0 ? stockSpotlightIndex % lowOrOutStockItems.length : 0;
+  const activeStockAlert =
+    lowOrOutStockItems.length > 0 ? lowOrOutStockItems[activeStockAlertIndex] : null;
+
   const activeOrdersCount = orders.filter((o) => o.status === 'Active').length;
   const completedOrdersCount = orders.filter((o) => o.status === 'Completed').length;
   const deliveredOrdersCount = orders.filter((o) => o.status === 'Delivered').length;
@@ -118,11 +149,21 @@ export function DashboardView({
       id: 'stock',
       title: 'Stock Inventory',
       subtitle: 'Categories, unit counts, and live stock availability',
-      metricValue: `${totalStockUnits}`,
-      metricLabel: 'Total Units',
-      secondaryMeta: `${stockItems.length} Categories · ${outOfStockCount} Out of Stock`,
-      statusText: outOfStockCount > 0 ? `${outOfStockCount} Out of Stock` : 'Stock Healthy',
-      statusTone: outOfStockCount > 0 ? 'text-[#C2410C]' : 'text-[#15803D]',
+      metricValue: '',
+      metricLabel: '',
+      secondaryMeta: '',
+      statusText:
+        outOfStockCount > 0
+          ? `${outOfStockCount} Out of Stock`
+          : lowOrOutStockItems.length > 0
+            ? `${lowOrOutStockItems.length} Low Stock`
+            : 'Stock Healthy',
+      statusTone:
+        outOfStockCount > 0
+          ? 'text-[#B91C1C]'
+          : lowOrOutStockItems.length > 0
+            ? 'text-[#C2410C]'
+            : 'text-[#15803D]',
       hoverBorderClass: 'hover:border-[#15803D]/50',
       hoverTitleClass: 'group-hover:text-[#15803D]',
       icon: <Package className="w-5 h-5" />,
@@ -246,22 +287,79 @@ export function DashboardView({
                 </p>
               </div>
 
-              {/* Bottom Metric Row: 1px Architectural Divider + Tabular Mono KPI */}
-              <div className="mt-5 pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-2 w-full">
-                <div className="flex items-baseline gap-2">
-                  <span
-                    className={`text-3xl font-bold font-mono tabular-nums leading-none tracking-tight ${card.metricClass}`}
-                  >
-                    {card.metricValue}
-                  </span>
-                  <span className="text-xs font-semibold text-[#64748B]">
-                    {card.metricLabel}
+              {/* Bottom Metric Row: 1px Architectural Divider + Tabular Mono KPI or Rotating Stock Alert */}
+              {card.id === 'stock' ? (
+                <div className="mt-5 pt-4 border-t border-slate-200/80 w-full">
+                  {activeStockAlert ? (
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${
+                              activeStockAlert.quantity === 0
+                                ? 'text-[#B91C1C]'
+                                : 'text-[#C2410C]'
+                            }`}
+                          >
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            {activeStockAlert.quantity === 0 ? 'Out of Stock' : 'Low Stock'}
+                          </span>
+                          {lowOrOutStockItems.length > 1 && (
+                            <span className="text-[10px] font-mono font-semibold text-[#64748B] tabular-nums">
+                              · {activeStockAlertIndex + 1}/{lowOrOutStockItems.length}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-base sm:text-lg font-bold text-[#0F172A] truncate mt-1 tracking-tight">
+                          {activeStockAlert.name}
+                        </p>
+                      </div>
+                      <div className="flex items-baseline gap-1.5 shrink-0">
+                        <span
+                          className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none tracking-tight ${
+                            activeStockAlert.quantity === 0
+                              ? 'text-[#B91C1C]'
+                              : 'text-[#C2410C]'
+                          }`}
+                        >
+                          {activeStockAlert.quantity}
+                        </span>
+                        <span className="text-xs font-semibold text-[#64748B]">left</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#15803D]">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        {stockItems.length === 0
+                          ? 'No stock items added yet'
+                          : 'All items well stocked'}
+                      </span>
+                      {stockItems.length > 0 && (
+                        <span className="text-xs font-mono text-[#64748B] tabular-nums shrink-0">
+                          All &gt; {LOW_STOCK_THRESHOLD} units
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-5 pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-2 w-full">
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      className={`text-3xl font-bold font-mono tabular-nums leading-none tracking-tight ${card.metricClass}`}
+                    >
+                      {card.metricValue}
+                    </span>
+                    <span className="text-xs font-semibold text-[#64748B]">
+                      {card.metricLabel}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[#64748B] sm:text-right truncate font-mono tabular-nums">
+                    {card.secondaryMeta}
                   </span>
                 </div>
-                <span className="text-xs text-[#64748B] sm:text-right truncate font-mono tabular-nums">
-                  {card.secondaryMeta}
-                </span>
-              </div>
+              )}
             </button>
         ))}
 
