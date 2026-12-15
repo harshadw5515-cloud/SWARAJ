@@ -338,12 +338,36 @@ export interface ProductionDailySummaryRow {
   hasAnyQty: boolean;
 }
 
+export interface ProductionCategorySummaryItem {
+  key: string;
+  displayName: string;
+  entriesCount: number;
+  totalQty: number;
+}
+
+export interface ProductionCategorySummaryGroup {
+  category: string;
+  items: ProductionCategorySummaryItem[];
+  uniqueItemsCount: number;
+  entriesCount: number;
+  totalQty: number;
+}
+
+export interface ProductionCategoryPeriodSummary {
+  categories: ProductionCategorySummaryGroup[];
+  totalCategoriesCount: number;
+  totalUniqueItemsCount: number;
+  totalEntriesCount: number;
+  totalQty: number;
+}
+
 export interface ProductionExportReport {
   metadata: ProductionExportReportMetadata;
   blocks: ProductionDateBlock[];
   entityGroups: ProductionEntityGroup[];
   dailySummary: ProductionDailySummaryRow[];
   edgeBandingSummary: EdgeBandingMachineBreakdown | null;
+  categorySummary: ProductionCategoryPeriodSummary | null;
   totalItemCount: number;
   uniqueDatesCount: number;
   totalQty: number;
@@ -860,6 +884,8 @@ export function buildProductionExportReport(params: {
     a.isoDate.localeCompare(b.isoDate)
   );
 
+  const categorySummary = buildCategoryPeriodSummary(blocks);
+
   const firstIsoDate = dailySummary.length > 0 ? dailySummary[0].isoDate : null;
   const lastIsoDate =
     dailySummary.length > 0 ? dailySummary[dailySummary.length - 1].isoDate : null;
@@ -879,10 +905,526 @@ export function buildProductionExportReport(params: {
     entityGroups,
     dailySummary,
     edgeBandingSummary,
+    categorySummary,
     totalItemCount,
     uniqueDatesCount: dailySummary.length,
     totalQty: Math.round(totalQty * 1000) / 1000,
     hasAnyQty,
+  };
+}
+
+// =========================================================================
+// SMART ITEM-NAME NORMALIZATION & CATEGORY-WISE PERIOD SUMMARY
+// =========================================================================
+
+const SINGULAR_FURNITURE_NOUNS: Record<string, string> = {
+  chairs: 'chair',
+  sofas: 'sofa',
+  tables: 'table',
+  beds: 'bed',
+  stools: 'stool',
+  benches: 'bench',
+  baithaks: 'baithak',
+  bethaks: 'baithak',
+  cabinets: 'cabinet',
+  wardrobes: 'wardrobe',
+  mandirs: 'mandir',
+  temples: 'temple',
+  cushions: 'cushion',
+  pillows: 'pillow',
+  frames: 'frame',
+  units: 'unit',
+  racks: 'rack',
+  shelves: 'shelf',
+  doors: 'door',
+  drawers: 'drawer',
+  swings: 'swing',
+  jhulas: 'jhula',
+  jhoolas: 'jhula',
+  almirahs: 'almirah',
+  cupboards: 'cupboard',
+  poufs: 'pouf',
+  pouffes: 'pouf',
+  ottomans: 'ottoman',
+  loungers: 'lounger',
+  recliners: 'recliner',
+  diwans: 'diwan',
+  divans: 'diwan',
+  settees: 'settee',
+  consoles: 'console',
+  sideboards: 'sideboard',
+  crockeries: 'crockery',
+  chests: 'chest',
+  desks: 'desk',
+  mirrors: 'mirror',
+  dressers: 'dresser',
+  teapoys: 'teapoy',
+  sets: 'set',
+  legs: 'leg',
+  handles: 'handle',
+  bases: 'base',
+};
+
+const UPPERCASE_DISPLAY_TOKENS = new Set([
+  'tv',
+  'pu',
+  'mdf',
+  'hdf',
+  'pvc',
+  'ss',
+  'ms',
+  'led',
+  'cnc',
+  'wpc',
+  'ac',
+  'xl',
+  'xxl',
+  'ii',
+  'iii',
+  'iv',
+]);
+
+const HEAD_NOUN_WORDS = new Set([
+  'table',
+  'chair',
+  'sofa',
+  'bed',
+  'stool',
+  'bench',
+  'baithak',
+  'cabinet',
+  'wardrobe',
+  'mandir',
+  'temple',
+  'cushion',
+  'unit',
+  'rack',
+  'shelf',
+  'swing',
+  'jhula',
+  'almirah',
+  'cupboard',
+  'diwan',
+  'settee',
+  'lounger',
+  'recliner',
+  'console',
+  'sideboard',
+  'desk',
+  'dresser',
+  'mirror',
+  'teapoy',
+  'dining',
+  'set',
+  'pouf',
+  'ottoman',
+]);
+
+const FURNITURE_CATEGORY_RULES: Array<{ category: string; pattern: RegExp }> = [
+  { category: 'Other', pattern: /\b(leg|handle|base)\b/ },
+  { category: 'Cushion', pattern: /\b(cushion|pillow|bolster|mattress|gaddi|upholstery)\b/ },
+  {
+    category: 'Centre Table',
+    pattern: /\b(centre table|coffee table|tea table|teapoy|tipoi)\b/,
+  },
+  {
+    category: 'Side Table',
+    pattern: /\b(side table|bedside|nightstand|end table|corner table|lamp table|console table|console)\b/,
+  },
+  { category: 'Dressing Table', pattern: /\b(dressing table|dresser|vanity|mirror)\b/ },
+  { category: 'TV Unit', pattern: /\b(tv unit|tv stand|tv cabinet|media unit|entertainment unit|led unit)\b/ },
+  {
+    category: 'Sofa / Baithak / Bench',
+    pattern: /\b(sofa|couch|diwan|lounger|sectional|loveseat|dewan|baithak|bethak|bench|settee)\b/,
+  },
+  { category: 'Dining', pattern: /\b(dining table|dining set)\b/ },
+  { category: 'Chair', pattern: /\b(chair|armchair|rocker|recliner|stool|pouf|ottoman)\b/ },
+  { category: 'Dining', pattern: /\bdining\b/ },
+  { category: 'Bed', pattern: /\b(bed|cot|bunk|headboard|palang)\b/ },
+  { category: 'Wardrobe', pattern: /\b(wardrobe|almirah|cupboard|closet)\b/ },
+  {
+    category: 'Cabinet & Storage',
+    pattern: /\b(cabinet|crockery|chest|drawer|sideboard|buffet|shoe rack|bookshelf|bookcase|shelf|rack)\b/,
+  },
+  { category: 'Mandir', pattern: /\b(mandir|temple|pooja|puja)\b/ },
+  { category: 'Swing / Jhula', pattern: /\b(swing|jhula|zula|hammock)\b/ },
+  { category: 'Table & Desk', pattern: /\b(table|desk|study)\b/ },
+];
+
+function expandFurnitureShorthand(raw: string): {
+  expandedText: string;
+  usedShorthand: boolean;
+} {
+  let text = raw.toLowerCase().trim();
+  let usedShorthand = false;
+  let impliedSofa = false;
+
+  const replaceWithFlag = (regex: RegExp, replacement: string, markShorthand: boolean) => {
+    text = text.replace(regex, (...args) => {
+      if (markShorthand) usedShorthand = true;
+      // Support capture groups like $1
+      return replacement.replace(/\$(\d+)/g, (_, idx) => String(args[Number(idx)] ?? ''));
+    });
+  };
+
+  // Dotted & compact abbreviations before stripping punctuation
+  replaceWithFlag(/\bc\s*\.\s*t\.?(?=\s|$|[^a-z0-9])/g, ' centre table ', true);
+  replaceWithFlag(/\bd\s*\.\s*t\.?(?=\s|$|[^a-z0-9])/g, ' dining table ', true);
+  replaceWithFlag(/\bd\s*\.\s*c\.?(?=\s|$|[^a-z0-9])/g, ' dining chair ', true);
+  replaceWithFlag(/\bs\s*\.\s*t\.?(?=\s|$|[^a-z0-9])/g, ' side table ', true);
+  replaceWithFlag(/\bt\s*\.\s*v\.?(?=\s|$|[^a-z0-9])/g, ' tv ', true);
+
+  // Sofa seating set shorthand with explicit `+` (e.g., 3+1+1, 3+2+1, 2+1+1, 3+2)
+  text = text.replace(
+    /\b(?:3\s*\+\s*1\s*\+\s*1|3\s*\+\s*2\s*\+\s*1|2\s*\+\s*1\s*\+\s*1|3\s*\+\s*2\s*\+\s*2|3\s*\+\s*2)\b/g,
+    () => {
+      usedShorthand = true;
+      impliedSofa = true;
+      return ' ';
+    }
+  );
+
+  // Normalize punctuation/separators into spaces
+  text = text
+    .replace(/[&+]/g, ' ')
+    .replace(/[-_/.,()[\]{}:;|'"`]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Space-separated sofa seating set configurations (e.g., "Royal 3 1 1", "Classic 3 2 1")
+  text = text.replace(/\b(?:3\s+1\s+1|3\s+2\s+1|2\s+1\s+1|3\s+2\s+2)\b/g, () => {
+    usedShorthand = true;
+    impliedSofa = true;
+    return ' ';
+  });
+
+  // Compound variants, spelling variants (Dinning / Leodinning / Bethak) & standalone abbreviations
+  replaceWithFlag(/\bdin+ingtables?\b/g, 'dining table', true);
+  replaceWithFlag(/\bdin+ingchairs?\b/g, 'dining chair', true);
+  replaceWithFlag(/\b([a-z]{2,})din+ing\b/g, '$1 dining', true);
+  replaceWithFlag(/\bdinning\b/g, 'dining', true);
+  replaceWithFlag(/\bbethak\b/g, 'baithak', true);
+  replaceWithFlag(/\bcentretables?\b/g, 'centre table', true);
+  replaceWithFlag(/\bcentertables?\b/g, 'centre table', true);
+  replaceWithFlag(/\b(?:center|centre)\s+tables?\b/g, 'centre table', false);
+  replaceWithFlag(/\bct\b/g, 'centre table', true);
+  replaceWithFlag(/\bdt\b/g, 'dining table', true);
+  replaceWithFlag(/\bdc\b/g, 'dining chair', true);
+  replaceWithFlag(/\bst\b/g, 'side table', true);
+  replaceWithFlag(/\btv\s+units?\b/g, 'tv unit', false);
+  replaceWithFlag(/\bward\s+robes?\b/g, 'wardrobe', false);
+  replaceWithFlag(/\bbook\s+shel(?:f|ves)\b/g, 'bookshelf', false);
+  replaceWithFlag(/\bbed\s+side\b/g, 'bedside', false);
+  replaceWithFlag(/\barm\s+chairs?\b/g, 'armchair', false);
+  replaceWithFlag(/\bcenter\b/g, 'centre', false);
+
+  text = text.replace(/\s+/g, ' ').trim();
+
+  if (
+    impliedSofa &&
+    !/\b(sofa|baithak|bethak|bench|diwan|dewan|settee|couch|lounger)\b/.test(text)
+  ) {
+    text = text ? `${text} sofa` : 'sofa';
+  }
+
+  return { expandedText: text, usedShorthand };
+}
+
+function formatCanonicalDisplayName(tokens: string[]): string {
+  return tokens
+    .map((tok) => {
+      if (tok.length === 1 && /^[a-z]$/.test(tok)) {
+        return tok.toUpperCase();
+      }
+      if (UPPERCASE_DISPLAY_TOKENS.has(tok)) {
+        return tok.toUpperCase();
+      }
+      if (/^\d+[a-z]+$/.test(tok)) {
+        return tok.toUpperCase();
+      }
+      return tok.charAt(0).toUpperCase() + tok.slice(1);
+    })
+    .join(' ');
+}
+
+function inferFurnitureCategory(expandedNormalizedText: string): string {
+  for (const rule of FURNITURE_CATEGORY_RULES) {
+    if (rule.pattern.test(expandedNormalizedText)) {
+      return rule.category;
+    }
+  }
+  return 'Other';
+}
+
+function damerauLevenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let best = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        best = Math.min(best, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = best;
+    }
+  }
+  return dp[m][n];
+}
+
+function areSimilarFurnitureTokens(tokensA: string[], tokensB: string[]): boolean {
+  if (tokensA.length !== tokensB.length || tokensA.length === 0) return false;
+
+  // Match exact tokens first (preserving multiplicity)
+  const remainingB = [...tokensB];
+  const unmatchedA: string[] = [];
+
+  for (const tokA of tokensA) {
+    const exactIdx = remainingB.indexOf(tokA);
+    if (exactIdx !== -1) {
+      remainingB.splice(exactIdx, 1);
+    } else {
+      unmatchedA.push(tokA);
+    }
+  }
+
+  if (unmatchedA.length === 0 && remainingB.length === 0) return true;
+  if (unmatchedA.length !== 1 || remainingB.length !== 1) return false;
+
+  const wA = unmatchedA[0];
+  const wB = remainingB[0];
+
+  // Never fuzzily merge numeric/size tokens (e.g., 2 vs 3 seater, 6x6 vs 6x5)
+  if (/\d/.test(wA) || /\d/.test(wB)) return false;
+
+  const minLen = Math.min(wA.length, wB.length);
+  const maxLen = Math.max(wA.length, wB.length);
+
+  // Protect short model codes/names (e.g., X vs Y, Leo vs Neo, King vs Ring)
+  if (minLen < 5) return false;
+  if (wA[0] !== wB[0]) return false;
+
+  const dist = damerauLevenshteinDistance(wA, wB);
+  if (dist <= 1) return true;
+  if (dist === 2 && maxLen >= 8 && minLen >= 6 && wA.slice(0, 2) === wB.slice(0, 2)) {
+    return true;
+  }
+  return false;
+}
+
+export function normalizeFurnitureItemForSummary(rawName: string): {
+  canonicalKey: string;
+  sortedTokens: string[];
+  displayCandidate: string;
+  category: string;
+  usedShorthand: boolean;
+  endsWithHeadNoun: boolean;
+} {
+  const cleaned = rawName.trim();
+  if (!cleaned) {
+    return {
+      canonicalKey: 'unnamed item',
+      sortedTokens: ['item', 'unnamed'],
+      displayCandidate: 'Unnamed Item',
+      category: 'Other',
+      usedShorthand: false,
+      endsWithHeadNoun: false,
+    };
+  }
+
+  const { expandedText, usedShorthand: shorthandExpanded } = expandFurnitureShorthand(cleaned);
+  let usedShorthand = shorthandExpanded;
+
+  const singularTokens = expandedText
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => SINGULAR_FURNITURE_NOUNS[token] ?? token);
+
+  // Deduplicate accidental consecutive repeated tokens (e.g., "sofa sofa")
+  const dedupedTokens = singularTokens.filter(
+    (tok, idx) => idx === 0 || tok !== singularTokens[idx - 1]
+  );
+
+  // Strip non-model status prefix "new" when a full item name follows (e.g., "New Round Centre Table" -> "Round Centre Table")
+  const withoutNew = dedupedTokens.filter((tok) => tok !== 'new');
+  const rawTokens =
+    withoutNew.length !== dedupedTokens.length && withoutNew.length >= 2
+      ? ((usedShorthand = true), withoutNew)
+      : dedupedTokens;
+
+  if (rawTokens.length === 0) {
+    return {
+      canonicalKey: cleaned.toLowerCase(),
+      sortedTokens: [cleaned.toLowerCase()],
+      displayCandidate: cleaned,
+      category: 'Other',
+      usedShorthand,
+      endsWithHeadNoun: false,
+    };
+  }
+
+  const normalizedPhrase = rawTokens.join(' ');
+  const sortedTokens = [...rawTokens].sort((a, b) => a.localeCompare(b));
+  const sortedKey = sortedTokens.join(' ');
+  const category = inferFurnitureCategory(normalizedPhrase);
+  const lastToken = rawTokens[rawTokens.length - 1] || '';
+  const endsWithHeadNoun = HEAD_NOUN_WORDS.has(lastToken);
+
+  return {
+    canonicalKey: sortedKey,
+    sortedTokens,
+    displayCandidate: formatCanonicalDisplayName(rawTokens),
+    category,
+    usedShorthand,
+    endsWithHeadNoun,
+  };
+}
+
+function buildCategoryPeriodSummary(
+  blocks: ProductionDateBlock[]
+): ProductionCategoryPeriodSummary | null {
+  const assemblyBlocks = blocks.filter((b) => b.isAssemblyBlock);
+  if (assemblyBlocks.length === 0) return null;
+
+  interface MutableItemBucket {
+    key: string;
+    sortedTokens: string[];
+    category: string;
+    entriesCount: number;
+    totalQty: number;
+    candidates: Map<
+      string,
+      { count: number; nonShorthandCount: number; endsWithHeadNoun: boolean }
+    >;
+  }
+
+  const categoryBucketsMap = new Map<string, MutableItemBucket[]>();
+
+  for (const block of assemblyBlocks) {
+    for (const line of block.lines) {
+      const normalized = normalizeFurnitureItemForSummary(line.itemNote);
+      const lineQty = line.qty !== null && Number.isFinite(line.qty) ? line.qty : 0;
+
+      let catBuckets = categoryBucketsMap.get(normalized.category);
+      if (!catBuckets) {
+        catBuckets = [];
+        categoryBucketsMap.set(normalized.category, catBuckets);
+      }
+
+      // 1. Exact canonical key match first, then safe fuzzy spelling match within the same category
+      let itemBucket =
+        catBuckets.find((b) => b.key === normalized.canonicalKey) ??
+        catBuckets.find((b) => areSimilarFurnitureTokens(b.sortedTokens, normalized.sortedTokens));
+
+      if (!itemBucket) {
+        itemBucket = {
+          key: normalized.canonicalKey,
+          sortedTokens: normalized.sortedTokens,
+          category: normalized.category,
+          entriesCount: 0,
+          totalQty: 0,
+          candidates: new Map(),
+        };
+        catBuckets.push(itemBucket);
+      }
+
+      itemBucket.entriesCount += 1;
+      itemBucket.totalQty = roundQty(itemBucket.totalQty + lineQty);
+
+      const cand = itemBucket.candidates.get(normalized.displayCandidate);
+      if (cand) {
+        cand.count += 1;
+        if (!normalized.usedShorthand) cand.nonShorthandCount += 1;
+      } else {
+        itemBucket.candidates.set(normalized.displayCandidate, {
+          count: 1,
+          nonShorthandCount: normalized.usedShorthand ? 0 : 1,
+          endsWithHeadNoun: normalized.endsWithHeadNoun,
+        });
+      }
+    }
+  }
+
+  if (categoryBucketsMap.size === 0) return null;
+
+  const categories: ProductionCategorySummaryGroup[] = Array.from(categoryBucketsMap.entries())
+    .map(([category, buckets]) => {
+      const items: ProductionCategorySummaryItem[] = buckets
+        .map((bucket) => {
+          // Pick the cleanest canonical display name among observed spellings/word orders
+          let bestDisplay = bucket.key;
+          let bestScore = -1;
+          for (const [candidate, stats] of bucket.candidates.entries()) {
+            const score =
+              (stats.endsWithHeadNoun ? 10000 : 0) +
+              stats.nonShorthandCount * 100 +
+              stats.count * 10 +
+              Math.min(candidate.length, 40) * 0.05;
+            if (
+              score > bestScore ||
+              (score === bestScore && candidate.localeCompare(bestDisplay) < 0)
+            ) {
+              bestScore = score;
+              bestDisplay = candidate;
+            }
+          }
+          return {
+            key: bucket.key,
+            displayName: bestDisplay,
+            entriesCount: bucket.entriesCount,
+            totalQty: roundQty(bucket.totalQty),
+          };
+        })
+        // Show ONLY items whose summed period quantity is strictly greater than 1 (> 1)
+        .filter((item) => item.totalQty > 1)
+        .sort((a, b) => {
+          if (b.totalQty !== a.totalQty) return b.totalQty - a.totalQty;
+          return a.displayName.localeCompare(b.displayName, undefined, {
+            numeric: true,
+            sensitivity: 'base',
+          });
+        });
+
+      const entriesCount = items.reduce((sum, item) => sum + item.entriesCount, 0);
+      const totalQty = roundQty(items.reduce((sum, item) => sum + item.totalQty, 0));
+      return {
+        category,
+        items,
+        uniqueItemsCount: items.length,
+        entriesCount,
+        totalQty,
+      };
+    })
+    // Omit the Other catch-all category from the Period Summary (all entries still count in Grand Total)
+    .filter((cat) => cat.category !== 'Other' && cat.items.length > 0)
+    .sort((a, b) => {
+      if (b.totalQty !== a.totalQty) return b.totalQty - a.totalQty;
+      return a.category.localeCompare(b.category);
+    });
+
+  if (categories.length === 0) return null;
+
+  const totalUniqueItemsCount = categories.reduce((sum, c) => sum + c.uniqueItemsCount, 0);
+  const totalEntriesCount = categories.reduce((sum, c) => sum + c.entriesCount, 0);
+  const totalQty = roundQty(categories.reduce((sum, c) => sum + c.totalQty, 0));
+
+  return {
+    categories,
+    totalCategoriesCount: categories.length,
+    totalUniqueItemsCount,
+    totalEntriesCount,
+    totalQty,
   };
 }
 
@@ -934,14 +1476,17 @@ export function sanitizeFilenameSegment(input: string): string {
 export function downloadProductionCsv(
   report: ProductionExportReport,
   filenameSlug: string,
-  filter: DateRangeFilter
+  filter: DateRangeFilter,
+  options?: { includePeriodSummary?: boolean }
 ): string {
+  const includePeriodSummary = options?.includePeriodSummary ?? true;
   const {
     metadata,
     blocks,
     entityGroups,
     dailySummary,
     edgeBandingSummary,
+    categorySummary,
     totalItemCount,
     totalQty,
     hasAnyQty,
@@ -1170,6 +1715,64 @@ export function downloadProductionCsv(
       formatCsvRow([
         { value: 'Combined Total' },
         { value: formatParsedQty(edgeBandingSummary.totalQty), isNumeric: true },
+      ])
+    );
+    csvLines.push('');
+  }
+
+  // 2C. Category-Wise Period Summary for Assembly & Polish reports
+  if (includePeriodSummary && categorySummary && categorySummary.categories.length > 0) {
+    csvLines.push(
+      escapeCsvCell(`CATEGORY-WISE PERIOD SUMMARY (${metadata.dateRangeLabel})`)
+    );
+    csvLines.push(
+      formatCsvRow([
+        { value: 'Category' },
+        { value: 'Item Name' },
+        { value: 'Entries' },
+        { value: 'Total Qty' },
+      ])
+    );
+
+    categorySummary.categories.forEach((catGroup) => {
+      catGroup.items.forEach((item) => {
+        csvLines.push(
+          formatCsvRow([
+            { value: catGroup.category },
+            { value: item.displayName },
+            { value: String(item.entriesCount), isNumeric: true },
+            { value: formatParsedQty(item.totalQty), isNumeric: true },
+          ])
+        );
+      });
+
+      csvLines.push(
+        formatCsvRow([
+          { value: '' },
+          {
+            value: `Category Total (${catGroup.category}) — ${catGroup.uniqueItemsCount} ${
+              catGroup.uniqueItemsCount === 1 ? 'Model' : 'Models'
+            }`,
+          },
+          { value: String(catGroup.entriesCount), isNumeric: true },
+          { value: formatParsedQty(catGroup.totalQty), isNumeric: true },
+        ])
+      );
+      csvLines.push('');
+    });
+
+    csvLines.push(
+      formatCsvRow([
+        { value: 'CATEGORY SUMMARY TOTAL' },
+        {
+          value: `${categorySummary.totalCategoriesCount} ${
+            categorySummary.totalCategoriesCount === 1 ? 'Category' : 'Categories'
+          } · ${categorySummary.totalUniqueItemsCount} ${
+            categorySummary.totalUniqueItemsCount === 1 ? 'Model' : 'Models'
+          }`,
+        },
+        { value: String(categorySummary.totalEntriesCount), isNumeric: true },
+        { value: formatParsedQty(categorySummary.totalQty), isNumeric: true },
       ])
     );
     csvLines.push('');

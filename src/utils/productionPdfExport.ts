@@ -101,18 +101,25 @@ async function loadBrandLogoDataUrl(): Promise<string | null> {
 export async function downloadProductionPdf(
   report: ProductionExportReport,
   filenameSlug: string,
-  filter: DateRangeFilter
+  filter: DateRangeFilter,
+  options?: { includePeriodSummary?: boolean }
 ): Promise<string> {
+  const includePeriodSummary = options?.includePeriodSummary ?? true;
   const {
     metadata,
     blocks,
     entityGroups,
     dailySummary,
     edgeBandingSummary,
+    categorySummary,
     totalItemCount,
     totalQty,
     hasAnyQty,
   } = report;
+  const isAssemblyOrPolishReport =
+    metadata.sectionLabel === 'Assembly' ||
+    metadata.sectionLabel === 'Polish' ||
+    (blocks.length > 0 && blocks.every((b) => b.isAssemblyBlock));
 
   const pdf = new jsPDF({
     orientation: 'portrait',
@@ -774,18 +781,215 @@ export async function downloadProductionPdf(
   }
 
   // =========================================================================
-  // 3. DAY-WISE SUMMARY TABLE + BOLD GRAND TOTAL BOX
+  // 2C. ULTRA-COMPACT CATEGORY-WISE PERIOD SUMMARY (3-Column Grid Cards)
+  // =========================================================================
+  if (includePeriodSummary && categorySummary && categorySummary.categories.length > 0) {
+    const catSectionTitleH = 5.6;
+    const catHeaderH = 5.4;
+    const gridCols = 3;
+    const gridColW = contentW / gridCols; // 62mm each across 186mm
+    const baseGridRowH = 4.6;
+    const cellLineStep = 3.1;
+
+    const drawCategorySectionHeading = (isContinuation = false) => {
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.8);
+      pdf.text(
+        isContinuation
+          ? 'CATEGORY-WISE PERIOD SUMMARY (CONTINUED)'
+          : 'CATEGORY-WISE PERIOD SUMMARY',
+        marginX,
+        y + 3.8
+      );
+
+      pdf.setTextColor(...SLATE_600);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.2);
+      pdf.text(
+        toPdfSafeText(
+          `${metadata.dateRangeLabel} | ${categorySummary.totalCategoriesCount} ${
+            categorySummary.totalCategoriesCount === 1 ? 'Category' : 'Categories'
+          }`
+        ),
+        marginX + contentW,
+        y + 3.8,
+        { align: 'right' }
+      );
+      y += catSectionTitleH;
+    };
+
+    const drawCompactCategoryHeader = (
+      categoryName: string,
+      totalCategoryQty: number,
+      isContinuation = false
+    ) => {
+      pdf.setFillColor(...SHADE_HEADER);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.rect(marginX, y, contentW, catHeaderH, 'FD');
+
+      pdf.setFillColor(...ORANGE_BRAND);
+      pdf.rect(marginX, y, 2.0, catHeaderH, 'F');
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.8);
+      pdf.text(
+        toPdfSafeText(
+          isContinuation
+            ? `${categoryName.toUpperCase()} (CONT.)`
+            : categoryName.toUpperCase()
+        ),
+        marginX + 4.2,
+        y + 3.7
+      );
+
+      pdf.setTextColor(...ORANGE_ACCENT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.9);
+      pdf.text(
+        `Total: ${formatParsedQty(totalCategoryQty)}`,
+        marginX + contentW - 2.6,
+        y + 3.7,
+        { align: 'right' }
+      );
+
+      y += catHeaderH;
+    };
+
+    // Pre-measure every category's 3-column rows cleanly so text never clips or overlaps
+    const measuredCategories = categorySummary.categories.map((catGroup) => {
+      const rows: Array<{
+        cells: Array<{ nameLines: string[]; qtyText: string } | null>;
+        rowH: number;
+      }> = [];
+
+      for (let i = 0; i < catGroup.items.length; i += gridCols) {
+        const rowSlice = catGroup.items.slice(i, i + gridCols);
+        let maxLines = 1;
+        const cells: Array<{ nameLines: string[]; qtyText: string } | null> = [];
+
+        for (let c = 0; c < gridCols; c += 1) {
+          const item = rowSlice[c];
+          if (!item) {
+            cells.push(null);
+            continue;
+          }
+          const qtyText = formatParsedQty(item.totalQty);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7.4);
+          const qtyW = pdf.getTextWidth(`: ${qtyText}`);
+
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.2);
+          const safeName = toPdfSafeText(item.displayName) || '-';
+          const availNameW = Math.max(22, gridColW - qtyW - 5.2);
+          const nameLines = pdf.splitTextToSize(safeName, availNameW) as string[];
+          if (nameLines.length > maxLines) {
+            maxLines = nameLines.length;
+          }
+          cells.push({ nameLines, qtyText });
+        }
+
+        const rowH = Math.max(baseGridRowH, maxLines * cellLineStep + 1.6);
+        rows.push({ cells, rowH });
+      }
+
+      return { catGroup, rows };
+    });
+
+    const firstCatFirstRowH = measuredCategories[0]?.rows[0]?.rowH ?? baseGridRowH;
+    if (y + catSectionTitleH + catHeaderH + firstCatFirstRowH > maxY) {
+      pdf.addPage();
+      y = marginTop;
+    }
+
+    drawCategorySectionHeading(false);
+
+    measuredCategories.forEach(({ catGroup, rows }, catIdx) => {
+      const firstRowH = rows[0]?.rowH ?? baseGridRowH;
+      if (catIdx > 0 && y + catHeaderH + firstRowH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+        drawCategorySectionHeading(true);
+      }
+
+      drawCompactCategoryHeader(catGroup.category, catGroup.totalQty, false);
+
+      rows.forEach((row, rowIdx) => {
+        if (y + row.rowH > maxY) {
+          pdf.setDrawColor(...INK);
+          pdf.setLineWidth(0.32);
+          pdf.line(marginX, y, marginX + contentW, y);
+
+          pdf.addPage();
+          y = marginTop;
+          drawCategorySectionHeading(true);
+          drawCompactCategoryHeader(catGroup.category, catGroup.totalQty, true);
+        }
+
+        const bg = rowIdx % 2 === 1 ? SHADE_SOFT : WHITE;
+        pdf.setFillColor(...bg);
+        pdf.rect(marginX, y, contentW, row.rowH, 'F');
+
+        // Light internal grid lines
+        pdf.setDrawColor(...BORDER_LIGHT);
+        pdf.setLineWidth(0.18);
+        pdf.line(marginX, y + row.rowH, marginX + contentW, y + row.rowH);
+        for (let c = 1; c < gridCols; c += 1) {
+          const dividerX = marginX + c * gridColW;
+          pdf.line(dividerX, y, dividerX, y + row.rowH);
+        }
+
+        // Crisp dark outer left & right borders
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.32);
+        pdf.line(marginX, y, marginX, y + row.rowH);
+        pdf.line(marginX + contentW, y, marginX + contentW, y + row.rowH);
+
+        const baseY = y + 3.2;
+
+        row.cells.forEach((cell, colIdx) => {
+          if (!cell) return;
+          const cellX = marginX + colIdx * gridColW;
+
+          pdf.setTextColor(...INK);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.2);
+          cell.nameLines.forEach((lineText, lineIdx) => {
+            const displayLine =
+              lineIdx === cell.nameLines.length - 1 ? `${lineText}:` : lineText;
+            pdf.text(displayLine, cellX + 2.2, baseY + lineIdx * cellLineStep);
+          });
+
+          pdf.setTextColor(...ORANGE_ACCENT);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7.4);
+          pdf.text(cell.qtyText, cellX + gridColW - 2.2, baseY, { align: 'right' });
+        });
+
+        y += row.rowH;
+      });
+
+      // Crisp bottom closing rule for the category card
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.line(marginX, y, marginX + contentW, y);
+
+      y += 2.4;
+    });
+
+    y += 2.6;
+  }
+
+  // =========================================================================
+  // 3. DAY-WISE SUMMARY TABLE (Machine Reports Only) + BOLD GRAND TOTAL BOX
   // =========================================================================
   const summaryTitleH = 6.5;
   const summaryHeaderH = 6.8;
   const summaryRowH = 6.6;
   const grandTotalH = 9.0;
-
-  const minSummaryStartH = summaryTitleH + summaryHeaderH + summaryRowH + grandTotalH;
-  if (y + minSummaryStartH > maxY) {
-    pdf.addPage();
-    y = marginTop;
-  }
 
   const sumDateW = 76;
   const sumItemsW = 55;
@@ -794,41 +998,96 @@ export async function downloadProductionPdf(
   const sumItemsX = sumDateX + sumDateW;
   const sumTotalX = sumItemsX + sumItemsW;
 
-  const drawSummaryHeadingAndHeader = (isContinuation = false) => {
-    pdf.setTextColor(...INK);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(9.5);
-    pdf.text(
-      isContinuation ? 'DAY-WISE SUMMARY (CONTINUED)' : 'DAY-WISE SUMMARY',
-      marginX,
-      y + 4.4
-    );
-    y += summaryTitleH;
+  if (!isAssemblyOrPolishReport) {
+    const minSummaryStartH = summaryTitleH + summaryHeaderH + summaryRowH + grandTotalH;
+    if (y + minSummaryStartH > maxY) {
+      pdf.addPage();
+      y = marginTop;
+    }
 
-    pdf.setFillColor(...DARK_HEADER);
-    pdf.setDrawColor(...INK);
-    pdf.setLineWidth(0.35);
-    pdf.rect(marginX, y, contentW, summaryHeaderH, 'FD');
+    const drawSummaryHeadingAndHeader = (isContinuation = false) => {
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.5);
+      pdf.text(
+        isContinuation ? 'DAY-WISE SUMMARY (CONTINUED)' : 'DAY-WISE SUMMARY',
+        marginX,
+        y + 4.4
+      );
+      y += summaryTitleH;
 
-    pdf.setDrawColor(...SLATE_700);
-    pdf.setLineWidth(0.2);
-    pdf.line(sumItemsX, y, sumItemsX, y + summaryHeaderH);
-    pdf.line(sumTotalX, y, sumTotalX, y + summaryHeaderH);
+      pdf.setFillColor(...DARK_HEADER);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.rect(marginX, y, contentW, summaryHeaderH, 'FD');
 
-    pdf.setTextColor(...WHITE);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8.4);
-    pdf.text('Date', sumDateX + 3.5, y + 4.6);
-    pdf.text('Items Count', sumItemsX + sumItemsW / 2, y + 4.6, { align: 'center' });
-    pdf.text('Day Total', sumTotalX + sumTotalW / 2, y + 4.6, { align: 'center' });
+      pdf.setDrawColor(...SLATE_700);
+      pdf.setLineWidth(0.2);
+      pdf.line(sumItemsX, y, sumItemsX, y + summaryHeaderH);
+      pdf.line(sumTotalX, y, sumTotalX, y + summaryHeaderH);
 
-    y += summaryHeaderH;
-  };
+      pdf.setTextColor(...WHITE);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.4);
+      pdf.text('Date', sumDateX + 3.5, y + 4.6);
+      pdf.text('Items Count', sumItemsX + sumItemsW / 2, y + 4.6, { align: 'center' });
+      pdf.text('Day Total', sumTotalX + sumTotalW / 2, y + 4.6, { align: 'center' });
 
-  drawSummaryHeadingAndHeader(false);
+      y += summaryHeaderH;
+    };
 
-  dailySummary.forEach((day, idx) => {
-    if (y + summaryRowH > maxY) {
+    drawSummaryHeadingAndHeader(false);
+
+    dailySummary.forEach((day, idx) => {
+      if (y + summaryRowH > maxY) {
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.35);
+        pdf.line(marginX, y, marginX + contentW, y);
+
+        pdf.addPage();
+        y = marginTop;
+        drawSummaryHeadingAndHeader(true);
+      }
+
+      const bg = idx % 2 === 1 ? SHADE_SOFT : WHITE;
+      pdf.setFillColor(...bg);
+      pdf.rect(marginX, y, contentW, summaryRowH, 'F');
+
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.2);
+      pdf.line(marginX, y + summaryRowH, marginX + contentW, y + summaryRowH);
+      pdf.line(sumItemsX, y, sumItemsX, y + summaryRowH);
+      pdf.line(sumTotalX, y, sumTotalX, y + summaryRowH);
+
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginX, y, marginX, y + summaryRowH);
+      pdf.line(marginX + contentW, y, marginX + contentW, y + summaryRowH);
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.text(day.displayDate, sumDateX + 3.5, y + 4.5);
+
+      pdf.setTextColor(...SLATE_700);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.text(String(day.itemsCount), sumItemsX + sumItemsW / 2, y + 4.5, { align: 'center' });
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.8);
+      pdf.text(
+        day.hasAnyQty ? formatParsedQty(day.dayTotal) : '0',
+        sumTotalX + sumTotalW / 2,
+        y + 4.5,
+        { align: 'center' }
+      );
+
+      y += summaryRowH;
+    });
+
+    if (y + grandTotalH > maxY) {
       pdf.setDrawColor(...INK);
       pdf.setLineWidth(0.35);
       pdf.line(marginX, y, marginX + contentW, y);
@@ -837,56 +1096,12 @@ export async function downloadProductionPdf(
       y = marginTop;
       drawSummaryHeadingAndHeader(true);
     }
-
-    const bg = idx % 2 === 1 ? SHADE_SOFT : WHITE;
-    pdf.setFillColor(...bg);
-    pdf.rect(marginX, y, contentW, summaryRowH, 'F');
-
-    pdf.setDrawColor(...BORDER_LIGHT);
-    pdf.setLineWidth(0.2);
-    pdf.line(marginX, y + summaryRowH, marginX + contentW, y + summaryRowH);
-    pdf.line(sumItemsX, y, sumItemsX, y + summaryRowH);
-    pdf.line(sumTotalX, y, sumTotalX, y + summaryRowH);
-
-    pdf.setDrawColor(...INK);
-    pdf.setLineWidth(0.35);
-    pdf.line(marginX, y, marginX, y + summaryRowH);
-    pdf.line(marginX + contentW, y, marginX + contentW, y + summaryRowH);
-
-    pdf.setTextColor(...INK);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8.5);
-    pdf.text(day.displayDate, sumDateX + 3.5, y + 4.5);
-
-    pdf.setTextColor(...SLATE_700);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8.5);
-    pdf.text(String(day.itemsCount), sumItemsX + sumItemsW / 2, y + 4.5, { align: 'center' });
-
-    pdf.setTextColor(...INK);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8.8);
-    pdf.text(
-      day.hasAnyQty ? formatParsedQty(day.dayTotal) : '0',
-      sumTotalX + sumTotalW / 2,
-      y + 4.5,
-      { align: 'center' }
-    );
-
-    y += summaryRowH;
-  });
-
-  // Bold Grand Total Box at the bottom of DAY-WISE SUMMARY
-  if (y + grandTotalH > maxY) {
-    pdf.setDrawColor(...INK);
-    pdf.setLineWidth(0.35);
-    pdf.line(marginX, y, marginX + contentW, y);
-
+  } else if (y + grandTotalH > maxY) {
     pdf.addPage();
     y = marginTop;
-    drawSummaryHeadingAndHeader(true);
   }
 
+  // Bold Grand Total Box
   pdf.setFillColor(...ORANGE_TINT);
   pdf.rect(marginX, y, contentW, grandTotalH, 'F');
 
@@ -919,7 +1134,14 @@ export async function downloadProductionPdf(
   pdf.setTextColor(...INK);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
-  pdf.text(String(totalItemCount), sumItemsX + sumItemsW / 2, y + 5.9, { align: 'center' });
+  pdf.text(
+    isAssemblyOrPolishReport
+      ? `${totalItemCount} ${totalItemCount === 1 ? 'item' : 'items'}`
+      : String(totalItemCount),
+    sumItemsX + sumItemsW / 2,
+    y + 5.9,
+    { align: 'center' }
+  );
 
   pdf.setTextColor(...ORANGE_ACCENT);
   pdf.setFont('helvetica', 'bold');

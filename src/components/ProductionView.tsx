@@ -268,6 +268,16 @@ export function ProductionView({
   const [selectedSummaryDate, setSelectedSummaryDate] = useState<string>(() =>
     formatYesterdayDate()
   );
+  const [outputScope, setOutputScope] = useState<'current-month' | 'all-time'>('current-month');
+  const [todayIsoDate, setTodayIsoDate] = useState<string>(() => formatTodayDate());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const nextToday = formatTodayDate();
+      setTodayIsoDate((prev) => (prev === nextToday ? prev : nextToday));
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Custom Date-Range Excel/CSV & A4 PDF Export Modal
   const [exportScope, setExportScope] = useState<ProductionExportScope | null>(null);
@@ -275,6 +285,7 @@ export function ProductionView({
   const [exportAllDates, setExportAllDates] = useState(true);
   const [exportFromDate, setExportFromDate] = useState(() => formatMonthStartDate());
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
+  const [exportIncludePeriodSummary, setExportIncludePeriodSummary] = useState(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [machineSearch, setMachineSearch] = useState('');
@@ -296,6 +307,7 @@ export function ProductionView({
     setMachineSearch('');
     setWorkerSearch('');
     setSelectedSummaryDate(formatYesterdayDate());
+    setOutputScope('current-month');
   }, [activeDivision, subView, selectedMachineId, selectedWorkerId]);
 
   useEffect(() => {
@@ -383,12 +395,40 @@ export function ProductionView({
     );
   }, [divisionWorkers, workerSearch]);
 
-  const divisionAssemblyUnits = useMemo(() => {
+  const currentMonthStartIso = `${todayIsoDate.slice(0, 7)}-01`;
+  const currentMonthLabel = useMemo(() => {
+    const [year, month] = todayIsoDate.split('-').map(Number);
+    const d = new Date(year || new Date().getFullYear(), (month || 1) - 1, 1);
+    return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  }, [todayIsoDate]);
+
+  const isDateInCurrentMonth = (isoDate: string) =>
+    Boolean(isoDate) && isoDate >= currentMonthStartIso && isoDate <= todayIsoDate;
+
+  const divisionAssemblyAllTimeUnits = useMemo(() => {
     const ids = new Set(divisionWorkers.map((w) => w.id));
     return assemblyLogs
       .filter((l) => ids.has(l.workerId))
       .reduce((sum, l) => sum + l.units, 0);
   }, [divisionWorkers, assemblyLogs]);
+
+  const divisionAssemblyCurrentMonthUnits = useMemo(() => {
+    const ids = new Set(divisionWorkers.map((w) => w.id));
+    return assemblyLogs
+      .filter(
+        (l) =>
+          ids.has(l.workerId) &&
+          Boolean(l.date) &&
+          l.date >= currentMonthStartIso &&
+          l.date <= todayIsoDate
+      )
+      .reduce((sum, l) => sum + l.units, 0);
+  }, [divisionWorkers, assemblyLogs, currentMonthStartIso, todayIsoDate]);
+
+  const displayedDivisionAssemblyUnits =
+    outputScope === 'current-month'
+      ? divisionAssemblyCurrentMonthUnits
+      : divisionAssemblyAllTimeUnits;
 
   const divisionAssemblyDateTotals = useMemo(() => {
     const ids = new Set(divisionWorkers.map((w) => w.id));
@@ -412,8 +452,14 @@ export function ProductionView({
     return Array.from(byDate.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [divisionWorkers, assemblyLogs]);
 
-  const yesterdayIsoDate = formatYesterdayDate();
-  const todayIsoDate = formatTodayDate();
+  const yesterdayIsoDate = useMemo(() => {
+    const [year, month, day] = todayIsoDate.split('-').map(Number);
+    const d = new Date(year || new Date().getFullYear(), (month || 1) - 1, (day || 1) - 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+  }, [todayIsoDate]);
 
   const selectedDateAssemblyUnits = useMemo(() => {
     const match = divisionAssemblyDateTotals.find((row) => row.date === selectedSummaryDate);
@@ -655,6 +701,7 @@ export function ProductionView({
     setExportAllDates(true);
     setExportFromDate(formatMonthStartDate());
     setExportToDate(formatTodayDate());
+    setExportIncludePeriodSummary(true);
   };
 
   const handleConfirmExportCsv = () => {
@@ -667,11 +714,16 @@ export function ProductionView({
     ) {
       return;
     }
-    const filename = downloadProductionCsv(exportPreview, exportScope.filenameSlug, {
-      allDates: exportAllDates,
-      fromDate: exportFromDate,
-      toDate: exportToDate,
-    });
+    const filename = downloadProductionCsv(
+      exportPreview,
+      exportScope.filenameSlug,
+      {
+        allDates: exportAllDates,
+        fromDate: exportFromDate,
+        toDate: exportToDate,
+      },
+      { includePeriodSummary: exportIncludePeriodSummary }
+    );
     setExportScope(null);
     onSuccess(
       `Exported ${exportPreview.totalItemCount} item(s) across ${exportPreview.uniqueDatesCount} date(s) to ${filename}.`
@@ -690,11 +742,16 @@ export function ProductionView({
     }
     setIsGeneratingPdf(true);
     try {
-      const filename = await downloadProductionPdf(exportPreview, exportScope.filenameSlug, {
-        allDates: exportAllDates,
-        fromDate: exportFromDate,
-        toDate: exportToDate,
-      });
+      const filename = await downloadProductionPdf(
+        exportPreview,
+        exportScope.filenameSlug,
+        {
+          allDates: exportAllDates,
+          fromDate: exportFromDate,
+          toDate: exportToDate,
+        },
+        { includePeriodSummary: exportIncludePeriodSummary }
+      );
       setExportScope(null);
       onSuccess(
         `Downloaded A4 PDF report (${exportPreview.totalItemCount} item(s) across ${exportPreview.uniqueDatesCount} date(s)) as ${filename}.`
@@ -751,6 +808,24 @@ export function ProductionView({
     () => currentWorkerLogs.reduce((sum, l) => sum + l.units, 0),
     [currentWorkerLogs]
   );
+
+  const workerCurrentMonthLogs = useMemo(
+    () =>
+      currentWorkerLogs.filter(
+        (l) => Boolean(l.date) && l.date >= currentMonthStartIso && l.date <= todayIsoDate
+      ),
+    [currentWorkerLogs, currentMonthStartIso, todayIsoDate]
+  );
+
+  const workerCurrentMonthOutput = useMemo(
+    () => workerCurrentMonthLogs.reduce((sum, l) => sum + l.units, 0),
+    [workerCurrentMonthLogs]
+  );
+
+  const workerDisplayedOutput =
+    outputScope === 'current-month' ? workerCurrentMonthOutput : workerTotalOutput;
+  const workerDisplayedEntriesCount =
+    outputScope === 'current-month' ? workerCurrentMonthLogs.length : currentWorkerLogs.length;
 
   const workerLogsByDate = useMemo(() => {
     const groups = new Map<
@@ -1967,14 +2042,7 @@ export function ProductionView({
                 {filteredDivisionMachines.map((m) => {
                   const mNotes = machineNotes.filter((n) => n.machineId === m.id);
                   const count = mNotes.length;
-                  const qtySummary = sumMachineNotesQuantities(mNotes);
                   const specialKind = getSpecialParticleMachineKind(m);
-                  const ebCardBreakdown =
-                    specialKind === 'edge-banding' ? summarizeEdgeBandingNotes(mNotes) : null;
-                  const qtyLabel =
-                    specialKind === 'edge-banding'
-                      ? `${formatParsedQty(qtySummary.totalQty)} R.Mtr`
-                      : `Qty: ${formatParsedQty(qtySummary.totalQty)}`;
                   const displayDesc =
                     specialKind === 'edge-banding'
                       ? 'JADE-340, KDT-665J & Machine 3 · Running meter (R.Mtr) log'
@@ -2019,25 +2087,7 @@ export function ProductionView({
                           </div>
                           <p className="text-xs text-[#475569] truncate mt-0.5 font-mono tabular-nums">
                             {displayDesc} · {count} note{count === 1 ? '' : 's'}
-                            {qtySummary.hasParsedQty && (
-                              <span className="text-[#C2410C] font-bold">
-                                {' '}
-                                · {qtyLabel}
-                              </span>
-                            )}
                           </p>
-                          {ebCardBreakdown?.hasMachineBreakdown && (
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                              {EDGE_BANDING_SUB_MACHINES.map((subMachine) => (
-                                <span
-                                  key={subMachine}
-                                  className="px-1.5 py-0.5 rounded bg-slate-100/90 border border-slate-200/90 text-[10px] font-mono font-semibold text-[#334155] tabular-nums"
-                                >
-                                  {subMachine}: {formatParsedQty(ebCardBreakdown.byMachine[subMachine])} R.Mtr
-                                </span>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       </button>
 
@@ -2530,14 +2580,52 @@ export function ProductionView({
       {subView === 'assembly' && activeDivision && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex flex-col justify-between">
-              <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
-                Total Output ({activeDivisionLabel})
-              </p>
-              <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-1 text-white">
-                {divisionAssemblyUnits}
-              </p>
-              <p className="text-xs text-slate-300 mt-1">Units produced</p>
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex flex-col justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
+                  Total Output ({activeDivisionLabel})
+                </p>
+                <div
+                  role="group"
+                  aria-label="Output time range"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-white/10 border border-white/15 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOutputScope('current-month')}
+                    aria-pressed={outputScope === 'current-month'}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      outputScope === 'current-month'
+                        ? 'bg-[#EA580C] text-white shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Current Month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOutputScope('all-time')}
+                    aria-pressed={outputScope === 'all-time'}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      outputScope === 'all-time'
+                        ? 'bg-[#EA580C] text-white shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    All Time
+                  </button>
+                </div>
+              </div>
+              <div>
+                <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
+                  {displayedDivisionAssemblyUnits}
+                </p>
+                <p className="text-xs text-slate-300 mt-1">
+                  {outputScope === 'current-month'
+                    ? `Units produced · ${currentMonthLabel} (from 1st)`
+                    : 'Units produced · All time'}
+                </p>
+              </div>
             </div>
             <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2675,8 +2763,12 @@ export function ProductionView({
             ) : (
               <div className="divide-y divide-slate-200/80">
                 {filteredDivisionWorkers.map((w) => {
-                  const logs = assemblyLogs.filter((l) => l.workerId === w.id);
-                  const totalUnits = logs.reduce((s, l) => s + l.units, 0);
+                  const allWorkerLogs = assemblyLogs.filter((l) => l.workerId === w.id);
+                  const scopedLogs =
+                    outputScope === 'current-month'
+                      ? allWorkerLogs.filter((l) => isDateInCurrentMonth(l.date))
+                      : allWorkerLogs;
+                  const totalUnits = scopedLogs.reduce((s, l) => s + l.units, 0);
                   return (
                     <div
                       key={w.id}
@@ -2696,7 +2788,8 @@ export function ProductionView({
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-[#0F172A] truncate">{w.name}</p>
                           <p className="text-xs text-[#475569] mt-0.5 font-mono tabular-nums">
-                            {totalUnits} units · {logs.length} entries
+                            {totalUnits} units · {scopedLogs.length}{' '}
+                            {scopedLogs.length === 1 ? 'entry' : 'entries'}
                             {w.roleNote ? ` · ${w.roleNote}` : ''}
                           </p>
                         </div>
@@ -2735,24 +2828,68 @@ export function ProductionView({
       {/* WORKER OUTPUT STATS & DATE-WISE LOGS */}
       {subView === 'worker-logs' && selectedWorker && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3.5">
-            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)]">
-              <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
-                Total Output
-              </p>
-              <p className="text-3xl font-bold font-mono tabular-nums mt-1.5 text-white">
-                {workerTotalOutput}
-              </p>
-              <p className="text-xs text-slate-300 mt-1">Units produced</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.5)] flex flex-col justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#F4B476] uppercase tracking-wide">
+                  Total Output
+                </p>
+                <div
+                  role="group"
+                  aria-label="Worker output time range"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-white/10 border border-white/15 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOutputScope('current-month')}
+                    aria-pressed={outputScope === 'current-month'}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      outputScope === 'current-month'
+                        ? 'bg-[#EA580C] text-white shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Current Month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOutputScope('all-time')}
+                    aria-pressed={outputScope === 'all-time'}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      outputScope === 'all-time'
+                        ? 'bg-[#EA580C] text-white shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    All Time
+                  </button>
+                </div>
+              </div>
+              <div>
+                <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
+                  {workerDisplayedOutput}
+                </p>
+                <p className="text-xs text-slate-300 mt-1">
+                  {outputScope === 'current-month'
+                    ? `Units produced · ${currentMonthLabel} (from 1st)`
+                    : 'Units produced · All time'}
+                </p>
+              </div>
             </div>
-            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)]">
+            <div className="bg-white/80 backdrop-blur-md border border-slate-200/85 ring-1 ring-inset ring-white/70 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_-16px_rgba(15,23,42,0.12)] flex flex-col justify-between gap-2">
               <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wide">
                 Total Entries
               </p>
-              <p className="text-3xl font-bold text-[#0F172A] font-mono tabular-nums mt-1.5">
-                {currentWorkerLogs.length}
-              </p>
-              <p className="text-xs text-[#475569] mt-1">Logged days/records</p>
+              <div>
+                <p className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-mono tabular-nums">
+                  {workerDisplayedEntriesCount}
+                </p>
+                <p className="text-xs text-[#475569] mt-1">
+                  {outputScope === 'current-month'
+                    ? `Logged records · ${currentMonthLabel}`
+                    : 'Logged days/records · All time'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -4490,6 +4627,37 @@ export function ProductionView({
                     {(exportPreview?.uniqueDatesCount ?? 0) === 1 ? 'date' : 'dates'}
                   </span>
                 </div>
+                {exportPreview?.categorySummary &&
+                  exportPreview.categorySummary.categories.length > 0 && (
+                    <div className="pt-2 border-t border-slate-200/80">
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={exportIncludePeriodSummary}
+                          onChange={(e) => setExportIncludePeriodSummary(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#EA580C] focus:ring-[#EA580C] accent-[#EA580C] cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-[#0F172A]">Include Period Summary</span>
+                            <span className="font-mono font-bold text-[#475569] tabular-nums">
+                              {exportPreview.categorySummary.totalCategoriesCount}{' '}
+                              {exportPreview.categorySummary.totalCategoriesCount === 1
+                                ? 'category'
+                                : 'categories'}{' '}
+                              · {exportPreview.categorySummary.totalUniqueItemsCount}{' '}
+                              {exportPreview.categorySummary.totalUniqueItemsCount === 1
+                                ? 'model'
+                                : 'models'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#64748B] leading-snug mt-0.5">
+                            Compact category breakdown for items with Qty &gt; 1 in the selected period.
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+                  )}
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-[#334155]">Grand Total Quantity</span>
                   <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
@@ -4498,8 +4666,17 @@ export function ProductionView({
                 </div>
                 <p className="text-[11px] text-[#64748B] pt-1 leading-snug">
                   Includes report header, date-grouped blocks (Sr., ITEM / NOTE, QTY + Day Total
-                  &amp; item counts), Day-wise Summary &amp; Grand Total in both Excel (.csv) and
-                  printable A4 PDF.
+                  &amp; item counts),{' '}
+                  {exportIncludePeriodSummary &&
+                  exportPreview?.categorySummary &&
+                  exportPreview.categorySummary.categories.length > 0
+                    ? 'Category-wise Period Summary, '
+                    : ''}
+                  {exportPreview &&
+                  (exportPreview.metadata.sectionLabel === 'Assembly' ||
+                    exportPreview.metadata.sectionLabel === 'Polish')
+                    ? '& Grand Total in printable A4 PDF and Excel (.csv).'
+                    : 'Day-wise Summary & Grand Total in both Excel (.csv) and printable A4 PDF.'}
                 </p>
               </div>
             </div>
