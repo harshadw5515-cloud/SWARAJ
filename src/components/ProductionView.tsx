@@ -22,6 +22,9 @@ import {
   Calculator,
   Search,
   Clock,
+  TrendingDown,
+  TrendingUp,
+  BarChart3,
 } from 'lucide-react';
 import {
   addAssemblyLogsBatch,
@@ -54,6 +57,7 @@ import {
 } from '../types';
 import {
   buildProductionExportReport,
+  computeDailyOutputBenchmark,
   downloadProductionCsv,
   EDGE_BANDING_SUB_MACHINES,
   formatParsedQty,
@@ -286,6 +290,7 @@ export function ProductionView({
   const [exportFromDate, setExportFromDate] = useState(() => formatMonthStartDate());
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
   const [exportIncludePeriodSummary, setExportIncludePeriodSummary] = useState(true);
+  const [exportIncludeOutputDaySummary, setExportIncludeOutputDaySummary] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [machineSearch, setMachineSearch] = useState('');
@@ -616,6 +621,25 @@ export function ProductionView({
     );
   }, [machineNotesByDate, specialMachineKind, ebMachineFilter]);
 
+  const machineOutputBenchmark = useMemo(() => {
+    return computeDailyOutputBenchmark(
+      displayedMachineNotesByDate.map((group) => {
+        const filteredEbQty =
+          specialMachineKind === 'edge-banding' &&
+          ebMachineFilter !== 'all' &&
+          group.edgeBandingBreakdown
+            ? group.edgeBandingBreakdown.byMachine[ebMachineFilter]
+            : null;
+        return {
+          isoDate: group.date,
+          displayDate: group.displayDate,
+          qty: filteredEbQty !== null ? filteredEbQty : group.dayTotalQty,
+          hasQty: filteredEbQty !== null ? true : group.hasParsedQty,
+        };
+      })
+    );
+  }, [displayedMachineNotesByDate, specialMachineKind, ebMachineFilter]);
+
   const previousDayMachineSummary = useMemo(() => {
     const yesterdayGroup =
       machineNotesByDate.find((group) => group.date === yesterdayIsoDate) || null;
@@ -702,6 +726,7 @@ export function ProductionView({
     setExportFromDate(formatMonthStartDate());
     setExportToDate(formatTodayDate());
     setExportIncludePeriodSummary(true);
+    setExportIncludeOutputDaySummary(false);
   };
 
   const handleConfirmExportCsv = () => {
@@ -750,7 +775,10 @@ export function ProductionView({
           fromDate: exportFromDate,
           toDate: exportToDate,
         },
-        { includePeriodSummary: exportIncludePeriodSummary }
+        {
+          includePeriodSummary: exportIncludePeriodSummary,
+          includeOutputDaySummary: exportIncludeOutputDaySummary,
+        }
       );
       setExportScope(null);
       onSuccess(
@@ -2300,7 +2328,39 @@ export function ProductionView({
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-slate-200/80">
+              <div>
+                {machineOutputBenchmark && (
+                  <div className="px-4 sm:px-5 py-2.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#334155]">
+                        <BarChart3 className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                        Avg Day Total:
+                      </span>
+                      <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                        {formatParsedQty(machineOutputBenchmark.averageDayTotal)}
+                        {specialMachineKind === 'edge-banding' ? ' R.Mtr' : ''}
+                      </span>
+                      <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
+                        ({machineOutputBenchmark.daysCount} logged days)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {machineOutputBenchmark.lowDays.length > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200/90 text-[11px] font-bold text-[#BE123C] tabular-nums">
+                          <TrendingDown className="w-3 h-3 shrink-0" />
+                          {machineOutputBenchmark.lowDays.length} Less Work (&lt;50%)
+                        </span>
+                      )}
+                      {machineOutputBenchmark.highDays.length > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/90 text-[11px] font-bold text-[#047857] tabular-nums">
+                          <TrendingUp className="w-3 h-3 shrink-0" />
+                          {machineOutputBenchmark.highDays.length} High Work (&ge;140%)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <div className="divide-y divide-slate-200/80">
                 {displayedMachineNotesByDate.map((group) => {
                   const isExpanded = Boolean(expandedNoteDates[group.date]);
                   const entryLabel = `${group.entries.length} ${
@@ -2316,6 +2376,9 @@ export function ProductionView({
                     group.edgeBandingBreakdown
                       ? group.edgeBandingBreakdown.byMachine[ebMachineFilter]
                       : null;
+                  const dayBenchmarkEval = machineOutputBenchmark?.byDate[group.date] ?? null;
+                  const isLowWorkDay = dayBenchmarkEval?.level === 'low';
+                  const isHighWorkDay = dayBenchmarkEval?.level === 'high';
                   return (
                     <div key={group.date}>
                       <button
@@ -2323,7 +2386,13 @@ export function ProductionView({
                         onClick={() => toggleNoteDateGroup(group.date)}
                         aria-expanded={isExpanded}
                         className={`w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isExpanded ? 'bg-slate-50/90' : 'bg-transparent hover:bg-slate-50/70'
+                          isLowWorkDay ? 'border-l-[3px] border-l-rose-500' : ''
+                        } ${
+                          isExpanded
+                            ? 'bg-slate-50/90'
+                            : isLowWorkDay
+                              ? 'bg-rose-50/25 hover:bg-rose-50/45'
+                              : 'bg-transparent hover:bg-slate-50/70'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -2340,6 +2409,28 @@ export function ProductionView({
                               <span className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
                                 {group.displayDate}
                               </span>
+                              {isLowWorkDay && dayBenchmarkEval && (
+                                <span
+                                  title={`${formatParsedQty(dayBenchmarkEval.qty)}${unitSuffix} vs avg ${formatParsedQty(
+                                    machineOutputBenchmark?.averageDayTotal ?? 0
+                                  )}${unitSuffix} (${dayBenchmarkEval.pctOfAvg}% of average)`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200/90 text-[11px] font-bold text-[#BE123C] whitespace-nowrap"
+                                >
+                                  <TrendingDown className="w-3 h-3 shrink-0" />
+                                  Less Work
+                                </span>
+                              )}
+                              {isHighWorkDay && dayBenchmarkEval && (
+                                <span
+                                  title={`${formatParsedQty(dayBenchmarkEval.qty)}${unitSuffix} vs avg ${formatParsedQty(
+                                    machineOutputBenchmark?.averageDayTotal ?? 0
+                                  )}${unitSuffix} (${dayBenchmarkEval.pctOfAvg}% of average)`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/90 text-[11px] font-bold text-[#047857] whitespace-nowrap"
+                                >
+                                  <TrendingUp className="w-3 h-3 shrink-0" />
+                                  High Work
+                                </span>
+                              )}
                               {group.operatorNames.length > 0 && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/90 text-[11px] font-semibold text-[#334155]">
                                   <UserCheck className="w-3 h-3 text-[#EA580C] shrink-0" />
@@ -2570,6 +2661,7 @@ export function ProductionView({
                     </div>
                   );
                 })}
+                </div>
               </div>
             )}
           </div>
@@ -4658,6 +4750,40 @@ export function ProductionView({
                       </label>
                     </div>
                   )}
+                {exportPreview?.outputBenchmark &&
+                  exportPreview.outputBenchmark.entities.length > 0 && (
+                    <div className="pt-2 border-t border-slate-200/80">
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={exportIncludeOutputDaySummary}
+                          onChange={(e) => setExportIncludeOutputDaySummary(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#EA580C] focus:ring-[#EA580C] accent-[#EA580C] cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-[#0F172A]">
+                              Include Low / High Output Day Summary
+                            </span>
+                            <span className="font-mono font-bold text-[#475569] tabular-nums">
+                              {exportPreview.outputBenchmark.entities.length === 1
+                                ? `Avg ${formatParsedQty(
+                                    exportPreview.outputBenchmark.entities[0].benchmark
+                                      .averageDayTotal
+                                  )}/day · ${exportPreview.outputBenchmark.totalLowDays} less · ${
+                                    exportPreview.outputBenchmark.totalHighDays
+                                  } high`
+                                : `${exportPreview.outputBenchmark.totalLowDays} less · ${exportPreview.outputBenchmark.totalHighDays} high`}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#64748B] leading-snug mt-0.5">
+                            Optional PDF summary highlighting Less Work (&lt;50% avg) &amp; High
+                            Work (&ge;140% avg) dates.
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+                  )}
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-[#334155]">Grand Total Quantity</span>
                   <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
@@ -4671,6 +4797,11 @@ export function ProductionView({
                   exportPreview?.categorySummary &&
                   exportPreview.categorySummary.categories.length > 0
                     ? 'Category-wise Period Summary, '
+                    : ''}
+                  {exportIncludeOutputDaySummary &&
+                  exportPreview?.outputBenchmark &&
+                  exportPreview.outputBenchmark.entities.length > 0
+                    ? 'Low/High Output Day Summary (PDF), '
                     : ''}
                   {exportPreview &&
                   (exportPreview.metadata.sectionLabel === 'Assembly' ||

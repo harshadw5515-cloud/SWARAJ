@@ -361,6 +361,45 @@ export interface ProductionCategoryPeriodSummary {
   totalQty: number;
 }
 
+export const LOW_OUTPUT_DAY_RATIO = 0.5;
+export const HIGH_OUTPUT_DAY_RATIO = 1.4;
+
+export type DailyOutputLevel = 'low' | 'normal' | 'high';
+
+export interface DailyOutputDayEval {
+  isoDate: string;
+  displayDate: string;
+  qty: number;
+  pctOfAvg: number;
+  level: DailyOutputLevel;
+}
+
+export interface DailyOutputBenchmark {
+  daysCount: number;
+  totalQty: number;
+  averageDayTotal: number;
+  lowThreshold: number;
+  highThreshold: number;
+  byDate: Record<string, DailyOutputDayEval>;
+  lowDays: DailyOutputDayEval[];
+  highDays: DailyOutputDayEval[];
+}
+
+export interface EntityOutputBenchmark {
+  entityKey: string;
+  unit: string;
+  category: string;
+  machineOrOperator: string;
+  isEdgeBanding: boolean;
+  benchmark: DailyOutputBenchmark;
+}
+
+export interface ProductionOutputBenchmarkSummary {
+  entities: EntityOutputBenchmark[];
+  totalLowDays: number;
+  totalHighDays: number;
+}
+
 export interface ProductionExportReport {
   metadata: ProductionExportReportMetadata;
   blocks: ProductionDateBlock[];
@@ -368,6 +407,7 @@ export interface ProductionExportReport {
   dailySummary: ProductionDailySummaryRow[];
   edgeBandingSummary: EdgeBandingMachineBreakdown | null;
   categorySummary: ProductionCategoryPeriodSummary | null;
+  outputBenchmark: ProductionOutputBenchmarkSummary | null;
   totalItemCount: number;
   uniqueDatesCount: number;
   totalQty: number;
@@ -885,6 +925,7 @@ export function buildProductionExportReport(params: {
   );
 
   const categorySummary = buildCategoryPeriodSummary(blocks);
+  const outputBenchmark = buildProductionOutputBenchmark(entityGroups);
 
   const firstIsoDate = dailySummary.length > 0 ? dailySummary[0].isoDate : null;
   const lastIsoDate =
@@ -906,10 +947,110 @@ export function buildProductionExportReport(params: {
     dailySummary,
     edgeBandingSummary,
     categorySummary,
+    outputBenchmark,
     totalItemCount,
     uniqueDatesCount: dailySummary.length,
     totalQty: Math.round(totalQty * 1000) / 1000,
     hasAnyQty,
+  };
+}
+
+/**
+ * Computes the average Day Total across logged days and flags low-output ("Less Work", <50% of avg)
+ * and high-output ("High Work", >=140% of avg) days. Requires at least 2 logged days with numeric totals.
+ */
+export function computeDailyOutputBenchmark(
+  days: Array<{ isoDate: string; displayDate: string; qty: number; hasQty: boolean }>
+): DailyOutputBenchmark | null {
+  const validDays = days.filter(
+    (day) => day.hasQty && Number.isFinite(day.qty) && day.qty >= 0
+  );
+  if (validDays.length < 2) return null;
+
+  const totalQty = roundQty(validDays.reduce((sum, day) => sum + day.qty, 0));
+  const rawAvg = totalQty / validDays.length;
+  if (!Number.isFinite(rawAvg) || rawAvg <= 0) return null;
+
+  const averageDayTotal = Math.round(rawAvg * 10) / 10;
+  const lowCutoff = rawAvg * LOW_OUTPUT_DAY_RATIO;
+  const highCutoff = rawAvg * HIGH_OUTPUT_DAY_RATIO;
+  const lowThreshold = Math.round(lowCutoff * 10) / 10;
+  const highThreshold = Math.round(highCutoff * 10) / 10;
+
+  const byDate: Record<string, DailyOutputDayEval> = {};
+  const lowDays: DailyOutputDayEval[] = [];
+  const highDays: DailyOutputDayEval[] = [];
+
+  for (const day of validDays) {
+    const pctOfAvg = Math.round((day.qty / rawAvg) * 100);
+    let level: DailyOutputLevel = 'normal';
+    if (day.qty < lowCutoff) {
+      level = 'low';
+    } else if (day.qty >= highCutoff) {
+      level = 'high';
+    }
+    const evaluated: DailyOutputDayEval = {
+      isoDate: day.isoDate,
+      displayDate: day.displayDate,
+      qty: roundQty(day.qty),
+      pctOfAvg,
+      level,
+    };
+    byDate[day.isoDate] = evaluated;
+    if (level === 'low') lowDays.push(evaluated);
+    if (level === 'high') highDays.push(evaluated);
+  }
+
+  lowDays.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+  highDays.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+
+  return {
+    daysCount: validDays.length,
+    totalQty,
+    averageDayTotal,
+    lowThreshold,
+    highThreshold,
+    byDate,
+    lowDays,
+    highDays,
+  };
+}
+
+function buildProductionOutputBenchmark(
+  entityGroups: ProductionEntityGroup[]
+): ProductionOutputBenchmarkSummary | null {
+  const entities: EntityOutputBenchmark[] = [];
+  let totalLowDays = 0;
+  let totalHighDays = 0;
+
+  for (const group of entityGroups) {
+    const benchmark = computeDailyOutputBenchmark(
+      group.blocks.map((block) => ({
+        isoDate: block.isoDate,
+        displayDate: block.displayDate,
+        qty: block.dayTotal,
+        hasQty: block.hasAnyQty,
+      }))
+    );
+    if (!benchmark) continue;
+    entities.push({
+      entityKey: group.entityKey,
+      unit: group.unit,
+      category: group.category,
+      machineOrOperator: group.machineOrOperator,
+      isEdgeBanding: group.isEdgeBandingGroup,
+      benchmark,
+    });
+    totalLowDays += benchmark.lowDays.length;
+    totalHighDays += benchmark.highDays.length;
+  }
+
+  if (entities.length === 0) return null;
+
+  return {
+    entities,
+    totalLowDays,
+    totalHighDays,
   };
 }
 

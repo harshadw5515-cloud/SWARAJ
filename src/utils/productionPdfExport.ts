@@ -102,9 +102,10 @@ export async function downloadProductionPdf(
   report: ProductionExportReport,
   filenameSlug: string,
   filter: DateRangeFilter,
-  options?: { includePeriodSummary?: boolean }
+  options?: { includePeriodSummary?: boolean; includeOutputDaySummary?: boolean }
 ): Promise<string> {
   const includePeriodSummary = options?.includePeriodSummary ?? true;
+  const includeOutputDaySummary = options?.includeOutputDaySummary ?? false;
   const {
     metadata,
     blocks,
@@ -112,6 +113,7 @@ export async function downloadProductionPdf(
     dailySummary,
     edgeBandingSummary,
     categorySummary,
+    outputBenchmark,
     totalItemCount,
     totalQty,
     hasAnyQty,
@@ -147,6 +149,10 @@ export async function downloadProductionPdf(
   const ORANGE_ACCENT: [number, number, number] = [194, 65, 12]; // #C2410C
   const ORANGE_BRAND: [number, number, number] = [234, 88, 12]; // #EA580C
   const ORANGE_TINT: [number, number, number] = [255, 247, 237]; // #FFF7ED
+  const ROSE_TEXT: [number, number, number] = [190, 18, 60]; // #BE123C
+  const ROSE_TINT: [number, number, number] = [255, 241, 242]; // #FFF1F2
+  const EMERALD_TEXT: [number, number, number] = [4, 120, 87]; // #047857
+  const EMERALD_TINT: [number, number, number] = [236, 253, 245]; // #ECFDF5
   const WHITE: [number, number, number] = [255, 255, 255];
 
   const logoDataUrl = await loadBrandLogoDataUrl();
@@ -981,6 +987,327 @@ export async function downloadProductionPdf(
     });
 
     y += 2.6;
+  }
+
+  // =========================================================================
+  // 2D. OPTIONAL LOW / HIGH OUTPUT DAY SUMMARY (Only when toggled ON)
+  // =========================================================================
+  if (includeOutputDaySummary && outputBenchmark && outputBenchmark.entities.length > 0) {
+    const outTitleH = 5.6;
+
+    const drawOutputBenchmarkHeading = (isContinuation = false) => {
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.8);
+      pdf.text(
+        isContinuation
+          ? 'LOW / HIGH OUTPUT DAY SUMMARY (CONTINUED)'
+          : 'LOW / HIGH OUTPUT DAY SUMMARY',
+        marginX,
+        y + 3.8
+      );
+      pdf.setTextColor(...SLATE_600);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.1);
+      pdf.text(
+        'Less Work: <50% of Avg | High Work: >=140% of Avg',
+        marginX + contentW,
+        y + 3.8,
+        { align: 'right' }
+      );
+      y += outTitleH;
+    };
+
+    if (outputBenchmark.entities.length === 1) {
+      const single = outputBenchmark.entities[0];
+      const { benchmark } = single;
+      const unitSuffix = single.isEdgeBanding ? ' R.Mtr' : '';
+
+      const lowText =
+        benchmark.lowDays.length > 0
+          ? benchmark.lowDays
+              .map((d) => `${d.displayDate}: ${formatParsedQty(d.qty)}${unitSuffix} (${d.pctOfAvg}%)`)
+              .join('  |  ')
+          : 'None (no day below 50% of average)';
+      const highText =
+        benchmark.highDays.length > 0
+          ? benchmark.highDays
+              .map((d) => `${d.displayDate}: ${formatParsedQty(d.qty)}${unitSuffix} (${d.pctOfAvg}%)`)
+              .join('  |  ')
+          : 'None (no day at or above 140% of average)';
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.4);
+      const labelColW = 36;
+      const valueColW = contentW - labelColW - 5;
+      const lowLines = pdf.splitTextToSize(toPdfSafeText(lowText), valueColW) as string[];
+      const highLines = pdf.splitTextToSize(toPdfSafeText(highText), valueColW) as string[];
+
+      const metricBarH = 11.2;
+      const lowRowH = Math.max(6.2, lowLines.length * 3.4 + 2.8);
+      const highRowH = Math.max(6.2, highLines.length * 3.4 + 2.8);
+      const totalBlockH = outTitleH + metricBarH + lowRowH + highRowH;
+
+      if (y + totalBlockH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+      }
+
+      drawOutputBenchmarkHeading(false);
+
+      // 3-Column Metric Bar
+      const metricCellW = contentW / 3;
+      pdf.setFillColor(...WHITE);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.rect(marginX, y, contentW, metricBarH, 'FD');
+
+      pdf.setFillColor(...SHADE_HEADER);
+      pdf.rect(marginX, y, metricCellW, metricBarH, 'F');
+      pdf.setFillColor(...ROSE_TINT);
+      pdf.rect(marginX + metricCellW, y, metricCellW, metricBarH, 'F');
+      pdf.setFillColor(...EMERALD_TINT);
+      pdf.rect(marginX + metricCellW * 2, y, metricCellW, metricBarH, 'F');
+
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.22);
+      pdf.line(marginX + metricCellW, y, marginX + metricCellW, y + metricBarH);
+      pdf.line(marginX + metricCellW * 2, y, marginX + metricCellW * 2, y + metricBarH);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.rect(marginX, y, contentW, metricBarH, 'S');
+
+      const singleMetrics = [
+        {
+          label: `AVERAGE DAY TOTAL (${benchmark.daysCount} DAYS)`,
+          value: `${formatParsedQty(benchmark.averageDayTotal)}${unitSuffix}`,
+          color: INK,
+        },
+        {
+          label: `LESS WORK DAYS (<${formatParsedQty(benchmark.lowThreshold)}${unitSuffix})`,
+          value: `${benchmark.lowDays.length} ${benchmark.lowDays.length === 1 ? 'Day' : 'Days'}`,
+          color: benchmark.lowDays.length > 0 ? ROSE_TEXT : SLATE_600,
+        },
+        {
+          label: `HIGH WORK DAYS (>=${formatParsedQty(benchmark.highThreshold)}${unitSuffix})`,
+          value: `${benchmark.highDays.length} ${benchmark.highDays.length === 1 ? 'Day' : 'Days'}`,
+          color: benchmark.highDays.length > 0 ? EMERALD_TEXT : SLATE_600,
+        },
+      ];
+
+      singleMetrics.forEach((metric, idx) => {
+        const cx = marginX + idx * metricCellW + metricCellW / 2;
+        pdf.setTextColor(...SLATE_600);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(6.4);
+        pdf.text(toPdfSafeText(metric.label), cx, y + 4.0, { align: 'center' });
+
+        pdf.setTextColor(...metric.color);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(9.4);
+        pdf.text(toPdfSafeText(metric.value), cx, y + 9.2, { align: 'center' });
+      });
+
+      y += metricBarH;
+
+      // Less Work Dates Row
+      pdf.setFillColor(...WHITE);
+      pdf.rect(marginX, y, contentW, lowRowH, 'F');
+      pdf.setFillColor(...ROSE_TINT);
+      pdf.rect(marginX, y, labelColW, lowRowH, 'F');
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.2);
+      pdf.line(marginX + labelColW, y, marginX + labelColW, y + lowRowH);
+      pdf.line(marginX, y + lowRowH, marginX + contentW, y + lowRowH);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.line(marginX, y, marginX, y + lowRowH);
+      pdf.line(marginX + contentW, y, marginX + contentW, y + lowRowH);
+
+      pdf.setTextColor(...ROSE_TEXT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.4);
+      pdf.text('LESS WORK (<50%)', marginX + 2.4, y + 4.1);
+
+      pdf.setTextColor(...(benchmark.lowDays.length > 0 ? INK : SLATE_500));
+      pdf.setFont('helvetica', benchmark.lowDays.length > 0 ? 'bold' : 'normal');
+      pdf.setFontSize(7.3);
+      lowLines.forEach((line, idx) => {
+        pdf.text(line, marginX + labelColW + 2.5, y + 4.1 + idx * 3.4);
+      });
+      y += lowRowH;
+
+      // High Work Dates Row
+      pdf.setFillColor(...WHITE);
+      pdf.rect(marginX, y, contentW, highRowH, 'F');
+      pdf.setFillColor(...EMERALD_TINT);
+      pdf.rect(marginX, y, labelColW, highRowH, 'F');
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.2);
+      pdf.line(marginX + labelColW, y, marginX + labelColW, y + highRowH);
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.line(marginX, y, marginX, y + highRowH);
+      pdf.line(marginX + contentW, y, marginX + contentW, y + highRowH);
+      pdf.line(marginX, y + highRowH, marginX + contentW, y + highRowH);
+
+      pdf.setTextColor(...EMERALD_TEXT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.4);
+      pdf.text('HIGH WORK (>=140%)', marginX + 2.4, y + 4.1);
+
+      pdf.setTextColor(...(benchmark.highDays.length > 0 ? INK : SLATE_500));
+      pdf.setFont('helvetica', benchmark.highDays.length > 0 ? 'bold' : 'normal');
+      pdf.setFontSize(7.3);
+      highLines.forEach((line, idx) => {
+        pdf.text(line, marginX + labelColW + 2.5, y + 4.1 + idx * 3.4);
+      });
+      y += highRowH + 4.5;
+    } else {
+      // Multi-entity compact benchmark table
+      const tblHeaderH = 6.2;
+      const colEntityW = 46;
+      const colAvgW = 24;
+      const colLowW = 58;
+      const colHighW = contentW - colEntityW - colAvgW - colLowW; // 58mm
+      const colEntityX = marginX;
+      const colAvgX = colEntityX + colEntityW;
+      const colLowX = colAvgX + colAvgW;
+      const colHighX = colLowX + colLowW;
+
+      const drawMultiBenchmarkHeader = (isContinuation = false) => {
+        drawOutputBenchmarkHeading(isContinuation);
+        pdf.setFillColor(...DARK_HEADER);
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.32);
+        pdf.rect(marginX, y, contentW, tblHeaderH, 'FD');
+
+        pdf.setDrawColor(...SLATE_700);
+        pdf.setLineWidth(0.2);
+        pdf.line(colAvgX, y, colAvgX, y + tblHeaderH);
+        pdf.line(colLowX, y, colLowX, y + tblHeaderH);
+        pdf.line(colHighX, y, colHighX, y + tblHeaderH);
+
+        pdf.setTextColor(...WHITE);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.4);
+        pdf.text('Machine / Operator', colEntityX + 2.4, y + 4.2);
+        pdf.text('Avg / Day', colAvgX + colAvgW / 2, y + 4.2, { align: 'center' });
+        pdf.text('Less Work (<50%)', colLowX + 2.4, y + 4.2);
+        pdf.text('High Work (>=140%)', colHighX + 2.4, y + 4.2);
+        y += tblHeaderH;
+      };
+
+      const measuredRows = outputBenchmark.entities.map((ent) => {
+        const unitSuffix = ent.isEdgeBanding ? ' R.Mtr' : '';
+        const lowStr =
+          ent.benchmark.lowDays.length > 0
+            ? ent.benchmark.lowDays
+                .map((d) => `${d.displayDate}: ${formatParsedQty(d.qty)} (${d.pctOfAvg}%)`)
+                .join(', ')
+            : '-';
+        const highStr =
+          ent.benchmark.highDays.length > 0
+            ? ent.benchmark.highDays
+                .map((d) => `${d.displayDate}: ${formatParsedQty(d.qty)} (${d.pctOfAvg}%)`)
+                .join(', ')
+            : '-';
+
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.2);
+        const entLines = pdf.splitTextToSize(
+          toPdfSafeText(ent.machineOrOperator),
+          colEntityW - 4.5
+        ) as string[];
+
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.0);
+        const lowLines = pdf.splitTextToSize(toPdfSafeText(lowStr), colLowW - 4.5) as string[];
+        const highLines = pdf.splitTextToSize(toPdfSafeText(highStr), colHighW - 4.5) as string[];
+        const maxLines = Math.max(entLines.length, lowLines.length, highLines.length, 1);
+        const rowH = Math.max(5.6, maxLines * 3.2 + 2.2);
+
+        return {
+          ent,
+          avgText: `${formatParsedQty(ent.benchmark.averageDayTotal)}${unitSuffix}`,
+          entLines,
+          lowLines,
+          highLines,
+          hasLow: ent.benchmark.lowDays.length > 0,
+          hasHigh: ent.benchmark.highDays.length > 0,
+          rowH,
+        };
+      });
+
+      const firstRowH = measuredRows[0]?.rowH ?? 6;
+      if (y + outTitleH + tblHeaderH + firstRowH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+      }
+
+      drawMultiBenchmarkHeader(false);
+
+      measuredRows.forEach((row, idx) => {
+        if (y + row.rowH > maxY) {
+          pdf.setDrawColor(...INK);
+          pdf.setLineWidth(0.32);
+          pdf.line(marginX, y, marginX + contentW, y);
+          pdf.addPage();
+          y = marginTop;
+          drawMultiBenchmarkHeader(true);
+        }
+
+        const bg = idx % 2 === 1 ? SHADE_SOFT : WHITE;
+        pdf.setFillColor(...bg);
+        pdf.rect(marginX, y, contentW, row.rowH, 'F');
+
+        pdf.setDrawColor(...BORDER_LIGHT);
+        pdf.setLineWidth(0.18);
+        pdf.line(marginX, y + row.rowH, marginX + contentW, y + row.rowH);
+        pdf.line(colAvgX, y, colAvgX, y + row.rowH);
+        pdf.line(colLowX, y, colLowX, y + row.rowH);
+        pdf.line(colHighX, y, colHighX, y + row.rowH);
+
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.32);
+        pdf.line(marginX, y, marginX, y + row.rowH);
+        pdf.line(marginX + contentW, y, marginX + contentW, y + row.rowH);
+
+        const baseY = y + 3.6;
+        pdf.setTextColor(...INK);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.2);
+        row.entLines.forEach((line, lIdx) => {
+          pdf.text(line, colEntityX + 2.4, baseY + lIdx * 3.2);
+        });
+
+        pdf.setTextColor(...INK);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.4);
+        pdf.text(toPdfSafeText(row.avgText), colAvgX + colAvgW / 2, baseY, { align: 'center' });
+
+        pdf.setTextColor(...(row.hasLow ? ROSE_TEXT : SLATE_500));
+        pdf.setFont('helvetica', row.hasLow ? 'bold' : 'normal');
+        pdf.setFontSize(7.0);
+        row.lowLines.forEach((line, lIdx) => {
+          pdf.text(line, colLowX + 2.4, baseY + lIdx * 3.2);
+        });
+
+        pdf.setTextColor(...(row.hasHigh ? EMERALD_TEXT : SLATE_500));
+        pdf.setFont('helvetica', row.hasHigh ? 'bold' : 'normal');
+        pdf.setFontSize(7.0);
+        row.highLines.forEach((line, lIdx) => {
+          pdf.text(line, colHighX + 2.4, baseY + lIdx * 3.2);
+        });
+
+        y += row.rowH;
+      });
+
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.32);
+      pdf.line(marginX, y, marginX + contentW, y);
+      y += 4.5;
+    }
   }
 
   // =========================================================================
