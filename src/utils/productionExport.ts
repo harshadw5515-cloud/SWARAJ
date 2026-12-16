@@ -289,6 +289,17 @@ export interface ProductionExportItemLine {
   qty: number | null;
 }
 
+export interface ProductionShiftSubBlock {
+  shift?: PanelShift;
+  shiftLabel: string;
+  operatorNames: string[];
+  lines: ProductionExportItemLine[];
+  entriesCount: number;
+  subtotalQty: number;
+  hasAnyQty: boolean;
+  edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
+}
+
 export interface ProductionDateBlock {
   isoDate: string;
   displayDate: string;
@@ -297,12 +308,14 @@ export interface ProductionDateBlock {
   isAssemblyBlock: boolean;
   isPolishBlock: boolean;
   isEdgeBandingBlock: boolean;
+  hasSizeColumn: boolean;
   edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
   dayManpower: number | null;
   machineOrOperator: string;
   operatorNames: string[];
   shifts: PanelShift[];
   shiftTotals: Array<{ shift: PanelShift; qty: number }>;
+  shiftBlocks: ProductionShiftSubBlock[];
   lines: ProductionExportItemLine[];
   dayTotal: number;
   hasAnyQty: boolean;
@@ -548,6 +561,54 @@ export function stripEqualsQtyFromItemNote(line: string): string {
   return stripped || cleaned;
 }
 
+const MACHINE_DIMENSION_REGEX =
+  /(^|[\s|(/,;:-])((\d+(?:\.\d+)?)\s*(['"]?)\s*[xX\u00D7*]\s*(\d+(?:\.\d+)?)\s*(['"]?)(?:\s*[xX\u00D7*]\s*(\d+(?:\.\d+)?)\s*(['"]?))?)(?=$|[\s|)/,;:-]|\b(?:mm|cm|ft|in|mtr)\b)/i;
+
+/**
+ * Splits dimension tokens (e.g. "4 x 8", "8x6", "8 x 4") out of machine note lines into a dedicated
+ * `size` column and strips trailing/standalone `Sheets Cut` text so `ITEM / NOTE` stays concise.
+ */
+export function splitMachineNoteSizeAndCleanText(rawLine: string): {
+  itemNote: string;
+  size?: string;
+} {
+  let working = (rawLine || '')
+    .replace(/^\s*\*\s*/, '')
+    .replace(/\bsheets?\s*cut\b/gi, ' ')
+    .trim();
+
+  let extractedSize: string | undefined;
+  const match = MACHINE_DIMENSION_REGEX.exec(working);
+  if (match) {
+    const p1 = `${match[3]}${match[4] || ''}`;
+    const p2 = `${match[5]}${match[6] || ''}`;
+    const p3 = match[7] ? `${match[7]}${match[8] || ''}` : '';
+    extractedSize = p3 ? `${p1} x ${p2} x ${p3}` : `${p1} x ${p2}`;
+
+    const dimStart = match.index + match[1].length;
+    const dimEnd = dimStart + match[2].length;
+    working = `${working.slice(0, dimStart)} ${working.slice(dimEnd)}`;
+  }
+
+  working = working.replace(/\(\s*\)/g, ' ');
+
+  const cleanSegments = working
+    .split('|')
+    .map((seg) =>
+      seg
+        .replace(/^[\s\-/:,;]+|[\s\-/:,;]+$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+
+  const cleanedText = cleanSegments.join(' | ');
+  return {
+    itemNote: cleanedText || '-',
+    ...(extractedSize ? { size: extractedSize } : {}),
+  };
+}
+
 /**
  * Builds a clean, date-grouped production report ready for Excel (.csv) export.
  */
@@ -596,6 +657,7 @@ export function buildProductionExportReport(params: {
       size?: string;
       polish?: string;
       shift?: PanelShift;
+      operatorName?: string;
       qty: number | null;
     }[];
     dayTotal: number;
@@ -669,20 +731,44 @@ export function buildProductionExportReport(params: {
       if (parsed.lines.length === 0) {
         const fallbackText = stripEqualsQtyFromItemNote(note.note);
         if (fallbackText) {
-          bucket.lines.push({
-            itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(fallbackText) : fallbackText,
-            ...(note.shift ? { shift: note.shift } : {}),
-            qty: null,
-          });
+          if (isEdgeBanding) {
+            bucket.lines.push({
+              itemNote: normalizeEdgeBandingLineDisplay(fallbackText),
+              ...(note.shift ? { shift: note.shift } : {}),
+              ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              qty: null,
+            });
+          } else {
+            const { itemNote, size } = splitMachineNoteSizeAndCleanText(fallbackText);
+            bucket.lines.push({
+              itemNote,
+              ...(size ? { size } : {}),
+              ...(note.shift ? { shift: note.shift } : {}),
+              ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              qty: null,
+            });
+          }
         }
       } else {
         for (const line of parsed.lines) {
           const strippedNote = stripEqualsQtyFromItemNote(line.cleanLine);
-          bucket.lines.push({
-            itemNote: isEdgeBanding ? normalizeEdgeBandingLineDisplay(strippedNote) : strippedNote,
-            ...(note.shift ? { shift: note.shift } : {}),
-            qty: line.parsedQty,
-          });
+          if (isEdgeBanding) {
+            bucket.lines.push({
+              itemNote: normalizeEdgeBandingLineDisplay(strippedNote),
+              ...(note.shift ? { shift: note.shift } : {}),
+              ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              qty: line.parsedQty,
+            });
+          } else {
+            const { itemNote, size } = splitMachineNoteSizeAndCleanText(strippedNote);
+            bucket.lines.push({
+              itemNote,
+              ...(size ? { size } : {}),
+              ...(note.shift ? { shift: note.shift } : {}),
+              ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              qty: line.parsedQty,
+            });
+          }
           if (line.parsedQty !== null) {
             bucket.dayTotal += line.parsedQty;
             bucket.hasAnyQty = true;
@@ -857,20 +943,80 @@ export function buildProductionExportReport(params: {
       qty: roundQty(bucket.shiftQtyMap.get(shift) ?? 0),
     }));
 
+    // Build separate per-shift sub-blocks (keeping each shift's own operators & rows cleanly grouped)
+    const rawShiftMap = new Map<string, typeof bucket.lines>();
+    for (const rawLine of bucket.lines) {
+      const sKey = rawLine.shift ?? '__none__';
+      const arr = rawShiftMap.get(sKey);
+      if (arr) {
+        arr.push(rawLine);
+      } else {
+        rawShiftMap.set(sKey, [rawLine]);
+      }
+    }
+    const orderedShiftKeys: string[] = [
+      ...PANEL_SHIFT_OPTIONS.filter((opt) => rawShiftMap.has(opt)),
+      ...(rawShiftMap.has('__none__') ? ['__none__'] : []),
+    ];
+    const shiftBlocks: ProductionShiftSubBlock[] = orderedShiftKeys.map((sKey) => {
+      const sLines = rawShiftMap.get(sKey) || [];
+      const sOps: string[] = [];
+      let sQty = 0;
+      let sHasQty = false;
+      for (const l of sLines) {
+        const op = (l.operatorName || '').trim();
+        if (op && !sOps.some((existing) => existing.toLowerCase() === op.toLowerCase())) {
+          sOps.push(op);
+        }
+        if (l.qty !== null && Number.isFinite(l.qty)) {
+          sQty += l.qty;
+          sHasQty = true;
+        }
+      }
+      const numberedShiftLines: ProductionExportItemLine[] = sLines.map((l, idx) => ({
+        sr: idx + 1,
+        itemNote: l.itemNote,
+        ...(l.size ? { size: l.size } : {}),
+        ...(l.polish ? { polish: l.polish } : {}),
+        ...(l.shift ? { shift: l.shift } : {}),
+        qty: l.qty,
+      }));
+      const sEbBreakdown = bucket.isEdgeBanding
+        ? summarizeEdgeBandingLines(
+            numberedShiftLines.map((l) => ({ text: l.itemNote, qty: l.qty }))
+          )
+        : null;
+      const shiftVal = sKey === '__none__' ? undefined : (sKey as PanelShift);
+      return {
+        ...(shiftVal ? { shift: shiftVal } : {}),
+        shiftLabel: shiftVal || 'Regular / General',
+        operatorNames: sOps,
+        lines: numberedShiftLines,
+        entriesCount: numberedShiftLines.length,
+        subtotalQty: roundQty(sQty),
+        hasAnyQty: sHasQty,
+        edgeBandingBreakdown:
+          sEbBreakdown && sEbBreakdown.hasMachineBreakdown ? sEbBreakdown : null,
+      };
+    });
+
+    const isAssemblyBlock = bucket.category === 'Assembly' || bucket.category === 'Polish';
     const dateBlock: ProductionDateBlock = {
       isoDate: bucket.isoDate,
       displayDate,
       unit: bucket.unit,
       category: bucket.category,
-      isAssemblyBlock: bucket.category === 'Assembly' || bucket.category === 'Polish',
+      isAssemblyBlock,
       isPolishBlock: bucket.category === 'Polish',
       isEdgeBandingBlock: bucket.isEdgeBanding,
+      hasSizeColumn: isAssemblyBlock || numberedLines.some((l) => Boolean(l.size)),
       edgeBandingBreakdown,
       dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
       operatorNames: bucket.operatorNames,
       shifts,
       shiftTotals,
+      shiftBlocks,
       lines: numberedLines,
       dayTotal: roundedDayTotal,
       hasAnyQty: bucket.hasAnyQty,
@@ -898,6 +1044,16 @@ export function buildProductionExportReport(params: {
     if (bucket.hasAnyQty) {
       entityGroup.totalQty = Math.round((entityGroup.totalQty + roundedDayTotal) * 1000) / 1000;
       entityGroup.hasAnyQty = true;
+    }
+  }
+
+  // Keep consistent SIZE column across every date block belonging to the same machine/worker
+  for (const group of entityGroupMap.values()) {
+    const groupHasSize = group.blocks.some((b) => b.hasSizeColumn);
+    if (groupHasSize) {
+      for (const b of group.blocks) {
+        b.hasSizeColumn = true;
+      }
     }
   }
 
@@ -954,6 +1110,8 @@ export function buildProductionExportReport(params: {
     hasAnyQty,
   };
 }
+
+
 
 /**
  * Computes the average Day Total across logged days and flags low-output ("Less Work", <50% of avg)
@@ -1643,136 +1801,152 @@ export function downloadProductionCsv(
   csvLines.push('');
 
   const pushDateBlock = (block: ProductionDateBlock) => {
+    const isMultiShift = block.shiftBlocks.length > 1;
     csvLines.push(escapeCsvCell(`DATE: ${block.displayDate}`));
-    if (block.operatorNames.length > 0) {
+    if (!isMultiShift && block.operatorNames.length > 0) {
       csvLines.push(escapeCsvCell(`Operator: ${block.operatorNames.join(', ')}`));
     }
     if (block.isAssemblyBlock && block.dayManpower !== null) {
       csvLines.push(escapeCsvCell(`Manpower: ${formatParsedQty(block.dayManpower)}`));
     }
-    if (block.shifts.length > 0) {
+    if (!isMultiShift && block.shifts.length > 0) {
       csvLines.push(escapeCsvCell(`Shift: ${block.shifts.join(', ')}`));
-      if (block.shifts.length > 1 && block.hasAnyQty) {
-        csvLines.push(
-          escapeCsvCell(
-            `Shift Breakdown: ${formatShiftBreakdownInline(
-              block.shiftTotals,
-              block.isEdgeBandingBlock
-            )}`
-          )
-        );
-      }
     }
-    if (block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown) {
+    if (!isMultiShift && block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown) {
       csvLines.push(
         escapeCsvCell(
           `Machine Breakdown: ${formatEdgeBandingBreakdownInline(block.edgeBandingBreakdown)}`
         )
       );
     }
-    const showLineShiftPrefix = block.shifts.length > 1;
-    if (block.isPolishBlock) {
-      csvLines.push(
-        formatCsvRow([
-          { value: 'Sr.' },
-          { value: 'ITEM NAME' },
-          { value: 'SIZE' },
-          { value: 'POLISH' },
-          { value: 'QTY' },
-        ])
-      );
 
-      block.lines.forEach((line) => {
-        const itemDisplay =
-          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
+    const pushLineRows = (
+      lines: ProductionExportItemLine[],
+      totalLabel: string,
+      totalVal: number,
+      totalHasQty: boolean
+    ) => {
+      if (block.isPolishBlock) {
         csvLines.push(
           formatCsvRow([
-            { value: String(line.sr), isNumeric: true },
-            { value: itemDisplay },
-            { value: line.size || '' },
-            { value: line.polish || '' },
-            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+            { value: 'Sr.' },
+            { value: 'ITEM NAME' },
+            { value: 'SIZE' },
+            { value: 'POLISH' },
+            { value: 'QTY' },
           ])
         );
-      });
-
-      csvLines.push(
-        formatCsvRow([
-          { value: '' },
-          { value: 'Day Total' },
-          { value: '' },
-          { value: `Items: ${block.lines.length}` },
-          {
-            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
-            isNumeric: true,
-          },
-        ])
-      );
-    } else if (block.isAssemblyBlock) {
-      csvLines.push(
-        formatCsvRow([
-          { value: 'Sr.' },
-          { value: 'ITEM NAME' },
-          { value: 'SIZE' },
-          { value: 'QTY' },
-        ])
-      );
-
-      block.lines.forEach((line) => {
-        const itemDisplay =
-          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
+        lines.forEach((line) => {
+          csvLines.push(
+            formatCsvRow([
+              { value: String(line.sr), isNumeric: true },
+              { value: line.itemNote },
+              { value: line.size || '' },
+              { value: line.polish || '' },
+              {
+                value: line.qty !== null ? formatParsedQty(line.qty) : '',
+                isNumeric: line.qty !== null,
+              },
+            ])
+          );
+        });
         csvLines.push(
           formatCsvRow([
-            { value: String(line.sr), isNumeric: true },
-            { value: itemDisplay },
-            { value: line.size || '' },
-            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
+            { value: '' },
+            { value: totalLabel },
+            { value: '' },
+            { value: `Items: ${lines.length}` },
+            { value: totalHasQty ? formatParsedQty(totalVal) : '0', isNumeric: true },
           ])
         );
-      });
+      } else if (block.hasSizeColumn) {
+        csvLines.push(
+          formatCsvRow([
+            { value: 'Sr.' },
+            { value: block.isAssemblyBlock ? 'ITEM NAME' : 'ITEM / NOTE' },
+            { value: 'SIZE' },
+            { value: block.isEdgeBandingBlock ? 'QTY (R.Mtr)' : 'QTY' },
+          ])
+        );
+        lines.forEach((line) => {
+          csvLines.push(
+            formatCsvRow([
+              { value: String(line.sr), isNumeric: true },
+              { value: line.itemNote },
+              { value: line.size || '' },
+              {
+                value: line.qty !== null ? formatParsedQty(line.qty) : '',
+                isNumeric: line.qty !== null,
+              },
+            ])
+          );
+        });
+        csvLines.push(
+          formatCsvRow([
+            { value: '' },
+            { value: totalLabel },
+            { value: `Items: ${lines.length}` },
+            { value: totalHasQty ? formatParsedQty(totalVal) : '0', isNumeric: true },
+          ])
+        );
+      } else {
+        csvLines.push(
+          formatCsvRow([
+            { value: 'Sr.' },
+            { value: 'ITEM / NOTE' },
+            { value: block.isEdgeBandingBlock ? 'QTY (R.Mtr)' : 'QTY' },
+          ])
+        );
+        lines.forEach((line) => {
+          csvLines.push(
+            formatCsvRow([
+              { value: String(line.sr), isNumeric: true },
+              { value: line.itemNote },
+              {
+                value: line.qty !== null ? formatParsedQty(line.qty) : '',
+                isNumeric: line.qty !== null,
+              },
+            ])
+          );
+        });
+        csvLines.push(
+          formatCsvRow([
+            { value: '' },
+            { value: totalLabel },
+            { value: `Items: ${lines.length}` },
+            { value: totalHasQty ? formatParsedQty(totalVal) : '0', isNumeric: true },
+          ])
+        );
+      }
+    };
 
+    if (isMultiShift) {
+      block.shiftBlocks.forEach((sb) => {
+        const opStr = sb.operatorNames.length > 0 ? ` | Operator: ${sb.operatorNames.join(', ')}` : '';
+        csvLines.push(escapeCsvCell(`Shift: ${sb.shiftLabel}${opStr}`));
+        pushLineRows(
+          sb.lines,
+          block.isEdgeBandingBlock
+            ? `${sb.shiftLabel} Subtotal (R.Mtr)`
+            : `${sb.shiftLabel} Subtotal`,
+          sb.subtotalQty,
+          sb.hasAnyQty
+        );
+      });
       csvLines.push(
         formatCsvRow([
           { value: '' },
-          { value: 'Day Total' },
+          { value: block.isEdgeBandingBlock ? 'Day Total (All Shifts - R.Mtr)' : 'Day Total (All Shifts)' },
           { value: `Items: ${block.lines.length}` },
-          {
-            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
-            isNumeric: true,
-          },
+          { value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0', isNumeric: true },
         ])
       );
     } else {
-      csvLines.push(
-        formatCsvRow([
-          { value: 'Sr.' },
-          { value: 'ITEM / NOTE' },
-          { value: block.isEdgeBandingBlock ? 'QTY (R.Mtr)' : 'QTY' },
-        ])
-      );
-
-      block.lines.forEach((line) => {
-        const itemDisplay =
-          showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
-        csvLines.push(
-          formatCsvRow([
-            { value: String(line.sr), isNumeric: true },
-            { value: itemDisplay },
-            { value: line.qty !== null ? formatParsedQty(line.qty) : '', isNumeric: line.qty !== null },
-          ])
-        );
-      });
-
-      csvLines.push(
-        formatCsvRow([
-          { value: '' },
-          { value: block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total' },
-          { value: `Items: ${block.lines.length}` },
-          {
-            value: block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0',
-            isNumeric: true,
-          },
-        ])
+      pushLineRows(
+        block.lines,
+        block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total',
+        block.dayTotal,
+        block.hasAnyQty
       );
     }
 

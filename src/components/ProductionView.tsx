@@ -4791,8 +4791,8 @@ export function ProductionView({
                   </span>
                 </div>
                 <p className="text-[11px] text-[#64748B] pt-1 leading-snug">
-                  Includes report header, date-grouped blocks (Sr., ITEM / NOTE, QTY + Day Total
-                  &amp; item counts),{' '}
+                  Includes report header, date &amp; shift-separated blocks (Sr., ITEM / NOTE, SIZE,
+                  QTY + totals),{' '}
                   {exportIncludePeriodSummary &&
                   exportPreview?.categorySummary &&
                   exportPreview.categorySummary.categories.length > 0
@@ -4803,11 +4803,7 @@ export function ProductionView({
                   exportPreview.outputBenchmark.entities.length > 0
                     ? 'Low/High Output Day Summary (PDF), '
                     : ''}
-                  {exportPreview &&
-                  (exportPreview.metadata.sectionLabel === 'Assembly' ||
-                    exportPreview.metadata.sectionLabel === 'Polish')
-                    ? '& Grand Total in printable A4 PDF and Excel (.csv).'
-                    : 'Day-wise Summary & Grand Total in both Excel (.csv) and printable A4 PDF.'}
+                  &amp; Grand Total in printable A4 PDF and Excel (.csv).
                 </p>
               </div>
             </div>

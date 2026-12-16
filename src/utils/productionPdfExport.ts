@@ -3,10 +3,10 @@ import {
   EDGE_BANDING_SUB_MACHINES,
   formatEdgeBandingBreakdownInline,
   formatParsedQty,
-  formatShiftBreakdownInline,
   sanitizeFilenameSegment,
   type DateRangeFilter,
   type EdgeBandingMachineBreakdown,
+  type ProductionExportItemLine,
   type ProductionExportReport,
 } from './productionExport';
 
@@ -333,8 +333,10 @@ export async function downloadProductionPdf(
   const drawBlockTableHeader = (
     isAssembly: boolean,
     isPolish: boolean,
-    isEdgeBanding = false
+    isEdgeBanding = false,
+    hasSizeColumn = isAssembly
   ) => {
+    const showSize = isAssembly || hasSizeColumn;
     pdf.setFillColor(...DARK_HEADER);
     pdf.setDrawColor(...INK);
     pdf.setLineWidth(0.35);
@@ -347,7 +349,7 @@ export async function downloadProductionPdf(
     if (isPolish) {
       pdf.line(colPolishSizeX, y, colPolishSizeX, y + tableHeaderH);
       pdf.line(colPolishX, y, colPolishX, y + tableHeaderH);
-    } else if (isAssembly) {
+    } else if (showSize) {
       pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + tableHeaderH);
     }
     pdf.line(colQtyX, y, colQtyX, y + tableHeaderH);
@@ -360,7 +362,7 @@ export async function downloadProductionPdf(
     if (isPolish) {
       pdf.text('SIZE', colPolishSizeX + colPolishSizeW / 2, y + 4.6, { align: 'center' });
       pdf.text('POLISH', colPolishX + colPolishW / 2, y + 4.6, { align: 'center' });
-    } else if (isAssembly) {
+    } else if (showSize) {
       pdf.text('SIZE', colAssemblySizeX + colSizeW / 2, y + 4.6, { align: 'center' });
     }
     pdf.text(isEdgeBanding ? 'R.MTR' : 'QTY', colQtyX + colQtyW / 2, y + 4.6, { align: 'center' });
@@ -389,40 +391,70 @@ export async function downloadProductionPdf(
     y += edgeBreakdownStripH;
   };
 
-  const drawInfoBreakdownStrip = (textLine: string) => {
-    pdf.setFillColor(...WHITE);
+  const shiftSubBarH = 5.8;
+  const drawShiftSubHeader = (
+    shiftLabel: string,
+    operatorNames: string[],
+    isContinuation = false
+  ) => {
+    pdf.setFillColor(...SHADE_SOFT);
     pdf.setDrawColor(...INK);
-    pdf.setLineWidth(0.35);
-    pdf.rect(marginX, y, contentW, edgeBreakdownStripH, 'FD');
+    pdf.setLineWidth(0.32);
+    pdf.rect(marginX, y, contentW, shiftSubBarH, 'FD');
 
-    pdf.setTextColor(...SLATE_700);
+    const accentRgb: [number, number, number] = shiftLabel.includes('Shift 1')
+      ? [2, 132, 199] // #0284C7
+      : shiftLabel.includes('Shift 2')
+        ? ORANGE_BRAND
+        : SLATE_600;
+    pdf.setFillColor(...accentRgb);
+    pdf.rect(marginX, y, 2.0, shiftSubBarH, 'F');
+
+    pdf.setTextColor(...INK);
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7.8);
-    pdf.text(toPdfSafeText(textLine), marginX + 3, y + 4.2);
+    pdf.setFontSize(8.0);
+    pdf.text(
+      toPdfSafeText(
+        isContinuation ? `SHIFT: ${shiftLabel} (Continued)` : `SHIFT: ${shiftLabel}`
+      ),
+      marginX + 4.0,
+      y + 4.0
+    );
 
-    y += edgeBreakdownStripH;
+    if (operatorNames.length > 0) {
+      const opText = toPdfSafeText(`Operator: ${operatorNames.join(', ')}`);
+      pdf.setTextColor(...SLATE_700);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(opText.length > 48 ? 7.2 : 7.8);
+      pdf.text(opText, marginX + contentW - 3, y + 4.0, { align: 'right' });
+    }
+
+    y += shiftSubBarH;
   };
 
-  const measureBlockLines = (block: (typeof blocks)[number]) => {
+  const measureLinesForBlock = (
+    lines: ProductionExportItemLine[],
+    isAssemblyBlock: boolean,
+    isPolishBlock: boolean,
+    hasSizeColumn = isAssemblyBlock
+  ) => {
+    const showSize = isAssemblyBlock || hasSizeColumn;
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
-    const activeNoteW = block.isPolishBlock
+    const activeNoteW = isPolishBlock
       ? colPolishNoteW
-      : block.isAssemblyBlock
+      : showSize
         ? colAssemblyNoteW
         : colNoteW;
-    const activeSizeW = block.isPolishBlock ? colPolishSizeW : colSizeW;
-    const showLineShiftPrefix = block.shifts.length > 1;
-    return block.lines.map((line) => {
-      const rawNote =
-        showLineShiftPrefix && line.shift ? `[${line.shift}] ${line.itemNote}` : line.itemNote;
-      const safeText = toPdfSafeText(rawNote) || '-';
+    const activeSizeW = isPolishBlock ? colPolishSizeW : colSizeW;
+    return lines.map((line) => {
+      const safeText = toPdfSafeText(line.itemNote) || '-';
       const wrapped = pdf.splitTextToSize(safeText, activeNoteW - 6) as string[];
-      const safeSize = block.isAssemblyBlock && line.size ? toPdfSafeText(line.size) : '';
+      const safeSize = showSize && line.size ? toPdfSafeText(line.size) : '';
       const wrappedSize = safeSize
         ? (pdf.splitTextToSize(safeSize, activeSizeW - 4) as string[])
         : [];
-      const safePolish = block.isPolishBlock && line.polish ? toPdfSafeText(line.polish) : '';
+      const safePolish = isPolishBlock && line.polish ? toPdfSafeText(line.polish) : '';
       const wrappedPolish = safePolish
         ? (pdf.splitTextToSize(safePolish, colPolishW - 4) as string[])
         : [];
@@ -440,46 +472,160 @@ export async function downloadProductionPdf(
     });
   };
 
+  const getFirstRowHeight = (block: (typeof blocks)[number]): number => {
+    const targetLines =
+      block.shiftBlocks.length > 1 && block.shiftBlocks[0]
+        ? block.shiftBlocks[0].lines
+        : block.lines;
+    const measured = measureLinesForBlock(
+      targetLines.slice(0, 1),
+      block.isAssemblyBlock,
+      block.isPolishBlock,
+      block.hasSizeColumn
+    );
+    return measured[0]?.rowH ?? 6.6;
+  };
+
   const renderDateBlock = (
     block: (typeof blocks)[number],
     continuationEntityHint: string | null,
     gapAfterBlockMm: number
   ) => {
-    const measuredLines = measureBlockLines(block);
-    const firstRowH = measuredLines[0]?.rowH ?? 6.6;
-    const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
-    const operatorHint =
-      block.operatorNames.length > 0
-        ? toPdfSafeText(`Operator: ${block.operatorNames.join(', ')}`)
-        : null;
+    const isMultiShift = block.shiftBlocks.length > 1;
+    const showSize = block.isAssemblyBlock || block.hasSizeColumn;
     const manpowerHint =
       block.isAssemblyBlock && block.dayManpower !== null
         ? toPdfSafeText(`Manpower: ${formatParsedQty(block.dayManpower)}`)
         : null;
-    const shiftHint =
-      block.shifts.length > 0
-        ? toPdfSafeText(`Shift: ${block.shifts.join(', ')}`)
-        : null;
-    const dateRightHint =
-      [operatorHint, manpowerHint, shiftHint].filter(Boolean).join(' | ') || null;
-    const continuationHint =
-      [continuationEntityHint, dateRightHint].filter(Boolean).join(' | ') || null;
 
-    // Prevent orphaned date headers at bottom of a page
-    if (y + minBlockStartH > maxY) {
-      pdf.addPage();
-      y = marginTop;
-    }
+    if (!isMultiShift) {
+      const singleShift = block.shiftBlocks[0];
+      const linesToRender = singleShift ? singleShift.lines : block.lines;
+      const measuredLines = measureLinesForBlock(
+        linesToRender,
+        block.isAssemblyBlock,
+        block.isPolishBlock,
+        showSize
+      );
+      const firstRowH = measuredLines[0]?.rowH ?? 6.6;
+      const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
 
-    drawDateBar(block.displayDate, dateRightHint, false);
-    drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
+      const opsList =
+        singleShift && singleShift.operatorNames.length > 0
+          ? singleShift.operatorNames
+          : block.operatorNames;
+      const operatorHint =
+        opsList.length > 0 ? toPdfSafeText(`Operator: ${opsList.join(', ')}`) : null;
+      const shiftLabelVal = singleShift?.shift ?? block.shifts[0];
+      const shiftHint = shiftLabelVal ? toPdfSafeText(`Shift: ${shiftLabelVal}`) : null;
+      const dateRightHint =
+        [operatorHint, manpowerHint, shiftHint].filter(Boolean).join(' | ') || null;
+      const continuationHint =
+        [continuationEntityHint, dateRightHint].filter(Boolean).join(' | ') || null;
 
-    const activeSizeX = block.isPolishBlock ? colPolishSizeX : colAssemblySizeX;
-    const activeSizeColW = block.isPolishBlock ? colPolishSizeW : colSizeW;
+      if (y + minBlockStartH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+      }
 
-    measuredLines.forEach((item, rowIdx) => {
-      // Prevent mid-row splits across pages
-      if (y + item.rowH > maxY) {
+      drawDateBar(block.displayDate, dateRightHint, false);
+      drawBlockTableHeader(
+        block.isAssemblyBlock,
+        block.isPolishBlock,
+        block.isEdgeBandingBlock,
+        showSize
+      );
+
+      const activeSizeX = block.isPolishBlock ? colPolishSizeX : colAssemblySizeX;
+      const activeSizeColW = block.isPolishBlock ? colPolishSizeW : colSizeW;
+
+      measuredLines.forEach((item, rowIdx) => {
+        if (y + item.rowH > maxY) {
+          pdf.setDrawColor(...INK);
+          pdf.setLineWidth(0.35);
+          pdf.line(marginX, y, marginX + contentW, y);
+
+          pdf.addPage();
+          y = marginTop;
+          drawDateBar(block.displayDate, continuationHint, true);
+          drawBlockTableHeader(
+            block.isAssemblyBlock,
+            block.isPolishBlock,
+            block.isEdgeBandingBlock,
+            showSize
+          );
+        }
+
+        const bg = rowIdx % 2 === 1 ? SHADE_SOFT : WHITE;
+        pdf.setFillColor(...bg);
+        pdf.rect(marginX, y, contentW, item.rowH, 'F');
+
+        pdf.setDrawColor(...BORDER_LIGHT);
+        pdf.setLineWidth(0.2);
+        pdf.line(marginX, y + item.rowH, marginX + contentW, y + item.rowH);
+        pdf.line(colNoteX, y, colNoteX, y + item.rowH);
+        if (block.isPolishBlock) {
+          pdf.line(colPolishSizeX, y, colPolishSizeX, y + item.rowH);
+          pdf.line(colPolishX, y, colPolishX, y + item.rowH);
+        } else if (showSize) {
+          pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + item.rowH);
+        }
+        pdf.line(colQtyX, y, colQtyX, y + item.rowH);
+
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.35);
+        pdf.line(marginX, y, marginX, y + item.rowH);
+        pdf.line(marginX + contentW, y, marginX + contentW, y + item.rowH);
+
+        const firstLineBaseline = y + 4.4;
+
+        pdf.setTextColor(...SLATE_700);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.3);
+        pdf.text(item.sr, colSrX + colSrW / 2, firstLineBaseline, { align: 'center' });
+
+        pdf.setTextColor(...INK);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.5);
+        item.wrapped.forEach((lineText, idx) => {
+          pdf.text(lineText, colNoteX + 3, firstLineBaseline + idx * 4.0);
+        });
+
+        if (showSize && item.wrappedSize.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(8.2);
+          item.wrappedSize.forEach((sizeLine, idx) => {
+            pdf.text(sizeLine, activeSizeX + activeSizeColW / 2, firstLineBaseline + idx * 4.0, {
+              align: 'center',
+            });
+          });
+        }
+
+        if (block.isPolishBlock && item.wrappedPolish.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(8.2);
+          item.wrappedPolish.forEach((polishLine, idx) => {
+            pdf.text(polishLine, colPolishX + colPolishW / 2, firstLineBaseline + idx * 4.0, {
+              align: 'center',
+            });
+          });
+        }
+
+        pdf.setTextColor(...(item.hasQty ? INK : SLATE_500));
+        pdf.setFont('helvetica', item.hasQty ? 'bold' : 'normal');
+        pdf.setFontSize(8.8);
+        pdf.text(item.qtyText, colQtyX + colQtyW / 2, firstLineBaseline, { align: 'center' });
+
+        y += item.rowH;
+      });
+
+      const hasEbStrip = Boolean(
+        block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown
+      );
+      const totalFooterNeededH = dayTotalRowH + (hasEbStrip ? edgeBreakdownStripH : 0);
+      if (y + totalFooterNeededH > maxY) {
         pdf.setDrawColor(...INK);
         pdf.setLineWidth(0.35);
         pdf.line(marginX, y, marginX + contentW, y);
@@ -487,109 +633,276 @@ export async function downloadProductionPdf(
         pdf.addPage();
         y = marginTop;
         drawDateBar(block.displayDate, continuationHint, true);
-        drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
+        drawBlockTableHeader(
+          block.isAssemblyBlock,
+          block.isPolishBlock,
+          block.isEdgeBandingBlock,
+          showSize
+        );
       }
 
-      // Row background fill
-      const bg = rowIdx % 2 === 1 ? SHADE_SOFT : WHITE;
-      pdf.setFillColor(...bg);
-      pdf.rect(marginX, y, contentW, item.rowH, 'F');
+      pdf.setFillColor(...SHADE_HEADER);
+      pdf.rect(marginX, y, contentW, dayTotalRowH, 'F');
 
-      // Subtle horizontal & inner vertical borders
-      pdf.setDrawColor(...BORDER_LIGHT);
-      pdf.setLineWidth(0.2);
-      pdf.line(marginX, y + item.rowH, marginX + contentW, y + item.rowH);
-      pdf.line(colNoteX, y, colNoteX, y + item.rowH);
-      if (block.isPolishBlock) {
-        pdf.line(colPolishSizeX, y, colPolishSizeX, y + item.rowH);
-        pdf.line(colPolishX, y, colPolishX, y + item.rowH);
-      } else if (block.isAssemblyBlock) {
-        pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + item.rowH);
-      }
-      pdf.line(colQtyX, y, colQtyX, y + item.rowH);
-
-      // Crisp dark left & right outer borders
       pdf.setDrawColor(...INK);
-      pdf.setLineWidth(0.35);
-      pdf.line(marginX, y, marginX, y + item.rowH);
-      pdf.line(marginX + contentW, y, marginX + contentW, y + item.rowH);
-
-      const firstLineBaseline = y + 4.4;
-
-      // Sr.
-      pdf.setTextColor(...SLATE_700);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.3);
-      pdf.text(item.sr, colSrX + colSrW / 2, firstLineBaseline, { align: 'center' });
-
-      // ITEM NAME / ITEM NOTE
-      pdf.setTextColor(...INK);
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(8.5);
-      item.wrapped.forEach((lineText, idx) => {
-        pdf.text(lineText, colNoteX + 3, firstLineBaseline + idx * 4.0);
-      });
-
-      // SIZE (Assembly / Polish only, blank when omitted)
-      if (block.isAssemblyBlock && item.wrappedSize.length > 0) {
-        pdf.setTextColor(...SLATE_700);
-        pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(8.2);
-        item.wrappedSize.forEach((sizeLine, idx) => {
-          pdf.text(sizeLine, activeSizeX + activeSizeColW / 2, firstLineBaseline + idx * 4.0, {
-            align: 'center',
-          });
-        });
-      }
-
-      // POLISH (Polish department only, blank when omitted)
-      if (block.isPolishBlock && item.wrappedPolish.length > 0) {
-        pdf.setTextColor(...SLATE_700);
-        pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(8.2);
-        item.wrappedPolish.forEach((polishLine, idx) => {
-          pdf.text(polishLine, colPolishX + colPolishW / 2, firstLineBaseline + idx * 4.0, {
-            align: 'center',
-          });
-        });
-      }
-
-      // QTY
-      pdf.setTextColor(...(item.hasQty ? INK : SLATE_500));
-      pdf.setFont('helvetica', item.hasQty ? 'bold' : 'normal');
-      pdf.setFontSize(8.8);
-      pdf.text(item.qtyText, colQtyX + colQtyW / 2, firstLineBaseline, { align: 'center' });
-
-      y += item.rowH;
-    });
-
-    // Bottom Highlighted Day Total Row (+ optional Shift & Edge Banding breakdown strips)
-    const hasShiftStrip = block.shifts.length > 1 && block.hasAnyQty;
-    const hasEbStrip = Boolean(
-      block.isEdgeBandingBlock && block.edgeBandingBreakdown?.hasMachineBreakdown
-    );
-    const totalFooterNeededH =
-      dayTotalRowH +
-      (hasShiftStrip ? edgeBreakdownStripH : 0) +
-      (hasEbStrip ? edgeBreakdownStripH : 0);
-    if (y + totalFooterNeededH > maxY) {
-      pdf.setDrawColor(...INK);
-      pdf.setLineWidth(0.35);
+      pdf.setLineWidth(0.4);
       pdf.line(marginX, y, marginX + contentW, y);
+      pdf.setLineWidth(0.35);
+      pdf.rect(marginX, y, contentW, dayTotalRowH, 'S');
 
-      pdf.addPage();
-      y = marginTop;
-      drawDateBar(block.displayDate, continuationHint, true);
-      drawBlockTableHeader(block.isAssemblyBlock, block.isPolishBlock, block.isEdgeBandingBlock);
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.25);
+      pdf.line(colQtyX, y, colQtyX, y + dayTotalRowH);
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.8);
+      pdf.text(block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total', colNoteX + 3, y + 5.1);
+
+      pdf.setTextColor(...SLATE_600);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.2);
+      pdf.text(`Items: ${linesToRender.length}`, colQtyX - 3, y + 5.1, { align: 'right' });
+
+      const dayTotalText = block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0';
+      pdf.setTextColor(...ORANGE_ACCENT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.6);
+      pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
+
+      y += dayTotalRowH;
+
+      if (hasEbStrip && block.edgeBandingBreakdown) {
+        drawEdgeBandingBreakdownStrip(block.edgeBandingBreakdown, 'Day Breakdown');
+      }
+
+      y += gapAfterBlockMm;
+      return;
     }
 
-    pdf.setFillColor(...SHADE_HEADER);
+    // Multi-shift date block: separate shift sub-blocks under DATE header,
+    // displaying Shift + Operator in each shift header (never repeated per row)
+    const firstShiftLines = measureLinesForBlock(
+      block.shiftBlocks[0].lines,
+      block.isAssemblyBlock,
+      block.isPolishBlock,
+      showSize
+    );
+    const firstRowH = firstShiftLines[0]?.rowH ?? 6.6;
+    const minMultiStartH = dateBarH + shiftSubBarH + tableHeaderH + firstRowH;
+
+    const multiDateRightHint =
+      [
+        manpowerHint,
+        `${block.shiftBlocks.length} Shifts \u00B7 ${block.lines.length} ${
+          block.lines.length === 1 ? 'item' : 'items'
+        }`,
+      ]
+        .filter(Boolean)
+        .join(' | ') || null;
+    const multiContHint =
+      [continuationEntityHint, multiDateRightHint].filter(Boolean).join(' | ') || null;
+
+    if (y + minMultiStartH > maxY) {
+      pdf.addPage();
+      y = marginTop;
+    }
+
+    drawDateBar(block.displayDate, multiDateRightHint, false);
+
+    const activeSizeX = block.isPolishBlock ? colPolishSizeX : colAssemblySizeX;
+    const activeSizeColW = block.isPolishBlock ? colPolishSizeW : colSizeW;
+
+    block.shiftBlocks.forEach((sb, sbIdx) => {
+      const measuredShiftLines =
+        sbIdx === 0
+          ? firstShiftLines
+          : measureLinesForBlock(sb.lines, block.isAssemblyBlock, block.isPolishBlock, showSize);
+      const sbFirstRowH = measuredShiftLines[0]?.rowH ?? 6.6;
+      const minShiftStartH = shiftSubBarH + tableHeaderH + sbFirstRowH;
+
+      if (sbIdx > 0 && y + minShiftStartH > maxY) {
+        pdf.addPage();
+        y = marginTop;
+        drawDateBar(block.displayDate, multiContHint, true);
+      }
+
+      drawShiftSubHeader(sb.shiftLabel, sb.operatorNames, false);
+      drawBlockTableHeader(
+        block.isAssemblyBlock,
+        block.isPolishBlock,
+        block.isEdgeBandingBlock,
+        showSize
+      );
+
+      measuredShiftLines.forEach((item, rowIdx) => {
+        if (y + item.rowH > maxY) {
+          pdf.setDrawColor(...INK);
+          pdf.setLineWidth(0.35);
+          pdf.line(marginX, y, marginX + contentW, y);
+
+          pdf.addPage();
+          y = marginTop;
+          drawDateBar(block.displayDate, multiContHint, true);
+          drawShiftSubHeader(sb.shiftLabel, sb.operatorNames, true);
+          drawBlockTableHeader(
+            block.isAssemblyBlock,
+            block.isPolishBlock,
+            block.isEdgeBandingBlock,
+            showSize
+          );
+        }
+
+        const bg = rowIdx % 2 === 1 ? SHADE_SOFT : WHITE;
+        pdf.setFillColor(...bg);
+        pdf.rect(marginX, y, contentW, item.rowH, 'F');
+
+        pdf.setDrawColor(...BORDER_LIGHT);
+        pdf.setLineWidth(0.2);
+        pdf.line(marginX, y + item.rowH, marginX + contentW, y + item.rowH);
+        pdf.line(colNoteX, y, colNoteX, y + item.rowH);
+        if (block.isPolishBlock) {
+          pdf.line(colPolishSizeX, y, colPolishSizeX, y + item.rowH);
+          pdf.line(colPolishX, y, colPolishX, y + item.rowH);
+        } else if (showSize) {
+          pdf.line(colAssemblySizeX, y, colAssemblySizeX, y + item.rowH);
+        }
+        pdf.line(colQtyX, y, colQtyX, y + item.rowH);
+
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.35);
+        pdf.line(marginX, y, marginX, y + item.rowH);
+        pdf.line(marginX + contentW, y, marginX + contentW, y + item.rowH);
+
+        const firstLineBaseline = y + 4.4;
+
+        pdf.setTextColor(...SLATE_700);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.3);
+        pdf.text(item.sr, colSrX + colSrW / 2, firstLineBaseline, { align: 'center' });
+
+        pdf.setTextColor(...INK);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.5);
+        item.wrapped.forEach((lineText, idx) => {
+          pdf.text(lineText, colNoteX + 3, firstLineBaseline + idx * 4.0);
+        });
+
+        if (showSize && item.wrappedSize.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(8.2);
+          item.wrappedSize.forEach((sizeLine, idx) => {
+            pdf.text(
+              sizeLine,
+              activeSizeX + activeSizeColW / 2,
+              firstLineBaseline + idx * 4.0,
+              { align: 'center' }
+            );
+          });
+        }
+
+        if (block.isPolishBlock && item.wrappedPolish.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(8.2);
+          item.wrappedPolish.forEach((polishLine, idx) => {
+            pdf.text(polishLine, colPolishX + colPolishW / 2, firstLineBaseline + idx * 4.0, {
+              align: 'center',
+            });
+          });
+        }
+
+        pdf.setTextColor(...(item.hasQty ? INK : SLATE_500));
+        pdf.setFont('helvetica', item.hasQty ? 'bold' : 'normal');
+        pdf.setFontSize(8.8);
+        pdf.text(item.qtyText, colQtyX + colQtyW / 2, firstLineBaseline, { align: 'center' });
+
+        y += item.rowH;
+      });
+
+      const hasShiftEbStrip = Boolean(
+        block.isEdgeBandingBlock && sb.edgeBandingBreakdown?.hasMachineBreakdown
+      );
+      const shiftFooterH = dayTotalRowH + (hasShiftEbStrip ? edgeBreakdownStripH : 0);
+      if (y + shiftFooterH > maxY) {
+        pdf.setDrawColor(...INK);
+        pdf.setLineWidth(0.35);
+        pdf.line(marginX, y, marginX + contentW, y);
+
+        pdf.addPage();
+        y = marginTop;
+        drawDateBar(block.displayDate, multiContHint, true);
+        drawShiftSubHeader(sb.shiftLabel, sb.operatorNames, true);
+        drawBlockTableHeader(
+          block.isAssemblyBlock,
+          block.isPolishBlock,
+          block.isEdgeBandingBlock,
+          showSize
+        );
+      }
+
+      // Per-shift subtotal row
+      pdf.setFillColor(...SHADE_HEADER);
+      pdf.rect(marginX, y, contentW, dayTotalRowH, 'F');
+
+      pdf.setDrawColor(...INK);
+      pdf.setLineWidth(0.36);
+      pdf.line(marginX, y, marginX + contentW, y);
+      pdf.setLineWidth(0.32);
+      pdf.rect(marginX, y, contentW, dayTotalRowH, 'S');
+
+      pdf.setDrawColor(...BORDER_LIGHT);
+      pdf.setLineWidth(0.25);
+      pdf.line(colQtyX, y, colQtyX, y + dayTotalRowH);
+
+      pdf.setTextColor(...INK);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.4);
+      pdf.text(
+        toPdfSafeText(
+          block.isEdgeBandingBlock
+            ? `${sb.shiftLabel} Subtotal (R.Mtr)`
+            : `${sb.shiftLabel} Subtotal`
+        ),
+        colNoteX + 3,
+        y + 5.0
+      );
+
+      pdf.setTextColor(...SLATE_600);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.0);
+      pdf.text(`Items: ${sb.lines.length}`, colQtyX - 3, y + 5.0, { align: 'right' });
+
+      const shiftTotalText = sb.hasAnyQty ? formatParsedQty(sb.subtotalQty) : '0';
+      pdf.setTextColor(...ORANGE_ACCENT);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.2);
+      pdf.text(shiftTotalText, colQtyX + colQtyW / 2, y + 5.1, { align: 'center' });
+
+      y += dayTotalRowH;
+
+      if (hasShiftEbStrip && sb.edgeBandingBreakdown) {
+        drawEdgeBandingBreakdownStrip(sb.edgeBandingBreakdown, `${sb.shiftLabel} Breakdown`);
+      }
+
+      if (sbIdx < block.shiftBlocks.length - 1) {
+        y += 1.4;
+      }
+    });
+
+    // Combined Day Total Row (All Shifts)
+    if (y + dayTotalRowH > maxY) {
+      pdf.addPage();
+      y = marginTop;
+      drawDateBar(block.displayDate, multiContHint, true);
+    }
+
+    pdf.setFillColor(...ORANGE_TINT);
     pdf.rect(marginX, y, contentW, dayTotalRowH, 'F');
 
     pdf.setDrawColor(...INK);
-    pdf.setLineWidth(0.4);
-    pdf.line(marginX, y, marginX + contentW, y);
-    pdf.setLineWidth(0.35);
+    pdf.setLineWidth(0.42);
     pdf.rect(marginX, y, contentW, dayTotalRowH, 'S');
 
     pdf.setDrawColor(...BORDER_LIGHT);
@@ -599,35 +912,24 @@ export async function downloadProductionPdf(
     pdf.setTextColor(...INK);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.8);
-    pdf.text(block.isEdgeBandingBlock ? 'Day Total (R.Mtr)' : 'Day Total', colNoteX + 3, y + 5.1);
+    pdf.text(
+      block.isEdgeBandingBlock ? 'Day Total (All Shifts - R.Mtr)' : 'Day Total (All Shifts)',
+      colNoteX + 3,
+      y + 5.1
+    );
 
     pdf.setTextColor(...SLATE_600);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.2);
     pdf.text(`Items: ${block.lines.length}`, colQtyX - 3, y + 5.1, { align: 'right' });
 
-    const dayTotalText = block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0';
+    const combinedDayText = block.hasAnyQty ? formatParsedQty(block.dayTotal) : '0';
     pdf.setTextColor(...ORANGE_ACCENT);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(9.6);
-    pdf.text(dayTotalText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
+    pdf.text(combinedDayText, colQtyX + colQtyW / 2, y + 5.2, { align: 'center' });
 
-    y += dayTotalRowH;
-
-    if (hasShiftStrip) {
-      drawInfoBreakdownStrip(
-        `Shift Breakdown: ${formatShiftBreakdownInline(
-          block.shiftTotals,
-          block.isEdgeBandingBlock
-        )}`
-      );
-    }
-
-    if (hasEbStrip && block.edgeBandingBreakdown) {
-      drawEdgeBandingBreakdownStrip(block.edgeBandingBreakdown, 'Day Breakdown');
-    }
-
-    y += gapAfterBlockMm;
+    y += dayTotalRowH + gapAfterBlockMm;
   };
 
   if (metadata.isMultiEntity) {
@@ -642,7 +944,7 @@ export async function downloadProductionPdf(
       } \u00B7 ${group.totalItemsCount} ${group.totalItemsCount === 1 ? 'item' : 'items'}`;
 
       const firstBlock = group.blocks[0];
-      const firstRowH = firstBlock ? (measureBlockLines(firstBlock)[0]?.rowH ?? 6.6) : 6.6;
+      const firstRowH = firstBlock ? getFirstRowHeight(firstBlock) : 6.6;
       const minGroupStartH = entityBannerH + 2.2 + dateBarH + tableHeaderH + firstRowH;
 
       // Keep Machine / Worker section banner attached to its first date table
@@ -990,7 +1292,7 @@ export async function downloadProductionPdf(
   }
 
   // =========================================================================
-  // 2D. OPTIONAL LOW / HIGH OUTPUT DAY SUMMARY (Only when toggled ON)
+  // 2E. OPTIONAL LOW / HIGH OUTPUT DAY SUMMARY (Only when toggled ON)
   // =========================================================================
   if (includeOutputDaySummary && outputBenchmark && outputBenchmark.entities.length > 0) {
     const outTitleH = 5.6;
@@ -1311,13 +1613,9 @@ export async function downloadProductionPdf(
   }
 
   // =========================================================================
-  // 3. DAY-WISE SUMMARY TABLE (Machine Reports Only) + BOLD GRAND TOTAL BOX
+  // 3. BOLD GRAND TOTAL BOX (Clean footer total without duplicate Day-Wise Summary table)
   // =========================================================================
-  const summaryTitleH = 6.5;
-  const summaryHeaderH = 6.8;
-  const summaryRowH = 6.6;
   const grandTotalH = 9.0;
-
   const sumDateW = 76;
   const sumItemsW = 55;
   const sumTotalW = contentW - sumDateW - sumItemsW; // 55mm
@@ -1325,105 +1623,7 @@ export async function downloadProductionPdf(
   const sumItemsX = sumDateX + sumDateW;
   const sumTotalX = sumItemsX + sumItemsW;
 
-  if (!isAssemblyOrPolishReport) {
-    const minSummaryStartH = summaryTitleH + summaryHeaderH + summaryRowH + grandTotalH;
-    if (y + minSummaryStartH > maxY) {
-      pdf.addPage();
-      y = marginTop;
-    }
-
-    const drawSummaryHeadingAndHeader = (isContinuation = false) => {
-      pdf.setTextColor(...INK);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(9.5);
-      pdf.text(
-        isContinuation ? 'DAY-WISE SUMMARY (CONTINUED)' : 'DAY-WISE SUMMARY',
-        marginX,
-        y + 4.4
-      );
-      y += summaryTitleH;
-
-      pdf.setFillColor(...DARK_HEADER);
-      pdf.setDrawColor(...INK);
-      pdf.setLineWidth(0.35);
-      pdf.rect(marginX, y, contentW, summaryHeaderH, 'FD');
-
-      pdf.setDrawColor(...SLATE_700);
-      pdf.setLineWidth(0.2);
-      pdf.line(sumItemsX, y, sumItemsX, y + summaryHeaderH);
-      pdf.line(sumTotalX, y, sumTotalX, y + summaryHeaderH);
-
-      pdf.setTextColor(...WHITE);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.4);
-      pdf.text('Date', sumDateX + 3.5, y + 4.6);
-      pdf.text('Items Count', sumItemsX + sumItemsW / 2, y + 4.6, { align: 'center' });
-      pdf.text('Day Total', sumTotalX + sumTotalW / 2, y + 4.6, { align: 'center' });
-
-      y += summaryHeaderH;
-    };
-
-    drawSummaryHeadingAndHeader(false);
-
-    dailySummary.forEach((day, idx) => {
-      if (y + summaryRowH > maxY) {
-        pdf.setDrawColor(...INK);
-        pdf.setLineWidth(0.35);
-        pdf.line(marginX, y, marginX + contentW, y);
-
-        pdf.addPage();
-        y = marginTop;
-        drawSummaryHeadingAndHeader(true);
-      }
-
-      const bg = idx % 2 === 1 ? SHADE_SOFT : WHITE;
-      pdf.setFillColor(...bg);
-      pdf.rect(marginX, y, contentW, summaryRowH, 'F');
-
-      pdf.setDrawColor(...BORDER_LIGHT);
-      pdf.setLineWidth(0.2);
-      pdf.line(marginX, y + summaryRowH, marginX + contentW, y + summaryRowH);
-      pdf.line(sumItemsX, y, sumItemsX, y + summaryRowH);
-      pdf.line(sumTotalX, y, sumTotalX, y + summaryRowH);
-
-      pdf.setDrawColor(...INK);
-      pdf.setLineWidth(0.35);
-      pdf.line(marginX, y, marginX, y + summaryRowH);
-      pdf.line(marginX + contentW, y, marginX + contentW, y + summaryRowH);
-
-      pdf.setTextColor(...INK);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.5);
-      pdf.text(day.displayDate, sumDateX + 3.5, y + 4.5);
-
-      pdf.setTextColor(...SLATE_700);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.5);
-      pdf.text(String(day.itemsCount), sumItemsX + sumItemsW / 2, y + 4.5, { align: 'center' });
-
-      pdf.setTextColor(...INK);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8.8);
-      pdf.text(
-        day.hasAnyQty ? formatParsedQty(day.dayTotal) : '0',
-        sumTotalX + sumTotalW / 2,
-        y + 4.5,
-        { align: 'center' }
-      );
-
-      y += summaryRowH;
-    });
-
-    if (y + grandTotalH > maxY) {
-      pdf.setDrawColor(...INK);
-      pdf.setLineWidth(0.35);
-      pdf.line(marginX, y, marginX + contentW, y);
-
-      pdf.addPage();
-      y = marginTop;
-      drawSummaryHeadingAndHeader(true);
-    }
-  } else if (y + grandTotalH > maxY) {
+  if (y + grandTotalH > maxY) {
     pdf.addPage();
     y = marginTop;
   }
@@ -1464,7 +1664,7 @@ export async function downloadProductionPdf(
   pdf.text(
     isAssemblyOrPolishReport
       ? `${totalItemCount} ${totalItemCount === 1 ? 'item' : 'items'}`
-      : String(totalItemCount),
+      : `${totalItemCount} ${totalItemCount === 1 ? 'entry' : 'entries'}`,
     sumItemsX + sumItemsW / 2,
     y + 5.9,
     { align: 'center' }
