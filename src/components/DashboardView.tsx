@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import {
+  doesOrderMatchStatusTab,
   type AppScreen,
   type FactorySession,
   type MachineItem,
@@ -108,10 +109,28 @@ export function DashboardView({
   const activeStockAlert =
     lowOrOutStockItems.length > 0 ? lowOrOutStockItems[activeStockAlertIndex] : null;
 
-  const activeOrdersCount = orders.filter((o) => o.status === 'Active').length;
-  const completedOrdersCount = orders.filter((o) => o.status === 'Completed').length;
-  const deliveredOrdersCount = orders.filter((o) => o.status === 'Delivered').length;
-  const finishedOrdersCount = completedOrdersCount + deliveredOrdersCount;
+  const subsByOrderId = useMemo(() => {
+    const map = new Map<string, SubOrderItem[]>();
+    subOrders.forEach((s) => {
+      const list = map.get(s.orderId);
+      if (list) list.push(s);
+      else map.set(s.orderId, [s]);
+    });
+    return map;
+  }, [subOrders]);
+
+  const activeOrdersCount = orders.filter((o) =>
+    doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Active')
+  ).length;
+  const completedOrdersCount = orders.filter((o) =>
+    doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Completed')
+  ).length;
+  const deliveredOrdersCount = orders.filter((o) =>
+    doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Delivered')
+  ).length;
+  const finishedOrdersCount = orders.filter(
+    (o) => o.status === 'Completed' || o.status === 'Delivered'
+  ).length;
   const completionRate =
     orders.length > 0 ? Math.round((finishedOrdersCount / orders.length) * 100) : 0;
 

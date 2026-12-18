@@ -195,6 +195,7 @@ export interface SubOrderItem {
   woodType: string;
   quantity: number;
   stage: SubOrderStage;
+  stageDoneQty?: number;
   history: string[];
   polishSpec: string;
   cushionSpec: string;
@@ -392,6 +393,44 @@ export function isPhotoRequiredForTransition(
   if (fromStage === toStage) return false;
   // Every forward, completion, and dispatch transition strictly requires a photo
   return true;
+}
+
+export function getSubOrderDoneQty(sub: Pick<SubOrderItem, 'quantity' | 'stageDoneQty'>): number {
+  const qty = Math.max(1, Math.floor(sub.quantity || 1));
+  const raw =
+    typeof sub.stageDoneQty === 'number' && Number.isFinite(sub.stageDoneQty)
+      ? Math.floor(sub.stageDoneQty)
+      : 0;
+  return Math.max(0, Math.min(qty - 1, raw));
+}
+
+export function getSubOrderRemainingQty(
+  sub: Pick<SubOrderItem, 'quantity' | 'stageDoneQty'>
+): number {
+  const qty = Math.max(1, Math.floor(sub.quantity || 1));
+  return Math.max(1, qty - getSubOrderDoneQty(sub));
+}
+
+export function getSubOrderStatusBucket(stage: SubOrderStage): OrderStatus {
+  if (stage === 'Delivered') return 'Delivered';
+  if (stage === 'Completed') return 'Completed';
+  return 'Active';
+}
+
+export function getSubsForOrderTab(
+  orderSubs: SubOrderItem[],
+  tab: OrderStatus
+): SubOrderItem[] {
+  return orderSubs.filter((s) => getSubOrderStatusBucket(s.stage) === tab);
+}
+
+export function doesOrderMatchStatusTab(
+  order: OrderItem,
+  orderSubs: SubOrderItem[],
+  tab: OrderStatus
+): boolean {
+  if (orderSubs.length === 0) return order.status === tab;
+  return orderSubs.some((s) => getSubOrderStatusBucket(s.stage) === tab);
 }
 
 export function formatTodayDate(d: Date = new Date()): string {

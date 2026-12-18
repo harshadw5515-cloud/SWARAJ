@@ -529,6 +529,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       stage: (['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered'].includes(String(d.stage))
         ? String(d.stage)
         : 'Awaiting') as SubOrderStage,
+      stageDoneQty:
+        typeof d.stageDoneQty === 'number' && Number.isFinite(d.stageDoneQty)
+          ? Math.max(0, Math.floor(d.stageDoneQty))
+          : 0,
       history: Array.isArray(d.history) ? d.history.map((h) => String(h)) : [],
       polishSpec: typeof d.polishSpec === 'string' ? d.polishSpec : '',
       cushionSpec: typeof d.cushionSpec === 'string' ? d.cushionSpec : '',
@@ -1713,9 +1717,15 @@ export async function updateSubOrderSpecs(
   }
   const path = `workspaces/${WORKSPACE_ID}/subOrders/${subOrder.id}`;
   const specs = sanitizeSubOrderSpecs(draft);
+  const existingDone =
+    typeof subOrder.stageDoneQty === 'number' && Number.isFinite(subOrder.stageDoneQty)
+      ? Math.max(0, Math.floor(subOrder.stageDoneQty))
+      : 0;
+  const clampedDone = Math.min(existingDone, Math.max(0, specs.quantity - 1));
   try {
     await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subOrder.id), {
       ...specs,
+      ...(existingDone !== clampedDone ? { stageDoneQty: clampedDone } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1727,14 +1737,15 @@ export async function transitionSubOrderStage(
   uid: string,
   subOrder: SubOrderItem,
   allSiblingSubOrders: SubOrderItem[],
-  nextStage: SubOrderStage,
+  targetStage: SubOrderStage,
   session: FactorySession,
   eventTitle: string,
   timestampLabel: string,
   exactTimestampText: string,
   note = '',
-  handoverPhoto = ''
-): Promise<void> {
+  handoverPhoto = '',
+  unitsCompletedNow?: number
+): Promise<{ isPartial: boolean; doneQty: number; totalQty: number; finalStage: SubOrderStage }> {
   const evtId = makeDocId('evt');
   const path = `workspaces/${WORKSPACE_ID}/subOrders/${subOrder.id}`;
   const cleanTitle = clampString(eventTitle, 120);
@@ -1743,18 +1754,55 @@ export async function transitionSubOrderStage(
   const cleanTimestamp = clampString(exactTimestampText, 60);
   const cleanNote = clampString(note, 600);
   const cleanPhoto = handoverPhoto.trim().slice(0, 200000);
-  if (isPhotoRequiredForTransition(subOrder.stage, nextStage) && cleanPhoto.length < 20) {
+  const requiresPhoto = isPhotoRequiredForTransition(subOrder.stage, targetStage);
+  if (requiresPhoto && cleanPhoto.length < 20) {
     throw new Error(
       'A camera photo is required for all forward, completion, and dispatch actions.'
     );
   }
-  const entry = clampString(`${timestampLabel} | ${cleanActorEmail} | ${cleanTitle} -> ${nextStage}`, 240);
+
+  const totalQty = Math.max(1, Math.floor(subOrder.quantity || 1));
+  const prevDoneQty =
+    typeof subOrder.stageDoneQty === 'number' && Number.isFinite(subOrder.stageDoneQty)
+      ? Math.max(0, Math.min(totalQty - 1, Math.floor(subOrder.stageDoneQty)))
+      : 0;
+  const remainingQty = Math.max(1, totalQty - prevDoneQty);
+
+  const requestedUnits =
+    requiresPhoto && typeof unitsCompletedNow === 'number' && Number.isFinite(unitsCompletedNow)
+      ? Math.max(1, Math.min(remainingQty, Math.floor(unitsCompletedNow)))
+      : remainingQty;
+
+  const cumulativeDone = prevDoneQty + requestedUnits;
+  const isPartial = requiresPhoto && cumulativeDone < totalQty;
+  const finalStage: SubOrderStage = isPartial ? subOrder.stage : targetStage;
+  const nextStageDoneQty = isPartial ? cumulativeDone : 0;
+
+  let finalEventTitle = cleanTitle;
+  let entryText = `${timestampLabel} | ${cleanActorEmail} | ${cleanTitle} -> ${finalStage}`;
+  if (isPartial) {
+    const leftQty = totalQty - cumulativeDone;
+    finalEventTitle = clampString(
+      `${cleanTitle} (${cumulativeDone}/${totalQty} Done · ${leftQty} Left)`,
+      120
+    );
+    entryText = `${timestampLabel} | ${cleanActorEmail} | ${cleanTitle} (${cumulativeDone}/${totalQty} done · ${leftQty} left)`;
+  } else if (requiresPhoto && prevDoneQty > 0) {
+    finalEventTitle = clampString(
+      `${cleanTitle} (${requestedUnits}/${totalQty} · All ${totalQty} Done)`,
+      120
+    );
+    entryText = `${timestampLabel} | ${cleanActorEmail} | ${cleanTitle} (${totalQty}/${totalQty} done) -> ${finalStage}`;
+  }
+
+  const entry = clampString(entryText, 240);
   const nextHistory = [...subOrder.history, entry].slice(-20);
 
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'subOrders', subOrder.id), {
-      stage: nextStage,
+      stage: finalStage,
+      stageDoneQty: nextStageDoneQty,
       history: nextHistory,
       updatedAt: serverTimestamp(),
     });
@@ -1764,8 +1812,8 @@ export async function transitionSubOrderStage(
       orderId: subOrder.orderId,
       subOrderId: subOrder.id,
       subOrderCode: clampString(subOrder.subOrderCode, 50),
-      stage: nextStage,
-      eventTitle: cleanTitle,
+      stage: finalStage,
+      eventTitle: finalEventTitle,
       timestampText: cleanTimestamp,
       actorName: cleanActorName,
       actorEmail: cleanActorEmail,
@@ -1778,7 +1826,7 @@ export async function transitionSubOrderStage(
     });
 
     const nextStages: SubOrderStage[] = allSiblingSubOrders.map((s) =>
-      s.id === subOrder.id ? nextStage : s.stage
+      s.id === subOrder.id ? finalStage : s.stage
     );
     const nextOrderStatus = deriveOrderStatus(nextStages);
 
@@ -1788,6 +1836,12 @@ export async function transitionSubOrderStage(
     });
 
     await batch.commit();
+    return {
+      isPartial,
+      doneQty: cumulativeDone,
+      totalQty,
+      finalStage,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

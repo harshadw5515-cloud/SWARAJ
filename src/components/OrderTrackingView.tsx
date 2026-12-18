@@ -52,9 +52,14 @@ import {
   canCreateOrder,
   canDeleteOrder,
   canModifyExistingOrder,
+  doesOrderMatchStatusTab,
   formatExactDateTime,
   formatTimestampShort,
   formatTodayDate,
+  getSubOrderDoneQty,
+  getSubOrderRemainingQty,
+  getSubOrderStatusBucket,
+  getSubsForOrderTab,
   hasActiveFabricSpec,
   isFabricNA,
   isPhotoRequiredForTransition,
@@ -629,6 +634,7 @@ export function OrderTrackingView({
     requiresPhoto: boolean;
   } | null>(null);
   const [handoverNote, setHandoverNote] = useState('');
+  const [handoverQtyInput, setHandoverQtyInput] = useState('1');
   const [handoverPhoto, setHandoverPhoto] = useState('');
   const [handoverPhotoBusy, setHandoverPhotoBusy] = useState(false);
   const [handoverPhotoError, setHandoverPhotoError] = useState('');
@@ -667,14 +673,17 @@ export function OrderTrackingView({
     if (!initialJumpTarget) return;
     const matchedOrder = orders.find((o) => o.id === initialJumpTarget.orderId);
     if (matchedOrder) {
-      setActiveTab(matchedOrder.status);
+      const matchedSub = initialJumpTarget.subOrderId
+        ? subOrders.find((s) => s.id === initialJumpTarget.subOrderId)
+        : undefined;
+      setActiveTab(matchedSub ? getSubOrderStatusBucket(matchedSub.stage) : matchedOrder.status);
       setSelectedOrderId(matchedOrder.id);
       if (initialJumpTarget.subOrderId) {
         setHighlightedSubId(initialJumpTarget.subOrderId);
       }
       onClearJumpTarget?.();
     }
-  }, [initialJumpTarget, orders, onClearJumpTarget]);
+  }, [initialJumpTarget, orders, subOrders, onClearJumpTarget]);
 
   useEffect(() => {
     if (!highlightedSubId) return;
@@ -691,6 +700,7 @@ export function OrderTrackingView({
   useEffect(() => {
     setPendingTransition(null);
     setHandoverNote('');
+    setHandoverQtyInput('1');
     setHandoverPhoto('');
     setHandoverPhotoError('');
     setHistorySubOrder(null);
@@ -724,6 +734,7 @@ export function OrderTrackingView({
     if (pendingTransition && !subOrders.some((s) => s.id === pendingTransition.sub.id)) {
       setPendingTransition(null);
       setHandoverNote('');
+      setHandoverQtyInput('1');
       setHandoverPhoto('');
       setHandoverPhotoError('');
     }
@@ -748,7 +759,7 @@ export function OrderTrackingView({
         const parentOrder = orders.find((o) => o.id === exactSub.orderId);
         if (parentOrder) {
           setShowScanner(false);
-          setActiveTab(parentOrder.status);
+          setActiveTab(getSubOrderStatusBucket(exactSub.stage));
           setSelectedOrderId(parentOrder.id);
           setHighlightedSubId(exactSub.id);
           onSuccess(`Opened ${exactSub.subOrderCode} · ${exactSub.itemName}`);
@@ -777,7 +788,7 @@ export function OrderTrackingView({
         const parentOrder = orders.find((o) => o.id === fallbackSub.orderId);
         if (parentOrder) {
           setShowScanner(false);
-          setActiveTab(parentOrder.status);
+          setActiveTab(getSubOrderStatusBucket(fallbackSub.stage));
           setSelectedOrderId(parentOrder.id);
           setHighlightedSubId(fallbackSub.id);
           onSuccess(`Opened ${fallbackSub.subOrderCode} · ${fallbackSub.itemName}`);
@@ -830,18 +841,37 @@ export function OrderTrackingView({
     return map;
   }, [timelineEvents]);
 
-  // Top Order Counters
+  const subsByOrderId = useMemo(() => {
+    const map = new Map<string, SubOrderItem[]>();
+    subOrders.forEach((s) => {
+      const list = map.get(s.orderId);
+      if (list) list.push(s);
+      else map.set(s.orderId, [s]);
+    });
+    return map;
+  }, [subOrders]);
+
+  // Top Order Counters (reflect individual Completed / Delivered sub-orders even when sibling sub-orders are Active)
   const activeCount = useMemo(
-    () => orders.filter((o) => o.status === 'Active').length,
-    [orders]
+    () =>
+      orders.filter((o) =>
+        doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Active')
+      ).length,
+    [orders, subsByOrderId]
   );
   const completedCount = useMemo(
-    () => orders.filter((o) => o.status === 'Completed').length,
-    [orders]
+    () =>
+      orders.filter((o) =>
+        doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Completed')
+      ).length,
+    [orders, subsByOrderId]
   );
   const deliveredCount = useMemo(
-    () => orders.filter((o) => o.status === 'Delivered').length,
-    [orders]
+    () =>
+      orders.filter((o) =>
+        doesOrderMatchStatusTab(o, subsByOrderId.get(o.id) || [], 'Delivered')
+      ).length,
+    [orders, subsByOrderId]
   );
 
   // Stage Workload, Bottleneck & Aging Metrics
@@ -889,21 +919,21 @@ export function OrderTrackingView({
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
-      if (o.status !== activeTab) return false;
+      const orderSubs = subsByOrderId.get(o.id) || [];
+      if (!doesOrderMatchStatusTab(o, orderSubs, activeTab)) return false;
       if (!q) return true;
-      const matchingSub = subOrders.some(
+      const matchingSub = orderSubs.some(
         (s) =>
-          s.orderId === o.id &&
-          (s.itemName.toLowerCase().includes(q) ||
-            s.productId.toLowerCase().includes(q) ||
-            s.size.toLowerCase().includes(q) ||
-            s.woodType.toLowerCase().includes(q) ||
-            s.polishSpec.toLowerCase().includes(q) ||
-            s.cushionSpec.toLowerCase().includes(q) ||
-            s.fabricBody.toLowerCase().includes(q) ||
-            s.fabricSeat.toLowerCase().includes(q) ||
-            s.fabricPillow.toLowerCase().includes(q) ||
-            s.fabricLoad.toLowerCase().includes(q))
+          s.itemName.toLowerCase().includes(q) ||
+          s.productId.toLowerCase().includes(q) ||
+          s.size.toLowerCase().includes(q) ||
+          s.woodType.toLowerCase().includes(q) ||
+          s.polishSpec.toLowerCase().includes(q) ||
+          s.cushionSpec.toLowerCase().includes(q) ||
+          s.fabricBody.toLowerCase().includes(q) ||
+          s.fabricSeat.toLowerCase().includes(q) ||
+          s.fabricPillow.toLowerCase().includes(q) ||
+          s.fabricLoad.toLowerCase().includes(q)
       );
       return (
         o.orderNo.toLowerCase().includes(q) ||
@@ -911,7 +941,7 @@ export function OrderTrackingView({
         matchingSub
       );
     });
-  }, [orders, subOrders, activeTab, search]);
+  }, [orders, subsByOrderId, activeTab, search]);
 
   const computeNextOrderNo = () => {
     const nums = orders
@@ -1053,7 +1083,9 @@ export function OrderTrackingView({
       return;
     }
     const requiresPhoto = isPhotoRequiredForTransition(sub.stage, nextStage);
+    const remainingQty = getSubOrderRemainingQty(sub);
     setHandoverNote('');
+    setHandoverQtyInput(String(remainingQty));
     setHandoverPhoto('');
     setHandoverPhotoError('');
     setPendingTransition({ sub, nextStage, eventTitle, requiresPhoto });
@@ -1095,6 +1127,18 @@ export function OrderTrackingView({
       return;
     }
 
+    const remainingQty = getSubOrderRemainingQty(sub);
+    const parsedQty = parseInt(handoverQtyInput.trim(), 10);
+    if (requiresPhoto && remainingQty > 1) {
+      if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > remainingQty) {
+        return;
+      }
+    }
+    const unitsToCompleteNow =
+      requiresPhoto && remainingQty > 1
+        ? Math.max(1, Math.min(remainingQty, parsedQty))
+        : remainingQty;
+
     if (requiresPhoto && !handoverPhoto.trim()) {
       setHandoverPhotoError(
         'Camera photo is compulsory for all forward, completion, and dispatch actions. Please capture a photo to proceed.'
@@ -1108,6 +1152,7 @@ export function OrderTrackingView({
     // Close handover modal immediately & synchronously before async Firestore sync
     setPendingTransition(null);
     setHandoverNote('');
+    setHandoverQtyInput('1');
     setHandoverPhoto('');
     setHandoverPhotoError('');
 
@@ -1115,7 +1160,7 @@ export function OrderTrackingView({
     try {
       const now = new Date();
       const siblings = subOrders.filter((s) => s.orderId === sub.orderId);
-      await transitionSubOrderStage(
+      const result = await transitionSubOrderStage(
         uid,
         sub,
         siblings,
@@ -1125,9 +1170,16 @@ export function OrderTrackingView({
         formatTimestampShort(now),
         formatExactDateTime(now),
         noteToSave,
-        photoToSave
+        photoToSave,
+        unitsToCompleteNow
       );
-      onSuccess(`${sub.subOrderCode} · ${eventTitle} logged.`);
+      if (result.isPartial) {
+        onSuccess(
+          `${sub.subOrderCode} · ${result.doneQty} / ${result.totalQty} Done (${result.totalQty - result.doneQty} Left).`
+        );
+      } else {
+        onSuccess(`${sub.subOrderCode} · ${eventTitle} logged.`);
+      }
     } finally {
       setBusyId(null);
     }
@@ -1562,6 +1614,12 @@ export function OrderTrackingView({
                                 <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
                                   Qty: {sub.quantity}
                                 </span>
+                                {getSubOrderDoneQty(sub) > 0 && (
+                                  <span className="px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200/90 text-[#C2410C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                                    {getSubOrderDoneQty(sub)} / {sub.quantity} Done ·{' '}
+                                    {getSubOrderRemainingQty(sub)} Left
+                                  </span>
+                                )}
                                 <span className="text-slate-300" aria-hidden="true">
                                   ·
                                 </span>
@@ -2006,7 +2064,17 @@ export function OrderTrackingView({
         </div>
 
         {/* MODAL: Stage Handover Confirmation (Logs Exact Timestamp, Actor, Note & Handover Photo) */}
-        {pendingTransition && (
+        {pendingTransition && (() => {
+          const modalDoneQty = getSubOrderDoneQty(pendingTransition.sub);
+          const modalRemainingQty = getSubOrderRemainingQty(pendingTransition.sub);
+          const showQtyInput = pendingTransition.requiresPhoto && modalRemainingQty > 1;
+          const parsedQty = parseInt(handoverQtyInput.trim(), 10);
+          const isQtyValid =
+            !showQtyInput ||
+            (Number.isFinite(parsedQty) && parsedQty >= 1 && parsedQty <= modalRemainingQty);
+          const isPartialQty = showQtyInput && isQtyValid && parsedQty < modalRemainingQty;
+
+          return (
           <div
             className="fixed inset-0 z-50 bg-[#0F172A]/65 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setPendingTransition(null)}
@@ -2025,7 +2093,11 @@ export function OrderTrackingView({
                     <span className="font-mono font-bold text-[#EA580C]">
                       {pendingTransition.sub.subOrderCode}
                     </span>{' '}
-                    · {pendingTransition.sub.itemName} ({pendingTransition.sub.quantity} units)
+                    · {pendingTransition.sub.itemName} (
+                    {modalDoneQty > 0
+                      ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalRemainingQty} left`
+                      : `${pendingTransition.sub.quantity} units`}
+                    )
                   </p>
                 </div>
                 <button
@@ -2078,6 +2150,47 @@ export function OrderTrackingView({
                       <p className="text-[#334155]">
                         <span className="font-bold text-[#1E293B]">Fabric:</span>{' '}
                         {buildFabricSummary(pendingTransition.sub)}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Minimal Pre-Filled Quantity Input (only when remaining > 1; zero typing needed for full qty) */}
+                {showQtyInput && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="handover-qty-input"
+                        className="text-[11px] font-bold text-[#334155]"
+                      >
+                        {pendingTransition.nextStage === 'Delivered'
+                          ? 'QTY DELIVERED NOW'
+                          : 'QTY DONE NOW'}
+                      </label>
+                      <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums">
+                        {modalDoneQty > 0
+                          ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalRemainingQty} left`
+                          : `${modalRemainingQty} remaining`}
+                      </span>
+                    </div>
+                    <input
+                      id="handover-qty-input"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={modalRemainingQty}
+                      step={1}
+                      value={handoverQtyInput}
+                      onChange={(e) => setHandoverQtyInput(e.target.value)}
+                      className={`w-full h-11 px-3.5 rounded-lg border bg-slate-50/85 text-sm font-mono font-bold text-[#0F172A] focus:outline-none focus:bg-white focus:ring-2 tabular-nums ${
+                        isQtyValid
+                          ? 'border-slate-300 focus:border-[#EA580C] focus:ring-[#EA580C]/15'
+                          : 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
+                      }`}
+                    />
+                    {!isQtyValid && (
+                      <p className="text-xs font-medium text-[#DC2626] mt-1">
+                        Enter a quantity between 1 and {modalRemainingQty}.
                       </p>
                     )}
                   </div>
@@ -2200,22 +2313,26 @@ export function OrderTrackingView({
                   type="submit"
                   disabled={
                     handoverPhotoBusy ||
+                    !isQtyValid ||
                     (pendingTransition.requiresPhoto && !handoverPhoto.trim())
                   }
                   className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
                 >
                   {!pendingTransition.requiresPhoto
                     ? 'Confirm Accept'
-                    : pendingTransition.nextStage === 'Delivered'
-                      ? 'Confirm Dispatch'
-                      : pendingTransition.nextStage === 'Completed'
-                        ? 'Confirm Complete'
-                        : 'Confirm Forward'}
+                    : isPartialQty
+                      ? `Save ${modalDoneQty + parsedQty}/${pendingTransition.sub.quantity} Done`
+                      : pendingTransition.nextStage === 'Delivered'
+                        ? 'Confirm Dispatch'
+                        : pendingTransition.nextStage === 'Completed'
+                          ? 'Confirm Complete'
+                          : 'Confirm Forward'}
                 </button>
               </div>
             </form>
           </div>
-        )}
+          );
+        })()}
 
         {/* MODAL: Full-Size Photo Lightbox Preview (Reference & Handover Photos) */}
         {photoLightbox && (
@@ -2651,12 +2768,22 @@ export function OrderTrackingView({
           </div>
         ) : (
           filteredOrders.map((order) => {
-            const subs = subOrders.filter((s) => s.orderId === order.id);
-            const delayedSubs = subs
+            const subs = subsByOrderId.get(order.id) || [];
+            const tabSubs = getSubsForOrderTab(subs, activeTab);
+            const displaySubs = tabSubs.length > 0 ? tabSubs : subs;
+            const isPartialOrderBucket =
+              subs.length > 0 && tabSubs.length > 0 && tabSubs.length < subs.length;
+            const delayedSubs = (activeTab === 'Active' ? displaySubs : subs)
               .map((s) => workload.agingBySubId.get(s.id))
               .filter((info): info is NonNullable<typeof info> => Boolean(info?.isDelayed))
               .sort((a, b) => b.elapsedMs - a.elapsedMs);
             const longestDelayed = delayedSubs[0];
+            const openOrderFromTab = () => {
+              setSelectedOrderId(order.id);
+              if (isPartialOrderBucket && tabSubs[0]) {
+                setHighlightedSubId(tabSubs[0].id);
+              }
+            };
 
             return (
               <div
@@ -2670,7 +2797,7 @@ export function OrderTrackingView({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={() => setSelectedOrderId(order.id)}
+                    onClick={openOrderFromTab}
                     className="flex-1 text-left min-w-0 cursor-pointer"
                   >
                     <div className="flex flex-wrap items-center gap-2">
@@ -2687,11 +2814,23 @@ export function OrderTrackingView({
                         <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
                         Target: {order.targetDate}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md font-bold bg-orange-50/90 border border-orange-200/80 text-[#C2410C] whitespace-nowrap">
-                        {order.status}
+                      <span
+                        className={`px-2 py-0.5 rounded-md font-bold whitespace-nowrap ${
+                          activeTab === 'Completed'
+                            ? 'bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]'
+                            : activeTab === 'Delivered'
+                              ? 'bg-[#131C26] text-white'
+                              : 'bg-orange-50/90 border border-orange-200/80 text-[#C2410C]'
+                        }`}
+                      >
+                        {isPartialOrderBucket
+                          ? `${tabSubs.length}/${subs.length} ${activeTab}`
+                          : activeTab}
                       </span>
                       <span className="px-2 py-0.5 rounded-md font-bold bg-slate-100 text-[#334155] font-mono tabular-nums whitespace-nowrap">
-                        {subs.length} item{subs.length === 1 ? '' : 's'}
+                        {isPartialOrderBucket
+                          ? `${tabSubs.length} of ${subs.length} items`
+                          : `${subs.length} item${subs.length === 1 ? '' : 's'}`}
                       </span>
                       {longestDelayed && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2F2]/90 border border-[#FECACA] text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
@@ -2703,13 +2842,14 @@ export function OrderTrackingView({
                       )}
                     </div>
 
-                    {subs.length > 0 && (
+                    {displaySubs.length > 0 && (
                       <p className="text-xs text-[#475569] mt-2 truncate">
-                        {subs
-                          .map(
-                            (s) =>
-                              `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${s.stage})`
-                          )
+                        {displaySubs
+                          .map((s) => {
+                            const doneQty = getSubOrderDoneQty(s);
+                            const progressLabel = doneQty > 0 ? ` · ${doneQty}/${s.quantity}` : '';
+                            return `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${s.stage}${progressLabel})`;
+                          })
                           .join(' · ')}
                       </p>
                     )}

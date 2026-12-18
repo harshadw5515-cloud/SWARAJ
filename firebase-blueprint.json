@@ -476,6 +476,10 @@
           "type": "string",
           "enum": ["Awaiting", "Assembly", "Polish", "Cushion", "Completed", "Delivered"]
         },
+        "stageDoneQty": {
+          "type": "integer",
+          "description": "Units completed so far at the current stage for partial batch handovers (0 to quantity - 1)."
+        },
         "history": {
           "type": "array"
         },
