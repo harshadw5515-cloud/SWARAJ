@@ -11,6 +11,7 @@ import {
 import {
   FACTORY_ACCOUNTS,
   formatExactDateTime,
+  getSubOrderStageCounts,
   type SubOrderItem,
   type SubOrderStage,
   type TimelineEvent,
@@ -45,6 +46,16 @@ export function isCurrentStageAccepted(
     subOrder.stage === 'Delivered'
   ) {
     return true;
+  }
+
+  if (subOrder.stageCounts) {
+    const counts = getSubOrderStageCounts(subOrder, events);
+    if (subOrder.stage === 'Polish') {
+      return counts.Polish > 0;
+    }
+    if (subOrder.stage === 'Cushion') {
+      return counts.Cushion > 0;
+    }
   }
 
   const hasAcceptedEvent = events.some(

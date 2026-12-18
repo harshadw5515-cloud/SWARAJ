@@ -480,6 +480,10 @@
           "type": "integer",
           "description": "Units completed so far at the current stage for partial batch handovers (0 to quantity - 1)."
         },
+        "stageCounts": {
+          "type": "object",
+          "description": "Per-stage unit distribution across Awaiting, Assembly, PolishPending, Polish, CushionPending, Cushion, Completed, and Delivered."
+        },
         "history": {
           "type": "array"
         },

@@ -68,6 +68,21 @@ service cloud.firestore {
         || (fromStage == 'Completed' && (toStage == 'Completed' || toStage == 'Delivered'));
     }
 
+    function isValidStageCounts(counts, qty) {
+      return counts is map
+        && counts.keys().hasAll(['Awaiting', 'Assembly', 'PolishPending', 'Polish', 'CushionPending', 'Cushion', 'Completed', 'Delivered'])
+        && counts.keys().hasOnly(['Awaiting', 'Assembly', 'PolishPending', 'Polish', 'CushionPending', 'Cushion', 'Completed', 'Delivered'])
+        && counts.Awaiting is int && counts.Awaiting >= 0 && counts.Awaiting <= qty
+        && counts.Assembly is int && counts.Assembly >= 0 && counts.Assembly <= qty
+        && counts.PolishPending is int && counts.PolishPending >= 0 && counts.PolishPending <= qty
+        && counts.Polish is int && counts.Polish >= 0 && counts.Polish <= qty
+        && counts.CushionPending is int && counts.CushionPending >= 0 && counts.CushionPending <= qty
+        && counts.Cushion is int && counts.Cushion >= 0 && counts.Cushion <= qty
+        && counts.Completed is int && counts.Completed >= 0 && counts.Completed <= qty
+        && counts.Delivered is int && counts.Delivered >= 0 && counts.Delivered <= qty
+        && (counts.Awaiting + counts.Assembly + counts.PolishPending + counts.Polish + counts.CushionPending + counts.Cushion + counts.Completed + counts.Delivered) == qty;
+    }
+
     // --- Validation Blueprints (Anti-Update-Gap) ---
 
     function isValidWorkspace(data, workspaceId) {
@@ -192,7 +207,7 @@ service cloud.firestore {
 
     function isValidSubOrder(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'itemName', 'quantity', 'stage', 'history', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'productId', 'itemName', 'size', 'woodType', 'quantity', 'stage', 'stageDoneQty', 'history', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'orderId', 'orderNo', 'customerName', 'subOrderCode', 'productId', 'itemName', 'size', 'woodType', 'quantity', 'stage', 'stageDoneQty', 'stageCounts', 'history', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.orderId)
         && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
@@ -205,6 +220,7 @@ service cloud.firestore {
         && data.quantity is int && data.quantity >= 1 && data.quantity <= 100000
         && data.stage is string && data.stage in ['Awaiting', 'Assembly', 'Polish', 'Cushion', 'Completed', 'Delivered']
         && (!('stageDoneQty' in data) || (data.stageDoneQty is int && data.stageDoneQty >= 0 && data.stageDoneQty < data.quantity))
+        && (!('stageCounts' in data) || isValidStageCounts(data.stageCounts, data.quantity))
         && isValidHistoryList(data.history)
         && (!('polishSpec' in data) || (data.polishSpec is string && data.polishSpec.size() <= 200))
         && (!('cushionSpec' in data) || (data.cushionSpec is string && data.cushionSpec.size() <= 200))
@@ -569,11 +585,11 @@ service cloud.firestore {
             (
               existing().stage != 'Delivered' &&
               isValidStageTransition(existing().stage, incoming().stage) &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'stageDoneQty', 'history', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'stageDoneQty', 'stageCounts', 'history', 'updatedAt'])
             ) ||
             (
               existing().stage != 'Delivered' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['productId', 'itemName', 'size', 'woodType', 'quantity', 'stageDoneQty', 'subOrderCode', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['productId', 'itemName', 'size', 'woodType', 'quantity', 'stageDoneQty', 'stageCounts', 'subOrderCode', 'polishSpec', 'cushionSpec', 'fabricBody', 'fabricSeat', 'fabricPillow', 'fabricLoad', 'specialNote', 'referencePhoto', 'updatedAt'])
             )
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(subOrderId) && isMainWorkspace(workspaceId);

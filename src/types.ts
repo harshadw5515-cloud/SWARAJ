@@ -182,6 +182,18 @@ export type SubOrderStage =
   | 'Completed'
   | 'Delivered';
 
+export type SubOrderBatchBucket =
+  | 'Awaiting'
+  | 'Assembly'
+  | 'PolishPending'
+  | 'Polish'
+  | 'CushionPending'
+  | 'Cushion'
+  | 'Completed'
+  | 'Delivered';
+
+export type SubOrderStageCounts = Record<SubOrderBatchBucket, number>;
+
 export interface SubOrderItem {
   id: string;
   workspaceId: string;
@@ -196,6 +208,7 @@ export interface SubOrderItem {
   quantity: number;
   stage: SubOrderStage;
   stageDoneQty?: number;
+  stageCounts?: SubOrderStageCounts;
   history: string[];
   polishSpec: string;
   cushionSpec: string;
@@ -395,6 +408,178 @@ export function isPhotoRequiredForTransition(
   return true;
 }
 
+export function createEmptyStageCounts(): SubOrderStageCounts {
+  return {
+    Awaiting: 0,
+    Assembly: 0,
+    PolishPending: 0,
+    Polish: 0,
+    CushionPending: 0,
+    Cushion: 0,
+    Completed: 0,
+    Delivered: 0,
+  };
+}
+
+export function getSubOrderStageCounts(
+  sub: Pick<SubOrderItem, 'quantity' | 'stage' | 'stageDoneQty' | 'stageCounts' | 'history'>,
+  events?: Pick<TimelineEvent, 'stage' | 'eventTitle'>[]
+): SubOrderStageCounts {
+  const totalQty = Math.max(1, Math.floor(sub.quantity || 1));
+  if (sub.stageCounts) {
+    const c = sub.stageCounts;
+    const normalized: SubOrderStageCounts = {
+      Awaiting: Math.max(0, Math.floor(c.Awaiting || 0)),
+      Assembly: Math.max(0, Math.floor(c.Assembly || 0)),
+      PolishPending: Math.max(0, Math.floor(c.PolishPending || 0)),
+      Polish: Math.max(0, Math.floor(c.Polish || 0)),
+      CushionPending: Math.max(0, Math.floor(c.CushionPending || 0)),
+      Cushion: Math.max(0, Math.floor(c.Cushion || 0)),
+      Completed: Math.max(0, Math.floor(c.Completed || 0)),
+      Delivered: Math.max(0, Math.floor(c.Delivered || 0)),
+    };
+    const sum =
+      normalized.Awaiting +
+      normalized.Assembly +
+      normalized.PolishPending +
+      normalized.Polish +
+      normalized.CushionPending +
+      normalized.Cushion +
+      normalized.Completed +
+      normalized.Delivered;
+    if (sum === totalQty) {
+      return normalized;
+    }
+  }
+
+  // Backward-compatible derivation for docs without explicit stageCounts
+  const counts = createEmptyStageCounts();
+  const rawDone =
+    typeof sub.stageDoneQty === 'number' && Number.isFinite(sub.stageDoneQty)
+      ? Math.floor(sub.stageDoneQty)
+      : 0;
+  const done = Math.max(0, Math.min(totalQty - 1, rawDone));
+  const left = totalQty - done;
+
+  switch (sub.stage) {
+    case 'Awaiting':
+      counts.Awaiting = totalQty;
+      break;
+    case 'Assembly':
+      counts.Assembly = left;
+      counts.PolishPending = done;
+      break;
+    case 'Polish': {
+      const acceptedByEvent = Boolean(
+        events?.some(
+          (ev) =>
+            ev.stage === 'Polish' &&
+            ev.eventTitle.trim().toLowerCase().startsWith('accepted')
+        )
+      );
+      const acceptedByHistory = sub.history.some((h) =>
+        h.toLowerCase().includes('accepted into polish')
+      );
+      if (done === 0 && !acceptedByEvent && !acceptedByHistory) {
+        counts.PolishPending = totalQty;
+      } else {
+        counts.Polish = left;
+        if (done > 0) {
+          const toCushion =
+            events?.some(
+              (ev) =>
+                ev.eventTitle.toLowerCase().includes('forwarded to cushion')
+            ) || sub.history.some((h) => h.toLowerCase().includes('forwarded to cushion'));
+          if (toCushion) counts.CushionPending = done;
+          else counts.Completed = done;
+        }
+      }
+      break;
+    }
+    case 'Cushion': {
+      const acceptedByEvent = Boolean(
+        events?.some(
+          (ev) =>
+            ev.stage === 'Cushion' &&
+            ev.eventTitle.trim().toLowerCase().startsWith('accepted')
+        )
+      );
+      const acceptedByHistory = sub.history.some((h) =>
+        h.toLowerCase().includes('accepted into cushion')
+      );
+      if (done === 0 && !acceptedByEvent && !acceptedByHistory) {
+        counts.CushionPending = totalQty;
+      } else {
+        counts.Cushion = left;
+        counts.Completed = done;
+      }
+      break;
+    }
+    case 'Completed':
+      counts.Completed = left;
+      counts.Delivered = done;
+      break;
+    case 'Delivered':
+    default:
+      counts.Delivered = totalQty;
+      break;
+  }
+
+  return counts;
+}
+
+export function deriveStageFromCounts(counts: SubOrderStageCounts): {
+  stage: SubOrderStage;
+  stageDoneQty: number;
+} {
+  const totalQty =
+    counts.Awaiting +
+    counts.Assembly +
+    counts.PolishPending +
+    counts.Polish +
+    counts.CushionPending +
+    counts.Cushion +
+    counts.Completed +
+    counts.Delivered;
+
+  if (counts.Awaiting > 0) {
+    return {
+      stage: 'Awaiting',
+      stageDoneQty: Math.max(0, totalQty - counts.Awaiting),
+    };
+  }
+  if (counts.Assembly > 0) {
+    return {
+      stage: 'Assembly',
+      stageDoneQty: Math.max(0, totalQty - counts.Assembly),
+    };
+  }
+  if (counts.PolishPending > 0 || counts.Polish > 0) {
+    const downstream =
+      counts.CushionPending + counts.Cushion + counts.Completed + counts.Delivered;
+    return {
+      stage: 'Polish',
+      stageDoneQty: downstream,
+    };
+  }
+  if (counts.CushionPending > 0 || counts.Cushion > 0) {
+    return {
+      stage: 'Cushion',
+      stageDoneQty: counts.Completed + counts.Delivered,
+    };
+  }
+  if (counts.Completed > 0) {
+    return {
+      stage: 'Completed',
+      stageDoneQty: counts.Delivered,
+    };
+  }
+  return {
+    stage: 'Delivered',
+    stageDoneQty: 0,
+  };
+}
+
 export function getSubOrderDoneQty(sub: Pick<SubOrderItem, 'quantity' | 'stageDoneQty'>): number {
   const qty = Math.max(1, Math.floor(sub.quantity || 1));
   const raw =
@@ -417,11 +602,26 @@ export function getSubOrderStatusBucket(stage: SubOrderStage): OrderStatus {
   return 'Active';
 }
 
+export function doesSubOrderMatchTab(sub: SubOrderItem, tab: OrderStatus): boolean {
+  const counts = getSubOrderStageCounts(sub);
+  if (tab === 'Completed') return counts.Completed > 0;
+  if (tab === 'Delivered') return counts.Delivered > 0;
+  return (
+    counts.Awaiting +
+      counts.Assembly +
+      counts.PolishPending +
+      counts.Polish +
+      counts.CushionPending +
+      counts.Cushion >
+    0
+  );
+}
+
 export function getSubsForOrderTab(
   orderSubs: SubOrderItem[],
   tab: OrderStatus
 ): SubOrderItem[] {
-  return orderSubs.filter((s) => getSubOrderStatusBucket(s.stage) === tab);
+  return orderSubs.filter((s) => doesSubOrderMatchTab(s, tab));
 }
 
 export function doesOrderMatchStatusTab(
@@ -430,7 +630,7 @@ export function doesOrderMatchStatusTab(
   tab: OrderStatus
 ): boolean {
   if (orderSubs.length === 0) return order.status === tab;
-  return orderSubs.some((s) => getSubOrderStatusBucket(s.stage) === tab);
+  return orderSubs.some((s) => doesSubOrderMatchTab(s, tab));
 }
 
 export function formatTodayDate(d: Date = new Date()): string {

@@ -58,6 +58,7 @@ import {
   formatTodayDate,
   getSubOrderDoneQty,
   getSubOrderRemainingQty,
+  getSubOrderStageCounts,
   getSubOrderStatusBucket,
   getSubsForOrderTab,
   hasActiveFabricSpec,
@@ -67,6 +68,7 @@ import {
   type FactorySession,
   type OrderItem,
   type OrderStatus,
+  type SubOrderBatchBucket,
   type SubOrderItem,
   type SubOrderStage,
   type TimelineEvent,
@@ -629,9 +631,13 @@ export function OrderTrackingView({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingTransition, setPendingTransition] = useState<{
     sub: SubOrderItem;
+    fromStage: SubOrderStage;
+    fromBucket: SubOrderBatchBucket;
     nextStage: SubOrderStage;
     eventTitle: string;
     requiresPhoto: boolean;
+    maxQty: number;
+    isSplitBatch: boolean;
   } | null>(null);
   const [handoverNote, setHandoverNote] = useState('');
   const [handoverQtyInput, setHandoverQtyInput] = useState('1');
@@ -1073,22 +1079,35 @@ export function OrderTrackingView({
 
   const handleRequestStageAction = (
     sub: SubOrderItem,
+    fromStage: SubOrderStage,
+    fromBucket: SubOrderBatchBucket,
     nextStage: SubOrderStage,
-    eventTitle: string
+    eventTitle: string,
+    availableQty: number,
+    isSplitBatch: boolean
   ) => {
-    if (!canAdvanceSubOrderStage(session.role, sub.stage, nextStage)) {
+    if (!canAdvanceSubOrderStage(session.role, fromStage, nextStage)) {
       onDenied(
-        `Access Denied: ${session.role} cannot move "${sub.subOrderCode}" from ${sub.stage} to ${nextStage}.`
+        `Access Denied: ${session.role} cannot move "${sub.subOrderCode}" from ${fromStage} to ${nextStage}.`
       );
       return;
     }
-    const requiresPhoto = isPhotoRequiredForTransition(sub.stage, nextStage);
-    const remainingQty = getSubOrderRemainingQty(sub);
+    const requiresPhoto = isPhotoRequiredForTransition(fromStage, nextStage);
+    const safeAvailable = Math.max(1, Math.floor(availableQty || 1));
     setHandoverNote('');
-    setHandoverQtyInput(String(remainingQty));
+    setHandoverQtyInput(String(safeAvailable));
     setHandoverPhoto('');
     setHandoverPhotoError('');
-    setPendingTransition({ sub, nextStage, eventTitle, requiresPhoto });
+    setPendingTransition({
+      sub,
+      fromStage,
+      fromBucket,
+      nextStage,
+      eventTitle,
+      requiresPhoto,
+      maxQty: safeAvailable,
+      isSplitBatch,
+    });
 
     // Open device camera directly on every forward, completion, and dispatch action
     if (requiresPhoto) {
@@ -1116,28 +1135,29 @@ export function OrderTrackingView({
   const handleConfirmStageTransition = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingTransition) return;
-    const { sub, nextStage, eventTitle } = pendingTransition;
-    const requiresPhoto = isPhotoRequiredForTransition(sub.stage, nextStage);
+    const { sub, fromStage, fromBucket, nextStage, eventTitle, maxQty } = pendingTransition;
+    const requiresPhoto = isPhotoRequiredForTransition(fromStage, nextStage);
 
-    if (!canAdvanceSubOrderStage(session.role, sub.stage, nextStage)) {
+    if (!canAdvanceSubOrderStage(session.role, fromStage, nextStage)) {
       setPendingTransition(null);
       onDenied(
-        `Access Denied: ${session.role} cannot move "${sub.subOrderCode}" from ${sub.stage} to ${nextStage}.`
+        `Access Denied: ${session.role} cannot move "${sub.subOrderCode}" from ${fromStage} to ${nextStage}.`
       );
       return;
     }
 
-    const remainingQty = getSubOrderRemainingQty(sub);
+    const isPendingAcceptAction =
+      fromBucket === 'PolishPending' || fromBucket === 'CushionPending';
+    const allowQtyInput = maxQty > 1 && (requiresPhoto || isPendingAcceptAction);
     const parsedQty = parseInt(handoverQtyInput.trim(), 10);
-    if (requiresPhoto && remainingQty > 1) {
-      if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > remainingQty) {
+    if (allowQtyInput) {
+      if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > maxQty) {
         return;
       }
     }
-    const unitsToCompleteNow =
-      requiresPhoto && remainingQty > 1
-        ? Math.max(1, Math.min(remainingQty, parsedQty))
-        : remainingQty;
+    const unitsToCompleteNow = allowQtyInput
+      ? Math.max(1, Math.min(maxQty, parsedQty))
+      : maxQty;
 
     if (requiresPhoto && !handoverPhoto.trim()) {
       setHandoverPhotoError(
@@ -1171,9 +1191,18 @@ export function OrderTrackingView({
         formatExactDateTime(now),
         noteToSave,
         photoToSave,
-        unitsToCompleteNow
+        unitsToCompleteNow,
+        {
+          fromStage,
+          fromBucket,
+          events: timelineEventsBySubId.get(sub.id) || [],
+        }
       );
-      if (result.isPartial) {
+      if (isPendingAcceptAction) {
+        onSuccess(
+          `${sub.subOrderCode} · Accepted ${result.movedQty} unit${result.movedQty === 1 ? '' : 's'} into ${nextStage}.`
+        );
+      } else if (result.isPartial) {
         onSuccess(
           `${sub.subOrderCode} · ${result.doneQty} / ${result.totalQty} Done (${result.totalQty - result.doneQty} Left).`
         );
@@ -1554,6 +1583,69 @@ export function OrderTrackingView({
                   const hasExtraDetails = Boolean(sub.referencePhoto || sub.specialNote);
                   const subEvents = timelineEventsBySubId.get(sub.id) || [];
                   const stageAccepted = isCurrentStageAccepted(sub, subEvents);
+                  const counts = getSubOrderStageCounts(sub, subEvents);
+                  const activeBatchPills: {
+                    key: SubOrderBatchBucket;
+                    label: string;
+                    colorClass: string;
+                  }[] = [];
+                  if (counts.Awaiting > 0) {
+                    activeBatchPills.push({
+                      key: 'Awaiting',
+                      label: `Awaiting · ${counts.Awaiting}`,
+                      colorClass: STAGE_COLORS.Awaiting,
+                    });
+                  }
+                  if (counts.Assembly > 0) {
+                    activeBatchPills.push({
+                      key: 'Assembly',
+                      label: `Assembly · ${counts.Assembly}`,
+                      colorClass: STAGE_COLORS.Assembly,
+                    });
+                  }
+                  if (counts.PolishPending > 0) {
+                    activeBatchPills.push({
+                      key: 'PolishPending',
+                      label: `Polish · ${counts.PolishPending} Awaiting Accept`,
+                      colorClass: STAGE_COLORS.Polish,
+                    });
+                  }
+                  if (counts.Polish > 0) {
+                    activeBatchPills.push({
+                      key: 'Polish',
+                      label: `Polish · ${counts.Polish}`,
+                      colorClass: STAGE_COLORS.Polish,
+                    });
+                  }
+                  if (counts.CushionPending > 0) {
+                    activeBatchPills.push({
+                      key: 'CushionPending',
+                      label: `Cushion · ${counts.CushionPending} Awaiting Accept`,
+                      colorClass: STAGE_COLORS.Cushion,
+                    });
+                  }
+                  if (counts.Cushion > 0) {
+                    activeBatchPills.push({
+                      key: 'Cushion',
+                      label: `Cushion · ${counts.Cushion}`,
+                      colorClass: STAGE_COLORS.Cushion,
+                    });
+                  }
+                  if (counts.Completed > 0) {
+                    activeBatchPills.push({
+                      key: 'Completed',
+                      label: `Completed · ${counts.Completed}`,
+                      colorClass: STAGE_COLORS.Completed,
+                    });
+                  }
+                  if (counts.Delivered > 0) {
+                    activeBatchPills.push({
+                      key: 'Delivered',
+                      label: `Delivered · ${counts.Delivered}`,
+                      colorClass: STAGE_COLORS.Delivered,
+                    });
+                  }
+                  const isSplitBatch = activeBatchPills.length > 1;
                   const isHighlighted = highlightedSubId === sub.id;
                   const aging = workload.agingBySubId.get(sub.id);
                   const loggedCount =
@@ -1623,15 +1715,26 @@ export function OrderTrackingView({
                                 <span className="text-slate-300" aria-hidden="true">
                                   ·
                                 </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${STAGE_COLORS[sub.stage]}`}
-                                >
-                                  {sub.stage}
-                                  {(sub.stage === 'Polish' || sub.stage === 'Cushion') &&
-                                  !stageAccepted
-                                    ? ' · Awaiting Accept'
-                                    : ''}
-                                </span>
+                                {!isSplitBatch ? (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${STAGE_COLORS[sub.stage]}`}
+                                  >
+                                    {sub.stage}
+                                    {(sub.stage === 'Polish' || sub.stage === 'Cushion') &&
+                                    !stageAccepted
+                                      ? ' · Awaiting Accept'
+                                      : ''}
+                                  </span>
+                                ) : (
+                                  activeBatchPills.map((pill) => (
+                                    <span
+                                      key={pill.key}
+                                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono tabular-nums whitespace-nowrap ${pill.colorClass}`}
+                                    >
+                                      {pill.label}
+                                    </span>
+                                  ))
+                                )}
                                 {aging &&
                                   (aging.isDelayed ? (
                                     <span className="inline-flex items-center gap-1 text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
@@ -1816,142 +1919,436 @@ export function OrderTrackingView({
                           </div>
                         )}
 
-                        {/* Quick Stage Workflow Action Bar (Always accessible on main card) */}
+                        {/* Quick Stage Workflow Action Bar (Always accessible on main card; exposes per-batch actions when split) */}
                         <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                          {sub.stage === 'Awaiting' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleRequestStageAction(
-                                  sub,
-                                  'Assembly',
-                                  'Accepted into Production'
-                                )
+                          {(() => {
+                            if (!isSplitBatch) {
+                              if (sub.stage === 'Awaiting') {
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Awaiting',
+                                        'Awaiting',
+                                        'Assembly',
+                                        'Accepted into Production',
+                                        counts.Awaiting,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept Order
+                                  </button>
+                                );
                               }
-                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
-                              Accept Order
-                            </button>
-                          )}
-
-                          {sub.stage === 'Assembly' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleRequestStageAction(sub, 'Polish', 'Forwarded to Polish')
+                              if (sub.stage === 'Assembly') {
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Assembly',
+                                        'Assembly',
+                                        'Polish',
+                                        'Forwarded to Polish',
+                                        counts.Assembly,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Forward to Polish
+                                    <ArrowRight className="w-4 h-4 shrink-0" />
+                                  </button>
+                                );
                               }
-                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                            >
-                              <Camera className="w-4 h-4 shrink-0" />
-                              Forward to Polish
-                              <ArrowRight className="w-4 h-4 shrink-0" />
-                            </button>
-                          )}
-
-                          {sub.stage === 'Polish' &&
-                            (!stageAccepted ? (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleRequestStageAction(sub, 'Polish', 'Accepted into Polish')
-                                }
-                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                              >
-                                <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
-                                Accept in Polish
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    handleRequestStageAction(
-                                      sub,
-                                      'Cushion',
-                                      'Forwarded to Cushion'
-                                    )
-                                  }
-                                  className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                                >
-                                  <Camera className="w-4 h-4 shrink-0" />
-                                  Forward to Cushion
-                                  <ArrowRight className="w-4 h-4 shrink-0" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    handleRequestStageAction(
-                                      sub,
-                                      'Completed',
-                                      'Polish Completed · Ready for Dispatch'
-                                    )
-                                  }
-                                  className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                                >
-                                  <Camera className="w-4 h-4 shrink-0" />
-                                  Complete
-                                </button>
-                              </>
-                            ))}
-
-                          {sub.stage === 'Cushion' &&
-                            (!stageAccepted ? (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleRequestStageAction(sub, 'Cushion', 'Accepted into Cushion')
-                                }
-                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                              >
-                                <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
-                                Accept in Cushion
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleRequestStageAction(
-                                    sub,
-                                    'Completed',
-                                    'Ready for Dispatch'
-                                  )
-                                }
-                                className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                              >
-                                <Camera className="w-4 h-4 shrink-0" />
-                                Complete
-                              </button>
-                            ))}
-
-                          {sub.stage === 'Completed' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleRequestStageAction(sub, 'Delivered', 'Dispatched')
+                              if (sub.stage === 'Polish') {
+                                return !stageAccepted ? (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Polish',
+                                        'PolishPending',
+                                        'Polish',
+                                        'Accepted into Polish',
+                                        counts.PolishPending || sub.quantity,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept into Polish
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        handleRequestStageAction(
+                                          sub,
+                                          'Polish',
+                                          'Polish',
+                                          'Cushion',
+                                          'Forwarded to Cushion',
+                                          counts.Polish,
+                                          false
+                                        )
+                                      }
+                                      className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                    >
+                                      <Camera className="w-4 h-4 shrink-0" />
+                                      Forward to Cushion
+                                      <ArrowRight className="w-4 h-4 shrink-0" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        handleRequestStageAction(
+                                          sub,
+                                          'Polish',
+                                          'Polish',
+                                          'Completed',
+                                          'Polish Completed · Ready for Dispatch',
+                                          counts.Polish,
+                                          false
+                                        )
+                                      }
+                                      className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                    >
+                                      <Camera className="w-4 h-4 shrink-0" />
+                                      Complete
+                                    </button>
+                                  </>
+                                );
                               }
-                              className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                            >
-                              <Camera className="w-4 h-4 text-[#F4B476] shrink-0" />
-                              <Truck className="w-4 h-4 text-[#F4B476] shrink-0" />
-                              Mark as Delivered
-                            </button>
-                          )}
+                              if (sub.stage === 'Cushion') {
+                                return !stageAccepted ? (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Cushion',
+                                        'CushionPending',
+                                        'Cushion',
+                                        'Accepted into Cushion',
+                                        counts.CushionPending || sub.quantity,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept in Cushion
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Cushion',
+                                        'Cushion',
+                                        'Completed',
+                                        'Ready for Dispatch',
+                                        counts.Cushion,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Complete
+                                  </button>
+                                );
+                              }
+                              if (sub.stage === 'Completed') {
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Completed',
+                                        'Completed',
+                                        'Delivered',
+                                        'Dispatched',
+                                        counts.Completed,
+                                        false
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    <Truck className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Mark as Delivered
+                                  </button>
+                                );
+                              }
+                              return (
+                                <div className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                  Delivered &amp; Dispatched
+                                </div>
+                              );
+                            }
 
-                          {sub.stage === 'Delivered' && (
-                            <div className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap">
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              Delivered &amp; Dispatched
-                            </div>
-                          )}
+                            // Split-batch multi-stage action bar: expose all active batch actions with current role's actions ordered first
+                            const batchActions: {
+                              key: string;
+                              allowed: boolean;
+                              render: () => React.ReactNode;
+                            }[] = [];
+
+                            if (counts.PolishPending > 0) {
+                              batchActions.push({
+                                key: 'accept-polish',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Polish', 'Polish'),
+                                render: () => (
+                                  <button
+                                    key="accept-polish"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Polish',
+                                        'PolishPending',
+                                        'Polish',
+                                        'Accepted into Polish',
+                                        counts.PolishPending,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept into Polish ({counts.PolishPending})
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.Polish > 0) {
+                              batchActions.push({
+                                key: 'polish-to-cushion',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Polish', 'Cushion'),
+                                render: () => (
+                                  <button
+                                    key="polish-to-cushion"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Polish',
+                                        'Polish',
+                                        'Cushion',
+                                        'Forwarded to Cushion',
+                                        counts.Polish,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Forward to Cushion ({counts.Polish})
+                                    <ArrowRight className="w-4 h-4 shrink-0" />
+                                  </button>
+                                ),
+                              });
+                              batchActions.push({
+                                key: 'polish-complete',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Polish', 'Completed'),
+                                render: () => (
+                                  <button
+                                    key="polish-complete"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Polish',
+                                        'Polish',
+                                        'Completed',
+                                        'Polish Completed · Ready for Dispatch',
+                                        counts.Polish,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Complete ({counts.Polish})
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.CushionPending > 0) {
+                              batchActions.push({
+                                key: 'accept-cushion',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Cushion', 'Cushion'),
+                                render: () => (
+                                  <button
+                                    key="accept-cushion"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Cushion',
+                                        'CushionPending',
+                                        'Cushion',
+                                        'Accepted into Cushion',
+                                        counts.CushionPending,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept in Cushion ({counts.CushionPending})
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.Cushion > 0) {
+                              batchActions.push({
+                                key: 'cushion-complete',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Cushion', 'Completed'),
+                                render: () => (
+                                  <button
+                                    key="cushion-complete"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Cushion',
+                                        'Cushion',
+                                        'Completed',
+                                        'Ready for Dispatch',
+                                        counts.Cushion,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Complete ({counts.Cushion})
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.Completed > 0) {
+                              batchActions.push({
+                                key: 'deliver-completed',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Completed', 'Delivered'),
+                                render: () => (
+                                  <button
+                                    key="deliver-completed"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Completed',
+                                        'Completed',
+                                        'Delivered',
+                                        'Dispatched',
+                                        counts.Completed,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    <Truck className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Mark as Delivered ({counts.Completed})
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.Assembly > 0) {
+                              batchActions.push({
+                                key: 'assembly-to-polish',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Assembly', 'Polish'),
+                                render: () => (
+                                  <button
+                                    key="assembly-to-polish"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Assembly',
+                                        'Assembly',
+                                        'Polish',
+                                        'Forwarded to Polish',
+                                        counts.Assembly,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Camera className="w-4 h-4 shrink-0" />
+                                    Forward to Polish ({counts.Assembly} Left)
+                                    <ArrowRight className="w-4 h-4 shrink-0" />
+                                  </button>
+                                ),
+                              });
+                            }
+                            if (counts.Awaiting > 0) {
+                              batchActions.push({
+                                key: 'accept-awaiting',
+                                allowed: canAdvanceSubOrderStage(session.role, 'Awaiting', 'Assembly'),
+                                render: () => (
+                                  <button
+                                    key="accept-awaiting"
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleRequestStageAction(
+                                        sub,
+                                        'Awaiting',
+                                        'Awaiting',
+                                        'Assembly',
+                                        'Accepted into Production',
+                                        counts.Awaiting,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 min-h-[40px] px-3.5 rounded-lg bg-[#131C26] hover:bg-[#1E2D3D] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-[#F4B476] shrink-0" />
+                                    Accept Order ({counts.Awaiting})
+                                  </button>
+                                ),
+                              });
+                            }
+
+                            const ordered = [
+                              ...batchActions.filter((a) => a.allowed),
+                              ...batchActions.filter((a) => !a.allowed),
+                            ];
+                            return ordered.map((a) => a.render());
+                          })()}
 
                           <button
                             type="button"
@@ -2065,14 +2462,18 @@ export function OrderTrackingView({
 
         {/* MODAL: Stage Handover Confirmation (Logs Exact Timestamp, Actor, Note & Handover Photo) */}
         {pendingTransition && (() => {
+          const modalMaxQty = pendingTransition.maxQty;
           const modalDoneQty = getSubOrderDoneQty(pendingTransition.sub);
-          const modalRemainingQty = getSubOrderRemainingQty(pendingTransition.sub);
-          const showQtyInput = pendingTransition.requiresPhoto && modalRemainingQty > 1;
+          const isPendingAcceptAction =
+            pendingTransition.fromBucket === 'PolishPending' ||
+            pendingTransition.fromBucket === 'CushionPending';
+          const showQtyInput =
+            modalMaxQty > 1 && (pendingTransition.requiresPhoto || isPendingAcceptAction);
           const parsedQty = parseInt(handoverQtyInput.trim(), 10);
           const isQtyValid =
             !showQtyInput ||
-            (Number.isFinite(parsedQty) && parsedQty >= 1 && parsedQty <= modalRemainingQty);
-          const isPartialQty = showQtyInput && isQtyValid && parsedQty < modalRemainingQty;
+            (Number.isFinite(parsedQty) && parsedQty >= 1 && parsedQty <= modalMaxQty);
+          const isPartialQty = showQtyInput && isQtyValid && parsedQty < modalMaxQty;
 
           return (
           <div
@@ -2094,9 +2495,11 @@ export function OrderTrackingView({
                       {pendingTransition.sub.subOrderCode}
                     </span>{' '}
                     · {pendingTransition.sub.itemName} (
-                    {modalDoneQty > 0
-                      ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalRemainingQty} left`
-                      : `${pendingTransition.sub.quantity} units`}
+                    {isPendingAcceptAction
+                      ? `${modalMaxQty} of ${pendingTransition.sub.quantity} awaiting accept`
+                      : modalDoneQty > 0
+                        ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalMaxQty} left`
+                        : `${pendingTransition.sub.quantity} units`}
                     )
                   </p>
                 </div>
@@ -2155,7 +2558,7 @@ export function OrderTrackingView({
                   </div>
                 )}
 
-                {/* Minimal Pre-Filled Quantity Input (only when remaining > 1; zero typing needed for full qty) */}
+                {/* Minimal Pre-Filled Quantity Input (only when remaining/pending > 1; zero typing needed for full batch) */}
                 {showQtyInput && (
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -2163,14 +2566,20 @@ export function OrderTrackingView({
                         htmlFor="handover-qty-input"
                         className="text-[11px] font-bold text-[#334155]"
                       >
-                        {pendingTransition.nextStage === 'Delivered'
-                          ? 'QTY DELIVERED NOW'
-                          : 'QTY DONE NOW'}
+                        {isPendingAcceptAction
+                          ? 'QTY ACCEPTED NOW'
+                          : pendingTransition.nextStage === 'Delivered'
+                            ? 'QTY DELIVERED NOW'
+                            : 'QTY DONE NOW'}
                       </label>
                       <span className="text-[11px] font-mono font-semibold text-[#64748B] tabular-nums">
-                        {modalDoneQty > 0
-                          ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalRemainingQty} left`
-                          : `${modalRemainingQty} remaining`}
+                        {isPendingAcceptAction
+                          ? `${modalMaxQty} forwarded · awaiting accept`
+                          : pendingTransition.isSplitBatch
+                            ? `${modalMaxQty} in ${pendingTransition.fromStage}`
+                            : modalDoneQty > 0
+                              ? `${modalDoneQty}/${pendingTransition.sub.quantity} done · ${modalMaxQty} left`
+                              : `${modalMaxQty} remaining`}
                       </span>
                     </div>
                     <input
@@ -2178,7 +2587,7 @@ export function OrderTrackingView({
                       type="number"
                       inputMode="numeric"
                       min={1}
-                      max={modalRemainingQty}
+                      max={modalMaxQty}
                       step={1}
                       value={handoverQtyInput}
                       onChange={(e) => setHandoverQtyInput(e.target.value)}
@@ -2190,7 +2599,7 @@ export function OrderTrackingView({
                     />
                     {!isQtyValid && (
                       <p className="text-xs font-medium text-[#DC2626] mt-1">
-                        Enter a quantity between 1 and {modalRemainingQty}.
+                        Enter a quantity between 1 and {modalMaxQty}.
                       </p>
                     )}
                   </div>
@@ -2319,9 +2728,11 @@ export function OrderTrackingView({
                   className="min-h-[44px] px-5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
                 >
                   {!pendingTransition.requiresPhoto
-                    ? 'Confirm Accept'
+                    ? isPendingAcceptAction && isQtyValid && parsedQty < pendingTransition.sub.quantity
+                      ? `Accept ${parsedQty} Units`
+                      : 'Confirm Accept'
                     : isPartialQty
-                      ? `Save ${modalDoneQty + parsedQty}/${pendingTransition.sub.quantity} Done`
+                      ? `Save ${parsedQty} of ${modalMaxQty} Done`
                       : pendingTransition.nextStage === 'Delivered'
                         ? 'Confirm Dispatch'
                         : pendingTransition.nextStage === 'Completed'
@@ -2846,9 +3257,15 @@ export function OrderTrackingView({
                       <p className="text-xs text-[#475569] mt-2 truncate">
                         {displaySubs
                           .map((s) => {
+                            const sCounts = getSubOrderStageCounts(s);
                             const doneQty = getSubOrderDoneQty(s);
-                            const progressLabel = doneQty > 0 ? ` · ${doneQty}/${s.quantity}` : '';
-                            return `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${s.stage}${progressLabel})`;
+                            const tabUnitLabel =
+                              activeTab === 'Completed' && sCounts.Completed > 0 && sCounts.Completed < s.quantity
+                                ? `Completed · ${sCounts.Completed}/${s.quantity}`
+                                : activeTab === 'Delivered' && sCounts.Delivered > 0 && sCounts.Delivered < s.quantity
+                                  ? `Delivered · ${sCounts.Delivered}/${s.quantity}`
+                                  : `${s.stage}${doneQty > 0 ? ` · ${doneQty}/${s.quantity}` : ''}`;
+                            return `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${tabUnitLabel})`;
                           })
                           .join(' · ')}
                       </p>
