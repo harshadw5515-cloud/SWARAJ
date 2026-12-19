@@ -350,7 +350,7 @@ export async function downloadProductionPdf(
     if (entityHint) {
       pdf.setTextColor(...SLATE_600);
       pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(entityHint.length > 64 ? 7.2 : 8.0);
+      pdf.setFontSize(entityHint.length > 90 ? 6.6 : entityHint.length > 64 ? 7.2 : 8.0);
       pdf.text(entityHint, marginX + contentW - 3, y + 4.8, { align: 'right' });
     }
 
@@ -777,8 +777,14 @@ export async function downloadProductionPdf(
     const firstRowH = firstShiftLines[0]?.rowH ?? 6.6;
     const minMultiStartH = dateBarH + shiftSubBarH + tableHeaderH + firstRowH;
 
+    const dateUniformProject =
+      includeProject && !block.hasMixedProjects ? block.uniformProject : undefined;
+    const dateProjectHint = dateUniformProject
+      ? toPdfSafeText(`Project: ${dateUniformProject}`)
+      : null;
     const multiDateRightHint =
       [
+        dateProjectHint,
         manpowerHint,
         `${block.shiftBlocks.length} Shifts \u00B7 ${block.lines.length} ${
           block.lines.length === 1 ? 'item' : 'items'
@@ -799,7 +805,9 @@ export async function downloadProductionPdf(
     block.shiftBlocks.forEach((sb, sbIdx) => {
       const sbShowProjectCol = includeProject && sb.hasMixedProjects;
       const sbUniformProject =
-        includeProject && !sb.hasMixedProjects ? sb.uniformProject : undefined;
+        includeProject && !dateUniformProject && !sb.hasMixedProjects
+          ? sb.uniformProject
+          : undefined;
       const sbLayout = getTableLayout(
         block.isAssemblyBlock,
         block.isPolishBlock,

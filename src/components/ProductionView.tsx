@@ -301,7 +301,7 @@ export function ProductionView({
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
   const [exportIncludePeriodSummary, setExportIncludePeriodSummary] = useState(true);
   const [exportIncludeOutputDaySummary, setExportIncludeOutputDaySummary] = useState(false);
-  const [exportIncludeProject, setExportIncludeProject] = useState(false);
+  const [exportIncludeProject, setExportIncludeProject] = useState(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [machineSearch, setMachineSearch] = useState('');
@@ -771,7 +771,7 @@ export function ProductionView({
     setExportToDate(formatTodayDate());
     setExportIncludePeriodSummary(true);
     setExportIncludeOutputDaySummary(false);
-    setExportIncludeProject(false);
+    setExportIncludeProject(true);
   };
 
   const handleConfirmExportCsv = () => {
@@ -5188,8 +5188,8 @@ export function ProductionView({
                           </span>
                         </div>
                         <p className="text-[11px] text-[#64748B] leading-snug mt-0.5">
-                          Show Project in shift header when uniform, or a compact PROJECT / SITE
-                          column when mixed (PDF).
+                          Auto-enabled when projects exist. Shows Project in date/shift header when
+                          uniform, or a compact PROJECT / SITE column when mixed (PDF).
                         </p>
                       </div>
                     </label>
