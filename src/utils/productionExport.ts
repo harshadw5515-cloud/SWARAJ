@@ -60,17 +60,92 @@ export function formatParsedQty(value: number): string {
   return String(rounded);
 }
 
+const LINE_PROJECT_TAG_REGEX = /\[\s*(?:project|site)\s*:\s*([^\]]+)\]/i;
+
+/**
+ * Normalizes a Site / Project name so it can be safely stored inside an optional line tag.
+ */
+export function sanitizeProjectTagValue(raw: string): string {
+  return (raw || '')
+    .replace(/[[\]\r\n]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
+
+/**
+ * Formats an optional `[Project: <name>]` tag, returning empty string when blank.
+ */
+export function formatProjectTag(raw: string): string {
+  const clean = sanitizeProjectTagValue(raw);
+  return clean ? `[Project: ${clean}]` : '';
+}
+
+/**
+ * Extracts an optional `[Project: <name>]` or `[Site: <name>]` tag from a note line
+ * and returns the cleaned line without the tag.
+ */
+export function extractProjectTagFromLine(rawLine: string): {
+  cleanLine: string;
+  project?: string;
+} {
+  const text = rawLine || '';
+  const match = LINE_PROJECT_TAG_REGEX.exec(text);
+  if (!match) {
+    return { cleanLine: text };
+  }
+  const project = sanitizeProjectTagValue(match[1]);
+  const cleanLine = text
+    .replace(/\[\s*(?:project|site)\s*:\s*[^\]]+\]/gi, ' ')
+    .replace(/\|\s*(?==|$)/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return project ? { cleanLine, project } : { cleanLine };
+}
+
+function summarizeProjectsForLines(lines: Array<{ project?: string }>): {
+  projectNames: string[];
+  hasAnyProject: boolean;
+  hasMixedProjects: boolean;
+  uniformProject?: string;
+} {
+  const projectNames: string[] = [];
+  let hasBlankLine = false;
+  for (const l of lines) {
+    const p = (l.project || '').trim();
+    if (!p) {
+      hasBlankLine = true;
+      continue;
+    }
+    if (!projectNames.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      projectNames.push(p);
+    }
+  }
+  const hasAnyProject = projectNames.length > 0;
+  const hasMixedProjects =
+    projectNames.length > 1 || (projectNames.length === 1 && hasBlankLine);
+  const uniformProject =
+    projectNames.length === 1 && !hasBlankLine ? projectNames[0] : undefined;
+  return {
+    projectNames,
+    hasAnyProject,
+    hasMixedProjects,
+    ...(uniformProject ? { uniformProject } : {}),
+  };
+}
+
 /**
  * Parses numeric values placed after `=` in a single note line (e.g., "= 94", "=94", "= 9", "= 12.5").
  * Sums all `= <number>` occurrences on the line and returns null if none are found.
  */
 export function parseLineEqualsQty(line: string): number | null {
+  const stripped = extractProjectTagFromLine(line).cleanLine;
   const regex = /=\s*(\d+(?:\.\d+)?)/g;
   let match: RegExpExecArray | null;
   let sum = 0;
   let found = false;
 
-  while ((match = regex.exec(line)) !== null) {
+  while ((match = regex.exec(stripped)) !== null) {
     const num = Number(match[1]);
     if (Number.isFinite(num)) {
       sum += num;
@@ -286,6 +361,7 @@ export interface ProductionExportItemLine {
   size?: string;
   polish?: string;
   shift?: PanelShift;
+  project?: string;
   qty: number | null;
 }
 
@@ -293,6 +369,9 @@ export interface ProductionShiftSubBlock {
   shift?: PanelShift;
   shiftLabel: string;
   operatorNames: string[];
+  projectNames: string[];
+  hasMixedProjects: boolean;
+  uniformProject?: string;
   lines: ProductionExportItemLine[];
   entriesCount: number;
   subtotalQty: number;
@@ -313,6 +392,10 @@ export interface ProductionDateBlock {
   dayManpower: number | null;
   machineOrOperator: string;
   operatorNames: string[];
+  projectNames: string[];
+  hasAnyProject: boolean;
+  hasMixedProjects: boolean;
+  uniformProject?: string;
   shifts: PanelShift[];
   shiftTotals: Array<{ shift: PanelShift; qty: number }>;
   shiftBlocks: ProductionShiftSubBlock[];
@@ -421,6 +504,8 @@ export interface ProductionExportReport {
   edgeBandingSummary: EdgeBandingMachineBreakdown | null;
   categorySummary: ProductionCategoryPeriodSummary | null;
   outputBenchmark: ProductionOutputBenchmarkSummary | null;
+  hasAnyProject: boolean;
+  projectNames: string[];
   totalItemCount: number;
   uniqueDatesCount: number;
   totalQty: number;
@@ -658,6 +743,7 @@ export function buildProductionExportReport(params: {
       polish?: string;
       shift?: PanelShift;
       operatorName?: string;
+      project?: string;
       qty: number | null;
     }[];
     dayTotal: number;
@@ -728,14 +814,19 @@ export function buildProductionExportReport(params: {
         bucket.shiftsSet.add(note.shift);
       }
 
+      const noteLevelProject = sanitizeProjectTagValue(note.project || '');
+
       if (parsed.lines.length === 0) {
-        const fallbackText = stripEqualsQtyFromItemNote(note.note);
+        const extracted = extractProjectTagFromLine(note.note);
+        const lineProject = extracted.project || noteLevelProject;
+        const fallbackText = stripEqualsQtyFromItemNote(extracted.cleanLine);
         if (fallbackText) {
           if (isEdgeBanding) {
             bucket.lines.push({
               itemNote: normalizeEdgeBandingLineDisplay(fallbackText),
               ...(note.shift ? { shift: note.shift } : {}),
               ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              ...(lineProject ? { project: lineProject } : {}),
               qty: null,
             });
           } else {
@@ -745,18 +836,22 @@ export function buildProductionExportReport(params: {
               ...(size ? { size } : {}),
               ...(note.shift ? { shift: note.shift } : {}),
               ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              ...(lineProject ? { project: lineProject } : {}),
               qty: null,
             });
           }
         }
       } else {
         for (const line of parsed.lines) {
-          const strippedNote = stripEqualsQtyFromItemNote(line.cleanLine);
+          const extracted = extractProjectTagFromLine(line.cleanLine);
+          const lineProject = extracted.project || noteLevelProject;
+          const strippedNote = stripEqualsQtyFromItemNote(extracted.cleanLine);
           if (isEdgeBanding) {
             bucket.lines.push({
               itemNote: normalizeEdgeBandingLineDisplay(strippedNote),
               ...(note.shift ? { shift: note.shift } : {}),
               ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              ...(lineProject ? { project: lineProject } : {}),
               qty: line.parsedQty,
             });
           } else {
@@ -766,6 +861,7 @@ export function buildProductionExportReport(params: {
               ...(size ? { size } : {}),
               ...(note.shift ? { shift: note.shift } : {}),
               ...(cleanOperator ? { operatorName: cleanOperator } : {}),
+              ...(lineProject ? { project: lineProject } : {}),
               qty: line.parsedQty,
             });
           }
@@ -907,6 +1003,7 @@ export function buildProductionExportReport(params: {
       ...(line.size ? { size: line.size } : {}),
       ...(line.polish ? { polish: line.polish } : {}),
       ...(line.shift ? { shift: line.shift } : {}),
+      ...(line.project ? { project: line.project } : {}),
       qty: line.qty,
     }));
 
@@ -979,8 +1076,10 @@ export function buildProductionExportReport(params: {
         ...(l.size ? { size: l.size } : {}),
         ...(l.polish ? { polish: l.polish } : {}),
         ...(l.shift ? { shift: l.shift } : {}),
+        ...(l.project ? { project: l.project } : {}),
         qty: l.qty,
       }));
+      const shiftProjSummary = summarizeProjectsForLines(numberedShiftLines);
       const sEbBreakdown = bucket.isEdgeBanding
         ? summarizeEdgeBandingLines(
             numberedShiftLines.map((l) => ({ text: l.itemNote, qty: l.qty }))
@@ -991,6 +1090,9 @@ export function buildProductionExportReport(params: {
         ...(shiftVal ? { shift: shiftVal } : {}),
         shiftLabel: shiftVal || 'Regular / General',
         operatorNames: sOps,
+        projectNames: shiftProjSummary.projectNames,
+        hasMixedProjects: shiftProjSummary.hasMixedProjects,
+        ...(shiftProjSummary.uniformProject ? { uniformProject: shiftProjSummary.uniformProject } : {}),
         lines: numberedShiftLines,
         entriesCount: numberedShiftLines.length,
         subtotalQty: roundQty(sQty),
@@ -1001,6 +1103,7 @@ export function buildProductionExportReport(params: {
     });
 
     const isAssemblyBlock = bucket.category === 'Assembly' || bucket.category === 'Polish';
+    const blockProjSummary = summarizeProjectsForLines(numberedLines);
     const dateBlock: ProductionDateBlock = {
       isoDate: bucket.isoDate,
       displayDate,
@@ -1014,6 +1117,10 @@ export function buildProductionExportReport(params: {
       dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
       operatorNames: bucket.operatorNames,
+      projectNames: blockProjSummary.projectNames,
+      hasAnyProject: blockProjSummary.hasAnyProject,
+      hasMixedProjects: blockProjSummary.hasMixedProjects,
+      ...(blockProjSummary.uniformProject ? { uniformProject: blockProjSummary.uniformProject } : {}),
       shifts,
       shiftTotals,
       shiftBlocks,
@@ -1096,6 +1203,15 @@ export function buildProductionExportReport(params: {
     lastIsoDate,
   });
 
+  const reportProjectNames: string[] = [];
+  blocks.forEach((b) => {
+    b.projectNames.forEach((p) => {
+      if (!reportProjectNames.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+        reportProjectNames.push(p);
+      }
+    });
+  });
+
   return {
     metadata,
     blocks,
@@ -1104,6 +1220,8 @@ export function buildProductionExportReport(params: {
     edgeBandingSummary,
     categorySummary,
     outputBenchmark,
+    hasAnyProject: reportProjectNames.length > 0,
+    projectNames: reportProjectNames,
     totalItemCount,
     uniqueDatesCount: dailySummary.length,
     totalQty: Math.round(totalQty * 1000) / 1000,

@@ -23,7 +23,10 @@ import {
 } from '../firebase';
 import {
   canManageStock,
+  getStockBucket,
+  getStockBucketLabel,
   type FactorySession,
+  type StockBucket,
   type StockItem,
   type StockLog,
   type StockLogAction,
@@ -74,6 +77,7 @@ export function StockInventoryView({
   onSuccess,
   onConfirm,
 }: StockInventoryViewProps) {
+  const [activeBucket, setActiveBucket] = useState<StockBucket>('row');
   const [search, setSearch] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
 
@@ -118,10 +122,36 @@ export function StockInventoryView({
     [stockLogs, selectedItemId]
   );
 
-  const totalItems = useMemo(
-    () => stockItems.reduce((sum, item) => sum + item.quantity, 0),
+  const itemBucketById = useMemo(() => {
+    const map = new Map<string, StockBucket>();
+    stockItems.forEach((item) => map.set(item.id, getStockBucket(item)));
+    return map;
+  }, [stockItems]);
+
+  const rowStockItems = useMemo(
+    () => stockItems.filter((item) => getStockBucket(item) === 'row'),
     [stockItems]
   );
+
+  const polishStockItems = useMemo(
+    () => stockItems.filter((item) => getStockBucket(item) === 'polish'),
+    [stockItems]
+  );
+
+  const bucketItems = activeBucket === 'polish' ? polishStockItems : rowStockItems;
+  const activeBucketLabel = getStockBucketLabel(activeBucket);
+
+  const rowTotalUnits = useMemo(
+    () => rowStockItems.reduce((sum, item) => sum + item.quantity, 0),
+    [rowStockItems]
+  );
+
+  const polishTotalUnits = useMemo(
+    () => polishStockItems.reduce((sum, item) => sum + item.quantity, 0),
+    [polishStockItems]
+  );
+
+  const totalItems = activeBucket === 'polish' ? polishTotalUnits : rowTotalUnits;
 
   const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey(new Date()));
 
@@ -143,6 +173,9 @@ export function StockInventoryView({
     for (const log of stockLogs) {
       if (!(log.createdAt instanceof Date) || Number.isNaN(log.createdAt.getTime())) continue;
       if (getLocalDateKey(log.createdAt) !== prevDateKey) continue;
+      const logBucket: StockBucket =
+        log.stockBucket ?? itemBucketById.get(log.stockItemId) ?? 'row';
+      if (logBucket !== activeBucket) continue;
       const amount = Number.isFinite(log.changeAmount) ? Math.max(0, log.changeAmount) : 0;
       if (log.action === 'add') {
         addedUnits += amount;
@@ -156,13 +189,13 @@ export function StockInventoryView({
       addedUnits,
       removedUnits,
     };
-  }, [stockLogs, todayDateKey]);
+  }, [stockLogs, todayDateKey, activeBucket, itemBucketById]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return stockItems;
-    return stockItems.filter((item) => item.name.toLowerCase().includes(q));
-  }, [stockItems, search]);
+    if (!q) return bucketItems;
+    return bucketItems.filter((item) => item.name.toLowerCase().includes(q));
+  }, [bucketItems, search]);
 
   const handleOpenAdd = () => {
     if (!canEdit) {
@@ -184,11 +217,11 @@ export function StockInventoryView({
     const qty = Math.max(0, parseInt(newQty, 10) || 0);
     setSaving(true);
     try {
-      await addStockCategory(uid, newName, qty);
+      await addStockCategory(uid, newName, qty, activeBucket);
       setShowAddModal(false);
       setNewName('');
       setNewQty('0');
-      onSuccess('Stock category created.');
+      onSuccess(`${activeBucketLabel} category created.`);
     } finally {
       setSaving(false);
     }
@@ -363,7 +396,11 @@ export function StockInventoryView({
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] truncate">
                 {selectedItem.name}
               </h1>
-              <p className="text-xs text-[#475569] flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-[#475569] flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 border border-slate-200 text-[#334155]">
+                  {getStockBucketLabel(getStockBucket(selectedItem))}
+                </span>
+                <span>·</span>
                 <span className={inStock ? 'text-[#15803D] font-semibold' : 'text-[#B91C1C] font-semibold'}>
                   {inStock ? 'In Stock' : 'Out of Stock'}
                 </span>
@@ -796,7 +833,9 @@ export function StockInventoryView({
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-6 sm:gap-10">
             <div>
-              <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">Total Units</p>
+              <p className="text-xs font-semibold text-[#E08A3C] uppercase tracking-wide">
+                {activeBucketLabel} Total
+              </p>
               <p className="text-3xl font-bold font-mono tabular-nums mt-0.5 text-[#F8FAFC]">
                 {totalItems}
               </p>
@@ -805,15 +844,63 @@ export function StockInventoryView({
             <div className="hidden sm:block">
               <p className="text-xs font-semibold text-slate-300 uppercase tracking-wide">In Stock</p>
               <p className="text-3xl font-bold font-mono tabular-nums mt-0.5 text-[#6EE7B7]">
-                {stockItems.filter((i) => i.quantity > 0).length}
+                {bucketItems.filter((i) => i.quantity > 0).length}
               </p>
             </div>
           </div>
 
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#E08A3C]/15 border border-[#E08A3C]/40 text-[11px] font-semibold text-[#F4B476]">
-            Live Warehouse Balance
+            {activeBucketLabel} Balance
           </span>
         </div>
+      </div>
+
+      {/* Row Stock | Polish Stock Tabs */}
+      <div
+        role="tablist"
+        aria-label="Stock Inventory Buckets"
+        className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/75 border border-slate-300/70 rounded-xl mb-5 max-w-md"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeBucket === 'row'}
+          onClick={() => setActiveBucket('row')}
+          className={`min-h-[40px] px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeBucket === 'row'
+              ? 'bg-[#131C26] text-white shadow-xs'
+              : 'text-[#475569] hover:text-[#0F172A]'
+          }`}
+        >
+          <span>Row Stock</span>
+          <span
+            className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded ${
+              activeBucket === 'row' ? 'bg-white/15 text-[#F4B476]' : 'bg-white/80 text-[#334155]'
+            }`}
+          >
+            {rowTotalUnits}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeBucket === 'polish'}
+          onClick={() => setActiveBucket('polish')}
+          className={`min-h-[40px] px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeBucket === 'polish'
+              ? 'bg-[#131C26] text-white shadow-xs'
+              : 'text-[#475569] hover:text-[#0F172A]'
+          }`}
+        >
+          <span>Polish Stock</span>
+          <span
+            className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded ${
+              activeBucket === 'polish' ? 'bg-white/15 text-[#6EE7B7]' : 'bg-white/80 text-[#334155]'
+            }`}
+          >
+            {polishTotalUnits}
+          </span>
+        </button>
       </div>
 
       {/* Main Stock Section (Left) + Compact Previous-Day Summary Box (Right) */}
@@ -826,7 +913,7 @@ export function StockInventoryView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search item by name..."
+              placeholder={`Search ${activeBucketLabel.toLowerCase()} by name...`}
               className="w-full h-11 pl-10 pr-4 rounded-lg border border-slate-200/90 bg-white/85 backdrop-blur-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus:outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15"
             />
           </div>
@@ -836,11 +923,13 @@ export function StockInventoryView({
             {filteredItems.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {stockItems.length === 0 ? 'No stock categories yet' : 'No matching items found'}
+                  {bucketItems.length === 0
+                    ? `No ${activeBucketLabel.toLowerCase()} categories yet`
+                    : 'No matching items found'}
                 </p>
                 <p className="text-xs text-[#64748B] mt-1">
-                  {stockItems.length === 0
-                    ? 'Tap "+ Add" to create your first furniture stock category.'
+                  {bucketItems.length === 0
+                    ? `Tap "+ Add" to create your first ${activeBucketLabel} category.`
                     : 'Try a different search keyword.'}
                 </p>
               </div>
@@ -958,9 +1047,14 @@ export function StockInventoryView({
             className="w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 ring-1 ring-inset ring-white/75 rounded-xl overflow-hidden shadow-2xl"
           >
             <div className="px-6 py-4 bg-slate-50/85 border-b border-slate-200/80 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#0F172A]">
-                Add Stock Category
-              </h3>
+              <div>
+                <h3 className="text-lg font-bold text-[#0F172A]">
+                  Add {activeBucketLabel} Category
+                </h3>
+                <p className="text-xs font-semibold text-[#64748B] mt-0.5">
+                  Bucket: {activeBucketLabel}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}

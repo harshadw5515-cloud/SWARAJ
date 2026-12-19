@@ -56,6 +56,8 @@ import {
   type OrderStatus,
   type PanelShift,
   type ProductionDivision,
+  getStockBucket,
+  type StockBucket,
   type StockItem,
   type StockLog,
   type StockLogAction,
@@ -412,6 +414,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       note: String(d.note ?? ''),
       operatorName: typeof d.operatorName === 'string' ? d.operatorName : '',
       shift: normalizePanelShift(d.shift),
+      ...(typeof d.project === 'string' && d.project.trim() ? { project: d.project.trim() } : {}),
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
@@ -472,6 +475,7 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
       name: String(d.name ?? ''),
       quantity: typeof d.quantity === 'number' ? d.quantity : 0,
+      stockBucket: d.stockBucket === 'polish' ? 'polish' : 'row',
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
@@ -487,6 +491,9 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       stockItemId: String(d.stockItemId ?? ''),
       itemName: String(d.itemName ?? ''),
       action: d.action === 'dispatch' ? 'dispatch' : 'add',
+      ...(d.stockBucket === 'polish' || d.stockBucket === 'row'
+        ? { stockBucket: d.stockBucket as StockBucket }
+        : {}),
       changeAmount: typeof d.changeAmount === 'number' ? d.changeAmount : 0,
       previousQty: typeof d.previousQty === 'number' ? d.previousQty : 0,
       newQty: typeof d.newQty === 'number' ? d.newQty : 0,
@@ -898,12 +905,14 @@ export async function addMachineNote(
   date: string,
   note: string,
   operatorName = '',
-  shift?: PanelShift | ''
+  shift?: PanelShift | '',
+  project?: string
 ): Promise<void> {
   const id = makeDocId('mnote');
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${id}`;
   const cleanOperator = clampString(operatorName, 100);
   const cleanShift = normalizePanelShift(shift);
+  const cleanProject = clampString(project || '', 100);
   const payload: Record<string, unknown> = {
     workspaceId: WORKSPACE_ID,
     machineId,
@@ -919,6 +928,9 @@ export async function addMachineNote(
   if (cleanShift) {
     payload.shift = cleanShift;
   }
+  if (cleanProject) {
+    payload.project = cleanProject;
+  }
   try {
     await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', id), payload);
   } catch (error) {
@@ -931,7 +943,8 @@ export async function updateMachineNote(
   date: string,
   note: string,
   operatorName?: string,
-  shift?: PanelShift | ''
+  shift?: PanelShift | '',
+  project?: string
 ): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/machineNotes/${noteId}`;
   const payload: Record<string, unknown> = {
@@ -945,6 +958,10 @@ export async function updateMachineNote(
   if (shift !== undefined) {
     const cleanShift = normalizePanelShift(shift);
     payload.shift = cleanShift ? cleanShift : deleteField();
+  }
+  if (project !== undefined) {
+    const cleanProject = clampString(project, 100);
+    payload.project = cleanProject ? cleanProject : deleteField();
   }
   try {
     await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'machineNotes', noteId), payload);
@@ -1174,15 +1191,19 @@ export interface AssemblyLogBatchItem {
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
   deductFromStock?: boolean;
+  matchedPolishStockItem?: StockItem | null;
+  addToPolishStock?: boolean;
 }
 
 export interface AssemblyBatchStockUpdate {
   stockItemName: string;
+  stockBucket: StockBucket;
   action: StockLogAction;
   previousQty: number;
   newQty: number;
   addedQty: number;
   deductedQty: number;
+  createdNew?: boolean;
 }
 
 export interface AddAssemblyLogsBatchResult {
@@ -1193,8 +1214,11 @@ export interface AddAssemblyLogsBatchResult {
 
 /**
  * Atomically logs one or more Assembly / Polish output item rows under a single date & date-wise
- * manpower, syncing same-date manpower across existing records and performing optional one-way
- * Stock additions (Solidwood Assembly) or Stock deductions (Polish) in a single Firestore batch.
+ * manpower, syncing same-date manpower across existing records and performing optional:
+ * - Row Stock additions (Solidwood Assembly)
+ * - Row Stock deductions (Polish)
+ * - Polish Stock additions (Polish — updating existing item or creating a new Polish Stock item)
+ * in a single Firestore batch.
  */
 export async function addAssemblyLogsBatch(params: {
   uid: string;
@@ -1231,6 +1255,8 @@ export async function addAssemblyLogsBatch(params: {
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
       deductFromStock: Boolean(item.deductFromStock),
+      matchedPolishStockItem: item.matchedPolishStockItem || null,
+      addToPolishStock: Boolean(item.addToPolishStock),
     }))
     .filter((item) => item.itemBreakdown.length > 0);
 
@@ -1246,11 +1272,16 @@ export async function addAssemblyLogsBatch(params: {
     const batch = writeBatch(db);
     let totalUnits = 0;
 
-    // Aggregate one-way stock additions or deductions by stockItem.id so duplicate matches in one
-    // submission produce a single clean stock item update + stock log entry.
-    const stockTotalsById = new Map<
+    // Aggregate Row Stock additions/deductions by stockItem.id
+    const rowStockTotalsById = new Map<
       string,
       { item: StockItem; addUnits: number; deductUnits: number }
+    >();
+
+    // Aggregate Polish Stock additions by existing item id OR lowercase name for new items
+    const polishStockAddsByKey = new Map<
+      string,
+      { item: StockItem | null; itemName: string; addUnits: number }
     >();
 
     validItems.forEach((entry, idx) => {
@@ -1273,17 +1304,37 @@ export async function addAssemblyLogsBatch(params: {
       });
 
       if (entry.matchedStockItem && entry.units > 0 && (entry.addToStock || entry.deductFromStock)) {
-        const existing = stockTotalsById.get(entry.matchedStockItem.id);
+        const existing = rowStockTotalsById.get(entry.matchedStockItem.id);
         const addDelta = entry.addToStock ? entry.units : 0;
         const deductDelta = !entry.addToStock && entry.deductFromStock ? entry.units : 0;
         if (existing) {
           existing.addUnits += addDelta;
           existing.deductUnits += deductDelta;
         } else {
-          stockTotalsById.set(entry.matchedStockItem.id, {
+          rowStockTotalsById.set(entry.matchedStockItem.id, {
             item: entry.matchedStockItem,
             addUnits: addDelta,
             deductUnits: deductDelta,
+          });
+        }
+      }
+
+      if (entry.addToPolishStock && entry.units > 0) {
+        const polishName = clampString(
+          entry.matchedPolishStockItem?.name || entry.itemBreakdown,
+          100
+        );
+        const pKey = entry.matchedPolishStockItem
+          ? `id:${entry.matchedPolishStockItem.id}`
+          : `new:${polishName.toLowerCase()}`;
+        const existingPolish = polishStockAddsByKey.get(pKey);
+        if (existingPolish) {
+          existingPolish.addUnits += entry.units;
+        } else {
+          polishStockAddsByKey.set(pKey, {
+            item: entry.matchedPolishStockItem,
+            itemName: polishName,
+            addUnits: entry.units,
           });
         }
       }
@@ -1301,7 +1352,9 @@ export async function addAssemblyLogsBatch(params: {
     const stockUpdates: AssemblyBatchStockUpdate[] = [];
     let stockIdx = 0;
     const cleanWorker = workerName.trim();
-    stockTotalsById.forEach(({ item: matchedStockItem, addUnits, deductUnits }) => {
+
+    // 1. Apply Row Stock updates (Assembly add / Polish deduct)
+    rowStockTotalsById.forEach(({ item: matchedStockItem, addUnits, deductUnits }) => {
       const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
 
       if (addUnits > 0) {
@@ -1312,11 +1365,12 @@ export async function addAssemblyLogsBatch(params: {
           const slogId = makeDocId(`slog${stockIdx}`);
           stockIdx += 1;
           const noteText = cleanWorker
-            ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}`
-            : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}`;
+            ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Row Stock)`
+            : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Row Stock)`;
 
           batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
             quantity: nextQty,
+            stockBucket: 'row',
             updatedAt: serverTimestamp(),
           });
 
@@ -1325,6 +1379,7 @@ export async function addAssemblyLogsBatch(params: {
             stockItemId: matchedStockItem.id,
             itemName: clampString(matchedStockItem.name, 100),
             action: 'add',
+            stockBucket: 'row',
             changeAmount: addedQty,
             previousQty,
             newQty: nextQty,
@@ -1337,6 +1392,7 @@ export async function addAssemblyLogsBatch(params: {
 
           stockUpdates.push({
             stockItemName: matchedStockItem.name,
+            stockBucket: 'row',
             action: 'add',
             previousQty,
             newQty: nextQty,
@@ -1355,11 +1411,12 @@ export async function addAssemblyLogsBatch(params: {
           const slogId = makeDocId(`slog${stockIdx}`);
           stockIdx += 1;
           const noteText = cleanWorker
-            ? `Polish (${cleanDate}) · ${cleanWorker} · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}`
-            : `Polish (${cleanDate}) · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}`;
+            ? `Polish (${cleanDate}) · ${cleanWorker} · -${deductedQty} unit${deductedQty === 1 ? '' : 's'} (from Row Stock)`
+            : `Polish (${cleanDate}) · -${deductedQty} unit${deductedQty === 1 ? '' : 's'} (from Row Stock)`;
 
           batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
             quantity: nextQty,
+            stockBucket: 'row',
             updatedAt: serverTimestamp(),
           });
 
@@ -1368,6 +1425,7 @@ export async function addAssemblyLogsBatch(params: {
             stockItemId: matchedStockItem.id,
             itemName: clampString(matchedStockItem.name, 100),
             action: 'dispatch',
+            stockBucket: 'row',
             changeAmount: deductedQty,
             previousQty,
             newQty: nextQty,
@@ -1380,6 +1438,7 @@ export async function addAssemblyLogsBatch(params: {
 
           stockUpdates.push({
             stockItemName: matchedStockItem.name,
+            stockBucket: 'row',
             action: 'dispatch',
             previousQty,
             newQty: nextQty,
@@ -1387,6 +1446,99 @@ export async function addAssemblyLogsBatch(params: {
             deductedQty,
           });
         }
+      }
+    });
+
+    // 2. Apply Polish Stock additions (existing item update OR new Polish Stock item create)
+    polishStockAddsByKey.forEach(({ item: existingPolishItem, itemName, addUnits }) => {
+      if (existingPolishItem) {
+        const previousQty = Math.max(0, Math.floor(existingPolishItem.quantity));
+        const nextQty = Math.min(1000000, previousQty + addUnits);
+        const addedQty = Math.max(0, nextQty - previousQty);
+        if (addedQty < 1) return;
+
+        const slogId = makeDocId(`slog${stockIdx}`);
+        stockIdx += 1;
+        const noteText = cleanWorker
+          ? `Polish (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Polish Stock)`
+          : `Polish (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Polish Stock)`;
+
+        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', existingPolishItem.id), {
+          quantity: nextQty,
+          stockBucket: 'polish',
+          updatedAt: serverTimestamp(),
+        });
+
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+          workspaceId: WORKSPACE_ID,
+          stockItemId: existingPolishItem.id,
+          itemName: clampString(existingPolishItem.name, 100),
+          action: 'add',
+          stockBucket: 'polish',
+          changeAmount: addedQty,
+          previousQty,
+          newQty: nextQty,
+          note: clampString(noteText, 300),
+          actorEmail: clampString(actorEmail, 120),
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        stockUpdates.push({
+          stockItemName: existingPolishItem.name,
+          stockBucket: 'polish',
+          action: 'add',
+          previousQty,
+          newQty: nextQty,
+          addedQty,
+          deductedQty: 0,
+        });
+      } else {
+        const nextQty = Math.max(1, Math.min(1000000, addUnits));
+        const newItemId = makeDocId(`stk${stockIdx}`);
+        const slogId = makeDocId(`slog${stockIdx}`);
+        stockIdx += 1;
+        const noteText = cleanWorker
+          ? `Polish (${cleanDate}) · ${cleanWorker} · +${nextQty} unit${nextQty === 1 ? '' : 's'} (New Polish Stock)`
+          : `Polish (${cleanDate}) · +${nextQty} unit${nextQty === 1 ? '' : 's'} (New Polish Stock)`;
+
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', newItemId), {
+          workspaceId: WORKSPACE_ID,
+          name: itemName,
+          quantity: nextQty,
+          stockBucket: 'polish',
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+          workspaceId: WORKSPACE_ID,
+          stockItemId: newItemId,
+          itemName,
+          action: 'add',
+          stockBucket: 'polish',
+          changeAmount: nextQty,
+          previousQty: 0,
+          newQty: nextQty,
+          note: clampString(noteText, 300),
+          actorEmail: clampString(actorEmail, 120),
+          createdByUid: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        stockUpdates.push({
+          stockItemName: itemName,
+          stockBucket: 'polish',
+          action: 'add',
+          previousQty: 0,
+          newQty: nextQty,
+          addedQty: nextQty,
+          deductedQty: 0,
+          createdNew: true,
+        });
       }
     });
 
@@ -1410,7 +1562,12 @@ export async function deleteAssemblyLog(logId: string): Promise<void> {
   }
 }
 
-export async function addStockCategory(uid: string, name: string, quantity: number): Promise<void> {
+export async function addStockCategory(
+  uid: string,
+  name: string,
+  quantity: number,
+  stockBucket: StockBucket = 'row'
+): Promise<void> {
   const id = makeDocId('stk');
   const path = `workspaces/${WORKSPACE_ID}/stockItems/${id}`;
   try {
@@ -1418,6 +1575,7 @@ export async function addStockCategory(uid: string, name: string, quantity: numb
       workspaceId: WORKSPACE_ID,
       name: clampString(name, 100),
       quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
+      stockBucket: stockBucket === 'polish' ? 'polish' : 'row',
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1460,12 +1618,14 @@ export async function adjustStockWithLog(
     return previousQty;
   }
 
+  const bucket = getStockBucket(item);
   const logId = makeDocId('slog');
   const path = `workspaces/${WORKSPACE_ID}/stockLogs/${logId}`;
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', item.id), {
       quantity: nextQty,
+      stockBucket: bucket,
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', logId), {
@@ -1473,6 +1633,7 @@ export async function adjustStockWithLog(
       stockItemId: item.id,
       itemName: clampString(item.name, 100),
       action,
+      stockBucket: bucket,
       changeAmount: actualDelta,
       previousQty,
       newQty: nextQty,

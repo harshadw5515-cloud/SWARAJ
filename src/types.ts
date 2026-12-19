@@ -99,6 +99,7 @@ export interface MachineNote {
   note: string;
   operatorName?: string;
   shift?: PanelShift;
+  project?: string;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;
@@ -131,11 +132,24 @@ export interface AssemblyLog {
   updatedAt: Date;
 }
 
+export type StockBucket = 'row' | 'polish';
+
+export function getStockBucket(
+  item: { stockBucket?: StockBucket } | null | undefined
+): StockBucket {
+  return item?.stockBucket === 'polish' ? 'polish' : 'row';
+}
+
+export function getStockBucketLabel(bucket: StockBucket): string {
+  return bucket === 'polish' ? 'Polish Stock' : 'Row Stock';
+}
+
 export interface StockItem {
   id: string;
   workspaceId: string;
   name: string;
   quantity: number;
+  stockBucket?: StockBucket;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;
@@ -149,6 +163,7 @@ export interface StockLog {
   stockItemId: string;
   itemName: string;
   action: StockLogAction;
+  stockBucket?: StockBucket;
   changeAmount: number;
   previousQty: number;
   newQty: number;

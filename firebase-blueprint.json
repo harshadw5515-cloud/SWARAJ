@@ -144,6 +144,10 @@
           "type": "string",
           "enum": ["Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
         },
+        "project": {
+          "type": "string",
+          "maxLength": 100
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,
@@ -281,6 +285,10 @@
         "quantity": {
           "type": "integer"
         },
+        "stockBucket": {
+          "type": "string",
+          "enum": ["row", "polish"]
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,
@@ -322,6 +330,10 @@
         "action": {
           "type": "string",
           "enum": ["add", "dispatch"]
+        },
+        "stockBucket": {
+          "type": "string",
+          "enum": ["row", "polish"]
         },
         "changeAmount": {
           "type": "integer"

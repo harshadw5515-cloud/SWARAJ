@@ -25,6 +25,7 @@ import {
   TrendingDown,
   TrendingUp,
   BarChart3,
+  MapPin,
 } from 'lucide-react';
 import {
   addAssemblyLogsBatch,
@@ -43,6 +44,7 @@ import {
   formatTodayDate,
   getDivisionLabel,
   getSpecialParticleMachineKind,
+  getStockBucket,
   PANEL_SHIFT_OPTIONS,
   type AssemblyLog,
   type FactorySession,
@@ -60,9 +62,12 @@ import {
   computeDailyOutputBenchmark,
   downloadProductionCsv,
   EDGE_BANDING_SUB_MACHINES,
+  extractProjectTagFromLine,
   formatParsedQty,
+  formatProjectTag,
   parseEdgeBandingSubMachine,
   parseNoteQuantities,
+  sanitizeProjectTagValue,
   summarizeEdgeBandingLines,
   summarizeEdgeBandingNotes,
   sumMachineNotesQuantities,
@@ -191,6 +196,8 @@ export function ProductionView({
   const [noteDate, setNoteDate] = useState(formatTodayDate());
   const [noteOperatorName, setNoteOperatorName] = useState('');
   const [noteShift, setNoteShift] = useState<PanelShift | ''>('');
+  const [noteProject, setNoteProject] = useState('');
+  const [lineProjectOverride, setLineProjectOverride] = useState('');
   const [noteText, setNoteText] = useState('');
   const [expandedNoteDates, setExpandedNoteDates] = useState<Record<string, boolean>>({});
 
@@ -229,6 +236,7 @@ export function ProductionView({
     units: string;
     addToStock: boolean;
     deductFromStock: boolean;
+    addToPolishStock: boolean;
   };
   const createEmptyAssemblyRow = (): AssemblyDraftRow => ({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -238,6 +246,7 @@ export function ProductionView({
     units: '1',
     addToStock: true,
     deductFromStock: false,
+    addToPolishStock: false,
   });
   const [showLogModal, setShowLogModal] = useState(false);
   const [logDate, setLogDate] = useState(formatTodayDate());
@@ -252,6 +261,7 @@ export function ProductionView({
       units: '1',
       addToStock: true,
       deductFromStock: false,
+      addToPolishStock: false,
     },
   ]);
   const assemblyRowInputRefs = useRef<
@@ -291,6 +301,7 @@ export function ProductionView({
   const [exportToDate, setExportToDate] = useState(() => formatTodayDate());
   const [exportIncludePeriodSummary, setExportIncludePeriodSummary] = useState(true);
   const [exportIncludeOutputDaySummary, setExportIncludeOutputDaySummary] = useState(false);
+  const [exportIncludeProject, setExportIncludeProject] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [machineSearch, setMachineSearch] = useState('');
@@ -492,6 +503,39 @@ export function ProductionView({
     const found = currentMachineNotes.find((n) => Boolean(n.operatorName?.trim()));
     return found?.operatorName?.trim() || '';
   }, [currentMachineNotes]);
+
+  const panelProjectSuggestions = useMemo(() => {
+    const particleIds = new Set(
+      machines.filter((m) => m.division === 'Particle').map((m) => m.id)
+    );
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const n of machineNotes) {
+      if (!particleIds.has(n.machineId)) continue;
+      if (n.project?.trim()) {
+        const clean = sanitizeProjectTagValue(n.project);
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+          seen.add(key);
+          list.push(clean);
+        }
+      }
+      if (list.length >= 8) break;
+      const lines = (n.note || '').split(/\r?\n/);
+      for (const l of lines) {
+        const p = extractProjectTagFromLine(l).project;
+        if (!p) continue;
+        const key = p.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push(p);
+          if (list.length >= 8) break;
+        }
+      }
+      if (list.length >= 8) break;
+    }
+    return list;
+  }, [machines, machineNotes]);
 
   useEffect(() => {
     setEbMachineFilter('all');
@@ -727,6 +771,7 @@ export function ProductionView({
     setExportToDate(formatTodayDate());
     setExportIncludePeriodSummary(true);
     setExportIncludeOutputDaySummary(false);
+    setExportIncludeProject(false);
   };
 
   const handleConfirmExportCsv = () => {
@@ -778,6 +823,7 @@ export function ProductionView({
         {
           includePeriodSummary: exportIncludePeriodSummary,
           includeOutputDaySummary: exportIncludeOutputDaySummary,
+          includeProject: exportIncludeProject && Boolean(exportPreview?.hasAnyProject),
         }
       );
       setExportScope(null);
@@ -964,13 +1010,43 @@ export function ProductionView({
   const isPolishDivision =
     activeDivision === 'Polish' || selectedWorker?.division === 'Polish';
 
-  const stockItemsByLowerName = useMemo(() => {
+  const rowStockItems = useMemo(
+    () => stockItems.filter((item) => getStockBucket(item) === 'row'),
+    [stockItems]
+  );
+
+  const polishStockItems = useMemo(
+    () => stockItems.filter((item) => getStockBucket(item) === 'polish'),
+    [stockItems]
+  );
+
+  const rowStockItemsByLowerName = useMemo(() => {
     const map = new Map<string, StockItem>();
-    stockItems.forEach((item) => {
+    rowStockItems.forEach((item) => {
       map.set(item.name.trim().toLowerCase(), item);
     });
     return map;
-  }, [stockItems]);
+  }, [rowStockItems]);
+
+  const polishStockItemsByLowerName = useMemo(() => {
+    const map = new Map<string, StockItem>();
+    polishStockItems.forEach((item) => {
+      map.set(item.name.trim().toLowerCase(), item);
+    });
+    return map;
+  }, [polishStockItems]);
+
+  const polishStockSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const item of [...rowStockItems, ...polishStockItems]) {
+      const key = item.name.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      names.push(item.name);
+    }
+    return names;
+  }, [rowStockItems, polishStockItems]);
 
   const liveAssemblyDraftSummary = useMemo(() => {
     let validItemCount = 0;
@@ -1076,6 +1152,13 @@ export function ProductionView({
     });
   };
 
+  const getQuickAddProjectSuffix = (): string => {
+    const effective = lineProjectOverride.trim() || noteProject.trim();
+    if (!effective) return '';
+    const tag = formatProjectTag(effective);
+    return tag ? ` ${tag}` : '';
+  };
+
   const handleQuickAddHotPress = () => {
     const resolvedSize = hpSize === 'Custom' ? hpCustomSize.trim() : hpSize;
     const resolvedThickness = hpThickness === 'Custom' ? hpCustomThickness.trim() : hpThickness;
@@ -1084,9 +1167,11 @@ export function ProductionView({
 
     const parts = [resolvedSize, resolvedThickness, hpSide];
     if (hpNote.trim()) parts.push(hpNote.trim());
-    appendFormattedNoteLine(`${parts.join(' | ')} = ${formatParsedQty(qtyNum)}`);
+    const projectSuffix = getQuickAddProjectSuffix();
+    appendFormattedNoteLine(`${parts.join(' | ')}${projectSuffix} = ${formatParsedQty(qtyNum)}`);
     setHpQty('');
     setHpNote('');
+    setLineProjectOverride('');
   };
 
   const handleQuickAddBeamSaw = () => {
@@ -1098,9 +1183,11 @@ export function ProductionView({
     const parts = [resolvedSize, resolvedThickness];
     if (bsNote.trim()) parts.push(bsNote.trim());
     parts.push('Sheets Cut');
-    appendFormattedNoteLine(`${parts.join(' | ')} = ${formatParsedQty(qtyNum)}`);
+    const projectSuffix = getQuickAddProjectSuffix();
+    appendFormattedNoteLine(`${parts.join(' | ')}${projectSuffix} = ${formatParsedQty(qtyNum)}`);
     setBsQty('');
     setBsNote('');
+    setLineProjectOverride('');
   };
 
   const handleQuickAddEdgeBanding = () => {
@@ -1108,9 +1195,11 @@ export function ProductionView({
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) return;
     const detail = ebDetail.trim();
     const label = detail ? `${ebMachine} | ${detail}` : ebMachine;
-    appendFormattedNoteLine(`${label} = ${formatParsedQty(qtyNum)}`);
+    const projectSuffix = getQuickAddProjectSuffix();
+    appendFormattedNoteLine(`${label}${projectSuffix} = ${formatParsedQty(qtyNum)}`);
     setEbDetail('');
     setEbRunningMeter('');
+    setLineProjectOverride('');
   };
 
   const openAddNote = () => {
@@ -1119,6 +1208,8 @@ export function ProductionView({
     setNoteDate(formatTodayDate());
     setNoteOperatorName(specialMachineKind ? lastUsedOperatorName : '');
     setNoteShift(isPanelProcessingMachine ? 'Regular (9 to 5)' : '');
+    setNoteProject('');
+    setLineProjectOverride('');
     setNoteText('* ');
     resetQuickBuilders();
     setShowNoteModal(true);
@@ -1130,6 +1221,8 @@ export function ProductionView({
     setNoteDate(n.date);
     setNoteOperatorName(n.operatorName || '');
     setNoteShift(n.shift || '');
+    setNoteProject(n.project || '');
+    setLineProjectOverride('');
     setNoteText(n.note);
     resetQuickBuilders();
     setShowNoteModal(true);
@@ -1188,11 +1281,38 @@ export function ProductionView({
       ? noteShift
       : undefined;
 
+    let targetProject: string | undefined;
+    if (isPanelProcessingMachine) {
+      const nonEmptyLines = cleanedNote
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*\*\s*/, '').trim())
+        .filter(Boolean);
+      const explicitTags: string[] = [];
+      let hasUntaggedLine = false;
+      for (const line of nonEmptyLines) {
+        const tag = extractProjectTagFromLine(line).project;
+        if (!tag) {
+          hasUntaggedLine = true;
+        } else if (!explicitTags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) {
+          explicitTags.push(tag);
+        }
+      }
+      if (!hasUntaggedLine && explicitTags.length === 1) {
+        targetProject = explicitTags[0];
+      } else if (!hasUntaggedLine && explicitTags.length > 1) {
+        targetProject = '';
+      } else {
+        targetProject = sanitizeProjectTagValue(noteProject);
+      }
+    }
+
     // Close modal immediately and reset inputs
     setShowNoteModal(false);
     setEditingNote(null);
     setNoteOperatorName('');
     setNoteShift('');
+    setNoteProject('');
+    setLineProjectOverride('');
     setNoteText('');
 
     setSaving(true);
@@ -1203,7 +1323,8 @@ export function ProductionView({
           targetDate,
           cleanedNote,
           specialMachineKind ? targetOperator : undefined,
-          targetShift
+          targetShift,
+          targetProject
         );
         onSuccess('Note updated.');
       } else {
@@ -1213,7 +1334,8 @@ export function ProductionView({
           targetDate,
           cleanedNote,
           targetOperator,
-          targetShift
+          targetShift,
+          targetProject
         );
         onSuccess('Note added.');
       }
@@ -1319,6 +1441,7 @@ export function ProductionView({
       units: string;
       addToStock: boolean;
       deductFromStock: boolean;
+      addToPolishStock: boolean;
     }>
   ) => {
     setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
@@ -1348,7 +1471,11 @@ export function ProductionView({
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
           (isSolidwoodAssembly || isPolishDivision) && itemBreakdown
-            ? stockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
+            ? rowStockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
+            : null;
+        const matchedPolishStockItem =
+          isPolishDivision && itemBreakdown
+            ? polishStockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
             : null;
         return {
           itemBreakdown,
@@ -1358,6 +1485,8 @@ export function ProductionView({
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
           deductFromStock: isPolishDivision ? row.deductFromStock : false,
+          matchedPolishStockItem,
+          addToPolishStock: isPolishDivision ? row.addToPolishStock : false,
         };
       })
       .filter((row) => row.itemBreakdown.length > 0);
@@ -1412,7 +1541,7 @@ export function ProductionView({
         if (result.stockUpdates.length === 1 && preparedItems.length === 1) {
           const su = result.stockUpdates[0];
           onSuccess(
-            `Assembly logged & Stock updated: +${su.addedQty} added to "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
+            `Assembly logged & Row Stock updated: +${su.addedQty} added to "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
           );
           return;
         }
@@ -1422,14 +1551,14 @@ export function ProductionView({
             .map((su) => `+${su.addedQty} ${su.stockItemName}`)
             .join(', ');
           onSuccess(
-            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Stock updated (${stockSummary}).`
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Row Stock updated (${stockSummary}).`
           );
           return;
         }
 
         if (skippedStockItems.length > 0 && unmatchedItems.length === 0) {
           onSuccess(
-            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Skipped Stock (Direct to Polish).`
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Skipped Row Stock (Direct to Polish).`
           );
           return;
         }
@@ -1437,16 +1566,16 @@ export function ProductionView({
         if (unmatchedItems.length === preparedItems.length && preparedItems.length === 1) {
           const single = preparedItems[0];
           onNotice(
-            'Assembly Saved · No Stock Match',
-            `Logged "${single.itemBreakdown}" (${single.units} units). No matching item named "${single.itemBreakdown}" was found in Stock Inventory — stock quantities were not modified.`
+            'Assembly Saved · No Row Stock Match',
+            `Logged "${single.itemBreakdown}" (${single.units} units). No matching item named "${single.itemBreakdown}" was found in Row Stock — stock quantities were not modified.`
           );
           return;
         }
 
         if (unmatchedItems.length > 0) {
           onNotice(
-            'Assembly Saved · No Stock Match',
-            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units). ${unmatchedItems.length} item${unmatchedItems.length === 1 ? '' : 's'} did not match Stock Inventory — stock quantities were not modified.`
+            'Assembly Saved · No Row Stock Match',
+            `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units). ${unmatchedItems.length} item${unmatchedItems.length === 1 ? '' : 's'} did not match Row Stock — stock quantities were not modified.`
           );
           return;
         }
@@ -1458,20 +1587,36 @@ export function ProductionView({
       }
 
       if (workerDivision === 'Polish' && result.stockUpdates.length > 0) {
-        if (result.stockUpdates.length === 1 && preparedItems.length === 1) {
-          const su = result.stockUpdates[0];
+        const rowDeducts = result.stockUpdates.filter(
+          (su) => su.stockBucket === 'row' && su.deductedQty > 0
+        );
+        const polishAdds = result.stockUpdates.filter(
+          (su) => su.stockBucket === 'polish' && su.addedQty > 0
+        );
+        const parts: string[] = [];
+        if (rowDeducts.length > 0) {
+          parts.push(
+            `Row Stock: ${rowDeducts
+              .map((su) => `-${su.deductedQty} ${su.stockItemName}`)
+              .join(', ')}`
+          );
+        }
+        if (polishAdds.length > 0) {
+          parts.push(
+            `Polish Stock: ${polishAdds
+              .map(
+                (su) =>
+                  `+${su.addedQty} ${su.stockItemName}${su.createdNew ? ' (new)' : ''}`
+              )
+              .join(', ')}`
+          );
+        }
+        if (parts.length > 0) {
           onSuccess(
-            `Polish logged & Stock deducted: -${su.deductedQty} from "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
+            `Logged ${result.savedCount} polish item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · ${parts.join(' · ')}.`
           );
           return;
         }
-        const stockSummary = result.stockUpdates
-          .map((su) => `-${su.deductedQty} ${su.stockItemName}`)
-          .join(', ');
-        onSuccess(
-          `Logged ${result.savedCount} polish item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Stock deducted (${stockSummary}).`
-        );
-        return;
       }
 
       onSuccess(
@@ -2533,13 +2678,26 @@ export function ProductionView({
                                     }))
                                   )
                                 : null;
+                            const entryProjects: string[] = [];
+                            if (n.project?.trim()) {
+                              entryProjects.push(n.project.trim());
+                            }
+                            entryParsed.lines.forEach((l) => {
+                              const p = extractProjectTagFromLine(l.cleanLine).project;
+                              if (
+                                p &&
+                                !entryProjects.some((existing) => existing.toLowerCase() === p.toLowerCase())
+                              ) {
+                                entryProjects.push(p);
+                              }
+                            });
                             return (
                               <div
                                 key={n.id}
                                 className="pl-12 sm:pl-14 pr-4 sm:pr-5 py-3.5 hover:bg-white/85 transition-colors flex items-start justify-between gap-3"
                               >
                                 <div className="min-w-0 flex-1 space-y-1.5">
-                                  {(n.operatorName?.trim() || n.shift) && (
+                                  {(n.operatorName?.trim() || n.shift || entryProjects.length > 0) && (
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {n.shift && (
                                         <span
@@ -2561,6 +2719,15 @@ export function ProductionView({
                                           Operator: {n.operatorName.trim()}
                                         </span>
                                       )}
+                                      {entryProjects.map((proj) => (
+                                        <span
+                                          key={proj}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-[#334155]"
+                                        >
+                                          <MapPin className="w-3 h-3 text-[#64748B] shrink-0" />
+                                          {proj}
+                                        </span>
+                                      ))}
                                     </div>
                                   )}
                                   <p className="text-sm text-[#0F172A] whitespace-pre-wrap break-words leading-relaxed">
@@ -3414,6 +3581,73 @@ export function ProductionView({
                 </div>
               )}
 
+              {/* Optional Site / Project (Sticky only when filled) */}
+              {isPanelProcessingMachine && (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="panel-note-project-input"
+                      className="text-xs font-bold text-[#334155] flex items-center gap-1.5"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-[#EA580C]" />
+                      SITE / PROJECT
+                      <span className="font-normal text-[#64748B]">(Optional)</span>
+                    </label>
+                    {noteProject && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoteProject('');
+                          setLineProjectOverride('');
+                        }}
+                        className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="panel-note-project-input"
+                    type="text"
+                    maxLength={100}
+                    value={noteProject}
+                    onChange={(e) => setNoteProject(e.target.value)}
+                    placeholder="Leave blank if not needed (e.g. Project A)"
+                    className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-slate-50/85 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#EA580C]"
+                  />
+                  {noteProject.trim() && (
+                    <p className="text-[11px] text-[#64748B] mt-1">
+                      Sticky for consecutive lines. Leave blank or click Clear to skip project tags.
+                    </p>
+                  )}
+                  {panelProjectSuggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {panelProjectSuggestions.map((proj) => {
+                        const isSelected =
+                          noteProject.trim().toLowerCase() === proj.toLowerCase();
+                        return (
+                          <button
+                            key={proj}
+                            type="button"
+                            onClick={() => {
+                              setNoteProject(isSelected ? '' : proj);
+                              setLineProjectOverride('');
+                            }}
+                            className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#131C26] text-white border-[#131C26]'
+                                : 'bg-white text-[#475569] border-slate-200 hover:border-[#EA580C]/60'
+                            }`}
+                          >
+                            {proj}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* HOT PRESS: Ready Customizable Quick-Add Builder */}
               {specialMachineKind === 'hot-press' && (
                 <div className="rounded-lg border border-orange-200/85 bg-orange-50/45 p-3.5 space-y-3">
@@ -3531,6 +3765,37 @@ export function ProductionView({
                     </div>
                   </div>
 
+                  {noteProject.trim() && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412] shrink-0">
+                        Line Override:
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={lineProjectOverride}
+                        onChange={(e) => setLineProjectOverride(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddHotPress();
+                          }
+                        }}
+                        placeholder={`Same as ${noteProject.trim()}`}
+                        className="flex-1 h-8 px-2.5 rounded-md border border-orange-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                      {lineProjectOverride && (
+                        <button
+                          type="button"
+                          onClick={() => setLineProjectOverride('')}
+                          className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer shrink-0"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
@@ -3639,6 +3904,37 @@ export function ProductionView({
                     )}
                   </div>
 
+                  {noteProject.trim() && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412] shrink-0">
+                        Line Override:
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={lineProjectOverride}
+                        onChange={(e) => setLineProjectOverride(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddBeamSaw();
+                          }
+                        }}
+                        placeholder={`Same as ${noteProject.trim()}`}
+                        className="flex-1 h-8 px-2.5 rounded-md border border-orange-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                      {lineProjectOverride && (
+                        <button
+                          type="button"
+                          onClick={() => setLineProjectOverride('')}
+                          className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer shrink-0"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {/* Sheets Cut + Optional Note */}
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px_auto] gap-2 items-end">
                     <div>
@@ -3729,6 +4025,37 @@ export function ProductionView({
                       ))}
                     </div>
                   </div>
+
+                  {noteProject.trim() && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412] shrink-0">
+                        Line Override:
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={lineProjectOverride}
+                        onChange={(e) => setLineProjectOverride(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddEdgeBanding();
+                          }
+                        }}
+                        placeholder={`Same as ${noteProject.trim()}`}
+                        className="flex-1 h-8 px-2.5 rounded-md border border-orange-200 bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                      />
+                      {lineProjectOverride && (
+                        <button
+                          type="button"
+                          onClick={() => setLineProjectOverride('')}
+                          className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer shrink-0"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_124px_auto] gap-2 items-end">
                     <div>
@@ -4156,9 +4483,11 @@ export function ProductionView({
 
                 {(isSolidwoodAssembly || isPolishDivision) && (
                   <datalist id="solidwood-stock-item-names">
-                    {stockItems.map((item) => (
-                      <option key={item.id} value={item.name} />
-                    ))}
+                    {(isPolishDivision ? polishStockSuggestions : rowStockItems.map((i) => i.name)).map(
+                      (name) => (
+                        <option key={name} value={name} />
+                      )
+                    )}
                   </datalist>
                 )}
 
@@ -4182,7 +4511,11 @@ export function ProductionView({
                     const trimmedItem = row.itemBreakdown.trim();
                     const matchedStock =
                       (isSolidwoodAssembly || isPolishDivision) && trimmedItem
-                        ? stockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
+                        ? rowStockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
+                        : null;
+                    const matchedPolishStock =
+                      isPolishDivision && trimmedItem
+                        ? polishStockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
                         : null;
                     const rowQty = Math.max(0, parseInt(row.units, 10) || 0);
 
@@ -4359,21 +4692,21 @@ export function ProductionView({
                           )}
                         </div>
 
-                        {/* Solidwood Assembly 1-Click Stock Add / Skip per matched row */}
+                        {/* Solidwood Assembly 1-Click Row Stock Add / Skip per matched row */}
                         {isSolidwoodAssembly && trimmedItem.length > 0 && (
                           matchedStock ? (
                             <div className="ml-7 rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
                               <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <span className="font-semibold text-[#0F172A] truncate">
-                                  Stock Match:{' '}
+                                  Row Stock Match:{' '}
                                   <strong className="font-bold text-[#15803D]">
                                     {matchedStock.name}
                                   </strong>
                                 </span>
                                 <span className="font-mono font-semibold text-[#475569] tabular-nums shrink-0">
                                   {row.addToStock
-                                    ? `${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
-                                    : `Stays ${matchedStock.quantity}`}
+                                    ? `Row: ${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
+                                    : `Row stays ${matchedStock.quantity}`}
                                 </span>
                               </div>
                               <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/75 rounded-lg">
@@ -4389,7 +4722,7 @@ export function ProductionView({
                                       : 'text-[#475569] hover:text-[#0F172A]'
                                   }`}
                                 >
-                                  Add to Stock: Yes
+                                  Add to Row Stock: Yes
                                 </button>
                                 <button
                                   type="button"
@@ -4409,63 +4742,116 @@ export function ProductionView({
                             </div>
                           ) : (
                             <p className="ml-7 text-[11px] font-medium text-[#C2410C] bg-orange-50/90 border border-orange-200/90 rounded-md px-2.5 py-1">
-                              No Stock match — saves Assembly only without modifying stock.
+                              No Row Stock match — saves Assembly only without modifying Row Stock.
                             </p>
                           )
                         )}
 
-                        {/* Polish Output Optional 1-Click Stock Deduct per matched row */}
-                        {isPolishDivision && matchedStock && (() => {
-                          const availableQty = Math.max(0, Math.floor(matchedStock.quantity));
-                          const nextQty = Math.max(0, availableQty - rowQty);
-                          const actualDeduct = Math.max(0, availableQty - nextQty);
-                          const isChecked = row.deductFromStock && availableQty > 0;
-                          return (
-                            <label
-                              className={`ml-7 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
-                                availableQty === 0
-                                  ? 'border-slate-200 bg-slate-100/80 cursor-not-allowed opacity-75'
-                                  : isChecked
-                                    ? 'border-orange-300 bg-orange-50/85 cursor-pointer'
-                                    : 'border-slate-200 bg-white hover:border-orange-200 cursor-pointer'
-                              }`}
-                            >
-                              <span className="flex items-center gap-2 min-w-0">
-                                <input
-                                  type="checkbox"
-                                  disabled={availableQty === 0}
-                                  checked={isChecked}
-                                  onChange={(e) =>
-                                    handleUpdateLogRow(row.id, {
-                                      deductFromStock: e.target.checked,
-                                    })
-                                  }
-                                  className="w-4 h-4 rounded border-slate-300 text-[#EA580C] accent-[#EA580C] cursor-pointer disabled:cursor-not-allowed shrink-0"
-                                />
-                                <span className="text-[11px] font-bold text-[#0F172A] truncate">
-                                  Deduct from Stock
-                                  <span className="font-semibold text-[#64748B]">
-                                    {' '}
-                                    · {matchedStock.name}
+                        {/* Polish Output Optional Row Stock Deduct + Polish Stock Add */}
+                        {isPolishDivision && trimmedItem.length > 0 && (
+                          <div className="ml-7 space-y-1.5">
+                            {matchedStock && (() => {
+                              const availableQty = Math.max(0, Math.floor(matchedStock.quantity));
+                              const nextQty = Math.max(0, availableQty - rowQty);
+                              const actualDeduct = Math.max(0, availableQty - nextQty);
+                              const isChecked = row.deductFromStock && availableQty > 0;
+                              return (
+                                <label
+                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                    availableQty === 0
+                                      ? 'border-slate-200 bg-slate-100/80 cursor-not-allowed opacity-75'
+                                      : isChecked
+                                        ? 'border-orange-300 bg-orange-50/85 cursor-pointer'
+                                        : 'border-slate-200 bg-white hover:border-orange-200 cursor-pointer'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      disabled={availableQty === 0}
+                                      checked={isChecked}
+                                      onChange={(e) =>
+                                        handleUpdateLogRow(row.id, {
+                                          deductFromStock: e.target.checked,
+                                        })
+                                      }
+                                      className="w-4 h-4 rounded border-slate-300 text-[#EA580C] accent-[#EA580C] cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                    />
+                                    <span className="text-[11px] font-bold text-[#0F172A] truncate">
+                                      Deduct from Row Stock
+                                      <span className="font-semibold text-[#64748B]">
+                                        {' '}
+                                        · {matchedStock.name}
+                                      </span>
+                                    </span>
                                   </span>
-                                </span>
-                              </span>
-                              <span
-                                className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
-                                  isChecked
-                                    ? 'text-[#C2410C]'
-                                    : 'text-[#475569]'
-                                }`}
-                              >
-                                {availableQty === 0
-                                  ? 'Stock: 0 available'
-                                  : isChecked
-                                    ? `${availableQty} → ${nextQty} (-${actualDeduct})`
-                                    : `Available: ${availableQty}`}
-                              </span>
-                            </label>
-                          );
-                        })()}
+                                  <span
+                                    className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                                      isChecked ? 'text-[#C2410C]' : 'text-[#475569]'
+                                    }`}
+                                  >
+                                    {availableQty === 0
+                                      ? 'Row Stock: 0 available'
+                                      : isChecked
+                                        ? `Row: ${availableQty} → ${nextQty} (-${actualDeduct})`
+                                        : `Row Available: ${availableQty}`}
+                                  </span>
+                                </label>
+                              );
+                            })()}
+
+                            {(() => {
+                              const currentPolishQty = matchedPolishStock
+                                ? Math.max(0, Math.floor(matchedPolishStock.quantity))
+                                : 0;
+                              const nextPolishQty = currentPolishQty + rowQty;
+                              const isPolishChecked = row.addToPolishStock;
+                              return (
+                                <label
+                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+                                    isPolishChecked
+                                      ? 'border-emerald-300 bg-emerald-50/85'
+                                      : 'border-slate-200 bg-white hover:border-emerald-200'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={isPolishChecked}
+                                      onChange={(e) =>
+                                        handleUpdateLogRow(row.id, {
+                                          addToPolishStock: e.target.checked,
+                                        })
+                                      }
+                                      className="w-4 h-4 rounded border-slate-300 text-[#15803D] accent-[#15803D] cursor-pointer shrink-0"
+                                    />
+                                    <span className="text-[11px] font-bold text-[#0F172A] truncate">
+                                      Add to Polish Stock
+                                      <span className="font-semibold text-[#64748B]">
+                                        {matchedPolishStock
+                                          ? ` · ${matchedPolishStock.name}`
+                                          : ' · New item'}
+                                      </span>
+                                    </span>
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                                      isPolishChecked ? 'text-[#15803D]' : 'text-[#475569]'
+                                    }`}
+                                  >
+                                    {matchedPolishStock
+                                      ? isPolishChecked
+                                        ? `Polish: ${currentPolishQty} → ${nextPolishQty} (+${rowQty})`
+                                        : `Polish Current: ${currentPolishQty}`
+                                      : isPolishChecked
+                                        ? `New: 0 → ${rowQty} (+${rowQty})`
+                                        : 'Optional'}
+                                  </span>
+                                </label>
+                              );
+                            })()}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -4784,6 +5170,31 @@ export function ProductionView({
                       </label>
                     </div>
                   )}
+                {exportPreview?.hasAnyProject && (
+                  <div className="pt-2 border-t border-slate-200/80">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={exportIncludeProject}
+                        onChange={(e) => setExportIncludeProject(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#EA580C] focus:ring-[#EA580C] accent-[#EA580C] cursor-pointer shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-[#0F172A]">Include Project / Site</span>
+                          <span className="font-mono font-bold text-[#475569] tabular-nums">
+                            {exportPreview.projectNames.length}{' '}
+                            {exportPreview.projectNames.length === 1 ? 'project' : 'projects'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#64748B] leading-snug mt-0.5">
+                          Show Project in shift header when uniform, or a compact PROJECT / SITE
+                          column when mixed (PDF).
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                )}
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-[#334155]">Grand Total Quantity</span>
                   <span className="font-mono text-sm font-bold text-[#C2410C] tabular-nums">
@@ -4802,6 +5213,9 @@ export function ProductionView({
                   exportPreview?.outputBenchmark &&
                   exportPreview.outputBenchmark.entities.length > 0
                     ? 'Low/High Output Day Summary (PDF), '
+                    : ''}
+                  {exportIncludeProject && exportPreview?.hasAnyProject
+                    ? 'Project / Site (PDF), '
                     : ''}
                   &amp; Grand Total in printable A4 PDF and Excel (.csv).
                 </p>
