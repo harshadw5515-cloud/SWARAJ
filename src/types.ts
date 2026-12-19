@@ -50,9 +50,9 @@ export function getDivisionLabel(
 }
 
 export const PANEL_SHIFT_OPTIONS = [
-  'Regular (9 to 5)',
-  'Shift 1 (7 to 3)',
-  'Shift 2 (3 to 11)',
+  'Regular',
+  'Shift 1',
+  'Shift 2',
 ] as const;
 
 export type PanelShift = (typeof PANEL_SHIFT_OPTIONS)[number];
@@ -63,6 +63,10 @@ export function normalizePanelShift(value: unknown): PanelShift | undefined {
   if ((PANEL_SHIFT_OPTIONS as readonly string[]).includes(trimmed)) {
     return trimmed as PanelShift;
   }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'regular (9 to 5)' || lower === 'regular') return 'Regular';
+  if (lower === 'shift 1 (7 to 3)' || lower === 'shift 1') return 'Shift 1';
+  if (lower === 'shift 2 (3 to 11)' || lower === 'shift 2') return 'Shift 2';
   return undefined;
 }
 
@@ -125,6 +129,7 @@ export interface AssemblyLog {
   itemBreakdown: string;
   size?: string;
   polish?: string;
+  customerName?: string;
   shift?: PanelShift;
   manpower?: number;
   createdByUid: string;

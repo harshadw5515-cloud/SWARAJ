@@ -45,7 +45,7 @@ service cloud.firestore {
     }
 
     function isValidPanelShift(s) {
-      return s is string && s in ['Regular (9 to 5)', 'Shift 1 (7 to 3)', 'Shift 2 (3 to 11)'];
+      return s is string && s in ['Regular', 'Shift 1', 'Shift 2', 'Regular (9 to 5)', 'Shift 1 (7 to 3)', 'Shift 2 (3 to 11)'];
     }
 
     function isValidHistoryList(listVal) {
@@ -149,7 +149,7 @@ service cloud.firestore {
 
     function isValidAssemblyLog(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'polish', 'shift', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workerId', 'date', 'units', 'itemBreakdown', 'size', 'polish', 'customerName', 'shift', 'manpower', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.workerId)
         && isValidDateStr(data.date)
@@ -157,6 +157,7 @@ service cloud.firestore {
         && data.itemBreakdown is string && data.itemBreakdown.size() >= 1 && data.itemBreakdown.size() <= 300
         && (!('size' in data) || (data.size is string && data.size.size() <= 100))
         && (!('polish' in data) || (data.polish is string && data.polish.size() <= 100))
+        && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 120))
         && (!('shift' in data) || isValidPanelShift(data.shift))
         && (!('manpower' in data) || ((data.manpower is int || data.manpower is float) && data.manpower > 0 && data.manpower <= 1000))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
@@ -472,7 +473,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'polish', 'shift', 'manpower', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'units', 'itemBreakdown', 'size', 'polish', 'customerName', 'shift', 'manpower', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
       }

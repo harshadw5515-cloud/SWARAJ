@@ -139,14 +139,14 @@ const BEAM_SAW_SIZES = ['4 x 8', '6 x 4', 'Custom'] as const;
 const BEAM_SAW_THICKNESSES = ['9mm', '12mm', '15mm', '17mm', '18mm', '25mm', 'Custom'] as const;
 
 function getShiftBadgeStyle(shift: PanelShift): { badge: string; icon: string; activeBtn: string } {
-  if (shift === 'Shift 1 (7 to 3)') {
+  if (shift === 'Shift 1') {
     return {
       badge: 'bg-sky-50/90 border-sky-200/90 text-[#0369A1]',
       icon: 'text-[#0284C7]',
       activeBtn: 'bg-[#0369A1] text-white border-[#0369A1] shadow-xs',
     };
   }
-  if (shift === 'Shift 2 (3 to 11)') {
+  if (shift === 'Shift 2') {
     return {
       badge: 'bg-indigo-50/90 border-indigo-200/90 text-[#4338CA]',
       icon: 'text-[#4F46E5]',
@@ -233,16 +233,18 @@ export function ProductionView({
     itemBreakdown: string;
     size: string;
     polish: string;
+    customerName: string;
     units: string;
     addToStock: boolean;
     deductFromStock: boolean;
     addToPolishStock: boolean;
   };
-  const createEmptyAssemblyRow = (): AssemblyDraftRow => ({
+  const createEmptyAssemblyRow = (stickyCustomer = ''): AssemblyDraftRow => ({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     itemBreakdown: '',
     size: '',
     polish: '',
+    customerName: stickyCustomer,
     units: '1',
     addToStock: true,
     deductFromStock: false,
@@ -258,6 +260,7 @@ export function ProductionView({
       itemBreakdown: '',
       size: '',
       polish: '',
+      customerName: '',
       units: '1',
       addToStock: true,
       deductFromStock: false,
@@ -271,6 +274,7 @@ export function ProductionView({
         item: HTMLInputElement | null;
         size: HTMLInputElement | null;
         polish: HTMLInputElement | null;
+        customer: HTMLInputElement | null;
         qty: HTMLInputElement | null;
       }
     >
@@ -1009,6 +1013,8 @@ export function ProductionView({
     activeDivision === 'Solidwood' || selectedWorker?.division === 'Solidwood';
   const isPolishDivision =
     activeDivision === 'Polish' || selectedWorker?.division === 'Polish';
+  const isCushionDivision =
+    activeDivision === 'Cushion' || selectedWorker?.division === 'Cushion';
 
   const rowStockItems = useMemo(
     () => stockItems.filter((item) => getStockBucket(item) === 'row'),
@@ -1047,6 +1053,23 @@ export function ProductionView({
     }
     return names;
   }, [rowStockItems, polishStockItems]);
+
+  const cushionCustomerSuggestions = useMemo(() => {
+    const cushionWorkerIds = new Set(
+      workers.filter((w) => w.division === 'Cushion').map((w) => w.id)
+    );
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const log of assemblyLogs) {
+      if (!cushionWorkerIds.has(log.workerId)) continue;
+      const name = (log.customerName || '').trim();
+      const key = name.toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+    }
+    return names;
+  }, [workers, assemblyLogs]);
 
   const liveAssemblyDraftSummary = useMemo(() => {
     let validItemCount = 0;
@@ -1207,7 +1230,7 @@ export function ProductionView({
     setEditingNote(null);
     setNoteDate(formatTodayDate());
     setNoteOperatorName(specialMachineKind ? lastUsedOperatorName : '');
-    setNoteShift(isPanelProcessingMachine ? 'Regular (9 to 5)' : '');
+    setNoteShift(isPanelProcessingMachine ? 'Regular' : '');
     setNoteProject('');
     setLineProjectOverride('');
     setNoteText('* ');
@@ -1399,18 +1422,24 @@ export function ProductionView({
 
   const setAssemblyRowInputRef = (
     rowId: string,
-    field: 'item' | 'size' | 'polish' | 'qty',
+    field: 'item' | 'size' | 'polish' | 'customer' | 'qty',
     el: HTMLInputElement | null
   ) => {
     if (!assemblyRowInputRefs.current[rowId]) {
-      assemblyRowInputRefs.current[rowId] = { item: null, size: null, polish: null, qty: null };
+      assemblyRowInputRefs.current[rowId] = {
+        item: null,
+        size: null,
+        polish: null,
+        customer: null,
+        qty: null,
+      };
     }
     assemblyRowInputRefs.current[rowId][field] = el;
   };
 
   const focusAssemblyRowField = (
     rowId: string,
-    field: 'item' | 'size' | 'polish' | 'qty'
+    field: 'item' | 'size' | 'polish' | 'customer' | 'qty'
   ) => {
     const target = assemblyRowInputRefs.current[rowId]?.[field];
     if (!target) return;
@@ -1438,6 +1467,7 @@ export function ProductionView({
       itemBreakdown: string;
       size: string;
       polish: string;
+      customerName: string;
       units: string;
       addToStock: boolean;
       deductFromStock: boolean;
@@ -1448,7 +1478,10 @@ export function ProductionView({
   };
 
   const handleAddLogRow = () => {
-    const nextRow = createEmptyAssemblyRow();
+    const lastCustomer = isCushionDivision
+      ? (logRows[logRows.length - 1]?.customerName || '').trim()
+      : '';
+    const nextRow = createEmptyAssemblyRow(lastCustomer);
     pendingFocusRowIdRef.current = nextRow.id;
     setLogRows((prev) => [...prev, nextRow]);
   };
@@ -1468,6 +1501,7 @@ export function ProductionView({
         const itemBreakdown = row.itemBreakdown.trim();
         const size = row.size.trim();
         const polish = isPolishDivision ? row.polish.trim() : '';
+        const customerName = isCushionDivision ? row.customerName.trim() : '';
         const units = Math.max(0, parseInt(row.units, 10) || 0);
         const matchedStockItem =
           (isSolidwoodAssembly || isPolishDivision) && itemBreakdown
@@ -1481,6 +1515,7 @@ export function ProductionView({
           itemBreakdown,
           ...(size ? { size } : {}),
           ...(polish ? { polish } : {}),
+          ...(customerName ? { customerName } : {}),
           units,
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
@@ -1870,7 +1905,7 @@ export function ProductionView({
                   setLogManpower(
                     existingManpower !== undefined ? formatParsedQty(existingManpower) : ''
                   );
-                  setLogShift(isPanelProcessingAssembly ? 'Regular (9 to 5)' : '');
+                  setLogShift(isPanelProcessingAssembly ? 'Regular' : '');
                   setLogRows([createEmptyAssemblyRow()]);
                   setShowLogModal(true);
                 }}
@@ -3323,6 +3358,11 @@ export function ProductionView({
                                       Polish: {log.polish}
                                     </span>
                                   )}
+                                  {isCushionDivision && log.customerName && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-200/80 text-[11px] font-semibold text-[#0369A1]">
+                                      Customer: {log.customerName}
+                                    </span>
+                                  )}
                                   {log.shift && (
                                     <span
                                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
@@ -4491,23 +4531,35 @@ export function ProductionView({
                   </datalist>
                 )}
 
+                {isCushionDivision && (
+                  <datalist id="cushion-customer-names">
+                    {cushionCustomerSuggestions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                )}
+
                 <div
                   className={`hidden sm:grid items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B] ${
                     isPolishDivision
                       ? 'sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto]'
-                      : 'sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
+                      : isCushionDivision
+                        ? 'sm:grid-cols-[20px_minmax(0,1fr)_96px_124px_72px_auto]'
+                        : 'sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
                   }`}
                 >
                   <span className="text-center">#</span>
                   <span>Item Name</span>
                   <span>Size (Opt.)</span>
                   {isPolishDivision && <span>Polish (Opt.)</span>}
+                  {isCushionDivision && <span>Customer (Opt.)</span>}
                   <span>Qty</span>
                   {logRows.length > 1 && <span className="w-9" />}
                 </div>
 
                 <div className="space-y-2.5">
                   {logRows.map((row, idx) => {
+                    const hasMiddleCol = isPolishDivision || isCushionDivision;
                     const trimmedItem = row.itemBreakdown.trim();
                     const matchedStock =
                       (isSolidwoodAssembly || isPolishDivision) && trimmedItem
@@ -4528,7 +4580,9 @@ export function ProductionView({
                           className={`grid items-end sm:items-center gap-2 ${
                             isPolishDivision
                               ? 'grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_72px] sm:grid-cols-[20px_minmax(0,1fr)_96px_118px_72px_auto]'
-                              : 'grid-cols-[20px_minmax(0,1fr)_76px] sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
+                              : isCushionDivision
+                                ? 'grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_72px] sm:grid-cols-[20px_minmax(0,1fr)_96px_124px_72px_auto]'
+                                : 'grid-cols-[20px_minmax(0,1fr)_76px] sm:grid-cols-[20px_minmax(0,1fr)_116px_76px_auto]'
                           }`}
                         >
                           <span className="col-start-1 row-start-1 text-center text-[11px] font-mono font-bold text-[#94A3B8] self-center">
@@ -4537,7 +4591,7 @@ export function ProductionView({
 
                           <div
                             className={`col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto min-w-0 ${
-                              isPolishDivision
+                              hasMiddleCol
                                 ? logRows.length > 1
                                   ? 'col-span-2 sm:col-span-1'
                                   : 'col-span-3 sm:col-span-1'
@@ -4575,7 +4629,7 @@ export function ProductionView({
                                   ? 'e.g. Royal Sofa'
                                   : isPolishDivision
                                     ? 'e.g. Dining Chair, Bed'
-                                    : activeDivision === 'Cushion'
+                                    : isCushionDivision
                                       ? 'e.g. Velvet Sofa Cushion'
                                       : 'e.g. Mandir, Wardrobe'
                               }
@@ -4598,7 +4652,11 @@ export function ProductionView({
                                   e.preventDefault();
                                   focusAssemblyRowField(
                                     row.id,
-                                    isPolishDivision ? 'polish' : 'qty'
+                                    isPolishDivision
+                                      ? 'polish'
+                                      : isCushionDivision
+                                        ? 'customer'
+                                        : 'qty'
                                   );
                                   return;
                                 }
@@ -4644,9 +4702,37 @@ export function ProductionView({
                             </div>
                           )}
 
+                          {isCushionDivision && (
+                            <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
+                              <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
+                                Customer (Opt.)
+                              </span>
+                              <input
+                                ref={(el) => setAssemblyRowInputRef(row.id, 'customer', el)}
+                                type="text"
+                                enterKeyHint="next"
+                                maxLength={120}
+                                list="cushion-customer-names"
+                                value={row.customerName}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    focusAssemblyRowField(row.id, 'qty');
+                                  }
+                                }}
+                                onChange={(e) =>
+                                  handleUpdateLogRow(row.id, { customerName: e.target.value })
+                                }
+                                placeholder="e.g. Sharma Ji"
+                                aria-label={`Customer name for item ${idx + 1} (optional)`}
+                                className="w-full h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                              />
+                            </div>
+                          )}
+
                           <div
                             className={`${
-                              isPolishDivision ? 'col-start-4' : 'col-start-3'
+                              hasMiddleCol ? 'col-start-4' : 'col-start-3'
                             } row-start-2 sm:col-start-auto sm:row-start-auto min-w-0`}
                           >
                             <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
@@ -4684,7 +4770,7 @@ export function ProductionView({
                               onClick={() => handleRemoveLogRow(row.id)}
                               aria-label={`Remove item ${idx + 1}`}
                               className={`${
-                                isPolishDivision ? 'col-start-4' : 'col-start-3'
+                                hasMiddleCol ? 'col-start-4' : 'col-start-3'
                               } row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-auto w-9 h-10 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors shrink-0`}
                             >
                               <Trash2 className="w-4 h-4" />

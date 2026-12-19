@@ -360,6 +360,7 @@ export interface ProductionExportItemLine {
   itemNote: string;
   size?: string;
   polish?: string;
+  customerName?: string;
   shift?: PanelShift;
   project?: string;
   qty: number | null;
@@ -386,8 +387,10 @@ export interface ProductionDateBlock {
   category: string;
   isAssemblyBlock: boolean;
   isPolishBlock: boolean;
+  isCushionBlock: boolean;
   isEdgeBandingBlock: boolean;
   hasSizeColumn: boolean;
+  hasCustomerColumn: boolean;
   edgeBandingBreakdown: EdgeBandingMachineBreakdown | null;
   dayManpower: number | null;
   machineOrOperator: string;
@@ -732,6 +735,7 @@ export function buildProductionExportReport(params: {
     category: string;
     machineOrOperator: string;
     isEdgeBanding: boolean;
+    isCushion: boolean;
     operatorNames: string[];
     shiftsSet: Set<PanelShift>;
     shiftQtyMap: Map<PanelShift, number>;
@@ -741,6 +745,7 @@ export function buildProductionExportReport(params: {
       itemNote: string;
       size?: string;
       polish?: string;
+      customerName?: string;
       shift?: PanelShift;
       operatorName?: string;
       project?: string;
@@ -790,6 +795,7 @@ export function buildProductionExportReport(params: {
           category: machine.type,
           machineOrOperator: machine.name,
           isEdgeBanding,
+          isCushion: false,
           operatorNames: [],
           shiftsSet: new Set<PanelShift>(),
           shiftQtyMap: new Map<PanelShift, number>(),
@@ -916,6 +922,7 @@ export function buildProductionExportReport(params: {
           category: worker.division === 'Polish' ? 'Polish' : 'Assembly',
           machineOrOperator: worker.name,
           isEdgeBanding: false,
+          isCushion: worker.division === 'Cushion',
           operatorNames: [],
           shiftsSet: new Set<PanelShift>(),
           shiftQtyMap: new Map<PanelShift, number>(),
@@ -940,6 +947,8 @@ export function buildProductionExportReport(params: {
       const cleanBreakdown = stripEqualsQtyFromItemNote(log.itemBreakdown || '');
       const cleanSize = (log.size || '').trim();
       const cleanPolish = worker.division === 'Polish' ? (log.polish || '').trim() : '';
+      const cleanCustomerName =
+        worker.division === 'Cushion' ? (log.customerName || '').trim() : '';
       if (log.shift) {
         bucket.shiftsSet.add(log.shift);
         bucket.shiftQtyMap.set(
@@ -951,6 +960,7 @@ export function buildProductionExportReport(params: {
         itemNote: cleanBreakdown || (worker.division === 'Polish' ? 'Polish Output' : 'Assembly Output'),
         ...(cleanSize ? { size: cleanSize } : {}),
         ...(cleanPolish ? { polish: cleanPolish } : {}),
+        ...(cleanCustomerName ? { customerName: cleanCustomerName } : {}),
         ...(log.shift ? { shift: log.shift } : {}),
         qty,
       });
@@ -1002,6 +1012,7 @@ export function buildProductionExportReport(params: {
       itemNote: line.itemNote,
       ...(line.size ? { size: line.size } : {}),
       ...(line.polish ? { polish: line.polish } : {}),
+      ...(line.customerName ? { customerName: line.customerName } : {}),
       ...(line.shift ? { shift: line.shift } : {}),
       ...(line.project ? { project: line.project } : {}),
       qty: line.qty,
@@ -1075,6 +1086,7 @@ export function buildProductionExportReport(params: {
         itemNote: l.itemNote,
         ...(l.size ? { size: l.size } : {}),
         ...(l.polish ? { polish: l.polish } : {}),
+        ...(l.customerName ? { customerName: l.customerName } : {}),
         ...(l.shift ? { shift: l.shift } : {}),
         ...(l.project ? { project: l.project } : {}),
         qty: l.qty,
@@ -1088,7 +1100,7 @@ export function buildProductionExportReport(params: {
       const shiftVal = sKey === '__none__' ? undefined : (sKey as PanelShift);
       return {
         ...(shiftVal ? { shift: shiftVal } : {}),
-        shiftLabel: shiftVal || 'Regular / General',
+        shiftLabel: shiftVal || 'Regular',
         operatorNames: sOps,
         projectNames: shiftProjSummary.projectNames,
         hasMixedProjects: shiftProjSummary.hasMixedProjects,
@@ -1111,8 +1123,11 @@ export function buildProductionExportReport(params: {
       category: bucket.category,
       isAssemblyBlock,
       isPolishBlock: bucket.category === 'Polish',
+      isCushionBlock: bucket.isCushion,
       isEdgeBandingBlock: bucket.isEdgeBanding,
       hasSizeColumn: isAssemblyBlock || numberedLines.some((l) => Boolean(l.size)),
+      hasCustomerColumn:
+        bucket.isCushion && numberedLines.some((l) => Boolean(l.customerName)),
       edgeBandingBreakdown,
       dayManpower: bucket.dayManpower,
       machineOrOperator: bucket.machineOrOperator,
@@ -1154,12 +1169,18 @@ export function buildProductionExportReport(params: {
     }
   }
 
-  // Keep consistent SIZE column across every date block belonging to the same machine/worker
+  // Keep consistent SIZE and CUSTOMER columns across every date block belonging to the same machine/worker
   for (const group of entityGroupMap.values()) {
     const groupHasSize = group.blocks.some((b) => b.hasSizeColumn);
     if (groupHasSize) {
       for (const b of group.blocks) {
         b.hasSizeColumn = true;
+      }
+    }
+    const groupHasCustomer = group.blocks.some((b) => b.hasCustomerColumn);
+    if (groupHasCustomer) {
+      for (const b of group.blocks) {
+        b.hasCustomerColumn = true;
       }
     }
   }
@@ -1961,6 +1982,39 @@ export function downloadProductionCsv(
               { value: line.itemNote },
               { value: line.size || '' },
               { value: line.polish || '' },
+              {
+                value: line.qty !== null ? formatParsedQty(line.qty) : '',
+                isNumeric: line.qty !== null,
+              },
+            ])
+          );
+        });
+        csvLines.push(
+          formatCsvRow([
+            { value: '' },
+            { value: totalLabel },
+            { value: '' },
+            { value: `Items: ${lines.length}` },
+            { value: totalHasQty ? formatParsedQty(totalVal) : '0', isNumeric: true },
+          ])
+        );
+      } else if (block.isCushionBlock && block.hasCustomerColumn) {
+        csvLines.push(
+          formatCsvRow([
+            { value: 'Sr.' },
+            { value: 'ITEM NAME' },
+            { value: 'SIZE' },
+            { value: 'CUSTOMER' },
+            { value: 'QTY' },
+          ])
+        );
+        lines.forEach((line) => {
+          csvLines.push(
+            formatCsvRow([
+              { value: String(line.sr), isNumeric: true },
+              { value: line.itemNote },
+              { value: line.size || '' },
+              { value: line.customerName || '' },
               {
                 value: line.qty !== null ? formatParsedQty(line.qty) : '',
                 isNumeric: line.qty !== null,

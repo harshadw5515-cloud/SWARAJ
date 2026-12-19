@@ -456,6 +456,10 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
         typeof d.polish === 'string' && d.polish.trim().length > 0
           ? d.polish.trim()
           : undefined,
+      customerName:
+        typeof d.customerName === 'string' && d.customerName.trim().length > 0
+          ? d.customerName.trim()
+          : undefined,
       shift: normalizePanelShift(d.shift),
       manpower:
         typeof d.manpower === 'number' && Number.isFinite(d.manpower) && d.manpower > 0
@@ -1187,6 +1191,7 @@ export interface AssemblyLogBatchItem {
   itemBreakdown: string;
   size?: string;
   polish?: string;
+  customerName?: string;
   units: number;
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
@@ -1251,6 +1256,7 @@ export async function addAssemblyLogsBatch(params: {
       itemBreakdown: clampString(item.itemBreakdown, 300),
       size: clampString(item.size || '', 100),
       polish: clampString(item.polish || '', 100),
+      customerName: clampString(item.customerName || '', 120),
       units: Math.max(0, Math.min(100000, Math.floor(item.units))),
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
@@ -1296,6 +1302,7 @@ export async function addAssemblyLogsBatch(params: {
         itemBreakdown: entry.itemBreakdown,
         ...(entry.size ? { size: entry.size } : {}),
         ...(entry.polish ? { polish: entry.polish } : {}),
+        ...(entry.customerName ? { customerName: entry.customerName } : {}),
         ...(cleanShift ? { shift: cleanShift } : {}),
         ...(cleanManpower !== undefined ? { manpower: cleanManpower } : {}),
         createdByUid: uid,

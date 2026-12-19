@@ -267,6 +267,7 @@ export async function downloadProductionPdf(
   const colSizeW = 32;
   const colPolishSizeW = 28;
   const colPolishW = 30;
+  const colCustomerW = 34;
   const colProjectW = 34;
   const colQtyW = 28;
   const colSrX = marginX;
@@ -277,24 +278,30 @@ export async function downloadProductionPdf(
     isAssembly: boolean,
     isPolish: boolean,
     hasSizeColumn: boolean,
-    showProjectCol: boolean
+    showProjectCol: boolean,
+    showCustomerCol = false
   ) => {
     const showSize = isAssembly || hasSizeColumn;
     const sizeW = isPolish ? colPolishSizeW : showSize ? colSizeW : 0;
     const polishW = isPolish ? colPolishW : 0;
+    const customerW = !isPolish && showCustomerCol ? colCustomerW : 0;
     const projectW = showProjectCol ? colProjectW : 0;
-    const noteW = contentW - colSrW - sizeW - polishW - projectW - colQtyW;
+    const noteW = contentW - colSrW - sizeW - polishW - customerW - projectW - colQtyW;
     const sizeX = colNoteX + noteW;
     const polishX = sizeX + sizeW;
-    const projectX = polishX + polishW;
+    const customerX = polishX + polishW;
+    const projectX = customerX + customerW;
     return {
       showSize,
+      showCustomerCol: !isPolish && showCustomerCol,
       showProjectCol,
       noteW,
       sizeX,
       sizeW,
       polishX,
       polishW,
+      customerX,
+      customerW,
       projectX,
       projectW,
     };
@@ -362,9 +369,16 @@ export async function downloadProductionPdf(
     isPolish: boolean,
     isEdgeBanding = false,
     hasSizeColumn = isAssembly,
-    showProjectCol = false
+    showProjectCol = false,
+    showCustomerCol = false
   ) => {
-    const layout = getTableLayout(isAssembly, isPolish, hasSizeColumn, showProjectCol);
+    const layout = getTableLayout(
+      isAssembly,
+      isPolish,
+      hasSizeColumn,
+      showProjectCol,
+      showCustomerCol
+    );
     pdf.setFillColor(...DARK_HEADER);
     pdf.setDrawColor(...INK);
     pdf.setLineWidth(0.35);
@@ -379,6 +393,9 @@ export async function downloadProductionPdf(
     }
     if (isPolish) {
       pdf.line(layout.polishX, y, layout.polishX, y + tableHeaderH);
+    }
+    if (layout.showCustomerCol) {
+      pdf.line(layout.customerX, y, layout.customerX, y + tableHeaderH);
     }
     if (layout.showProjectCol) {
       pdf.line(layout.projectX, y, layout.projectX, y + tableHeaderH);
@@ -395,6 +412,13 @@ export async function downloadProductionPdf(
     }
     if (isPolish) {
       pdf.text('POLISH', layout.polishX + layout.polishW / 2, y + 4.6, { align: 'center' });
+    }
+    if (layout.showCustomerCol) {
+      pdf.setFontSize(7.8);
+      pdf.text('CUSTOMER', layout.customerX + layout.customerW / 2, y + 4.6, {
+        align: 'center',
+      });
+      pdf.setFontSize(8.3);
     }
     if (layout.showProjectCol) {
       pdf.setFontSize(7.6);
@@ -483,9 +507,16 @@ export async function downloadProductionPdf(
     isAssemblyBlock: boolean,
     isPolishBlock: boolean,
     hasSizeColumn = isAssemblyBlock,
-    showProjectCol = false
+    showProjectCol = false,
+    showCustomerCol = false
   ) => {
-    const layout = getTableLayout(isAssemblyBlock, isPolishBlock, hasSizeColumn, showProjectCol);
+    const layout = getTableLayout(
+      isAssemblyBlock,
+      isPolishBlock,
+      hasSizeColumn,
+      showProjectCol,
+      showCustomerCol
+    );
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
     return lines.map((line) => {
@@ -499,6 +530,13 @@ export async function downloadProductionPdf(
       const wrappedPolish = safePolish
         ? (pdf.splitTextToSize(safePolish, layout.polishW - 4) as string[])
         : [];
+      const safeCustomer = layout.showCustomerCol && line.customerName
+        ? toPdfSafeText(line.customerName)
+        : '';
+      pdf.setFontSize(7.8);
+      const wrappedCustomer = safeCustomer
+        ? (pdf.splitTextToSize(safeCustomer, layout.customerW - 4) as string[])
+        : [];
       const safeProject = layout.showProjectCol
         ? toPdfSafeText(line.project || '') || '-'
         : '';
@@ -511,6 +549,7 @@ export async function downloadProductionPdf(
         wrapped.length,
         wrappedSize.length,
         wrappedPolish.length,
+        wrappedCustomer.length,
         wrappedProject.length,
         1
       );
@@ -520,6 +559,7 @@ export async function downloadProductionPdf(
         wrapped,
         wrappedSize,
         wrappedPolish,
+        wrappedCustomer,
         wrappedProject,
         qtyText: line.qty !== null ? formatParsedQty(line.qty) : '-',
         hasQty: line.qty !== null,
@@ -532,12 +572,14 @@ export async function downloadProductionPdf(
     const targetShift = block.shiftBlocks.length > 1 ? block.shiftBlocks[0] : null;
     const targetLines = targetShift ? targetShift.lines : block.lines;
     const showProjCol = includeProject && (targetShift ? targetShift.hasMixedProjects : block.hasMixedProjects);
+    const showCustCol = Boolean(block.isCushionBlock && block.hasCustomerColumn);
     const measured = measureLinesForBlock(
       targetLines.slice(0, 1),
       block.isAssemblyBlock,
       block.isPolishBlock,
       block.hasSizeColumn,
-      showProjCol
+      showProjCol,
+      showCustCol
     );
     return measured[0]?.rowH ?? 6.6;
   };
@@ -549,6 +591,7 @@ export async function downloadProductionPdf(
   ) => {
     const isMultiShift = block.shiftBlocks.length > 1;
     const showSize = block.isAssemblyBlock || block.hasSizeColumn;
+    const showCustomerCol = Boolean(block.isCushionBlock && block.hasCustomerColumn);
     const manpowerHint =
       block.isAssemblyBlock && block.dayManpower !== null
         ? toPdfSafeText(`Manpower: ${formatParsedQty(block.dayManpower)}`)
@@ -564,14 +607,16 @@ export async function downloadProductionPdf(
         block.isAssemblyBlock,
         block.isPolishBlock,
         showSize,
-        showProjectCol
+        showProjectCol,
+        showCustomerCol
       );
       const measuredLines = measureLinesForBlock(
         linesToRender,
         block.isAssemblyBlock,
         block.isPolishBlock,
         showSize,
-        showProjectCol
+        showProjectCol,
+        showCustomerCol
       );
       const firstRowH = measuredLines[0]?.rowH ?? 6.6;
       const minBlockStartH = dateBarH + tableHeaderH + firstRowH;
@@ -601,7 +646,8 @@ export async function downloadProductionPdf(
         block.isPolishBlock,
         block.isEdgeBandingBlock,
         showSize,
-        showProjectCol
+        showProjectCol,
+        showCustomerCol
       );
 
       measuredLines.forEach((item, rowIdx) => {
@@ -618,7 +664,8 @@ export async function downloadProductionPdf(
             block.isPolishBlock,
             block.isEdgeBandingBlock,
             showSize,
-            showProjectCol
+            showProjectCol,
+            showCustomerCol
           );
         }
 
@@ -635,6 +682,9 @@ export async function downloadProductionPdf(
         }
         if (block.isPolishBlock) {
           pdf.line(layout.polishX, y, layout.polishX, y + item.rowH);
+        }
+        if (layout.showCustomerCol) {
+          pdf.line(layout.customerX, y, layout.customerX, y + item.rowH);
         }
         if (layout.showProjectCol) {
           pdf.line(layout.projectX, y, layout.projectX, y + item.rowH);
@@ -682,6 +732,20 @@ export async function downloadProductionPdf(
           });
         }
 
+        if (layout.showCustomerCol && item.wrappedCustomer.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.8);
+          item.wrappedCustomer.forEach((custLine, idx) => {
+            pdf.text(
+              custLine,
+              layout.customerX + layout.customerW / 2,
+              firstLineBaseline + idx * 4.0,
+              { align: 'center' }
+            );
+          });
+        }
+
         if (layout.showProjectCol && item.wrappedProject.length > 0) {
           pdf.setTextColor(...SLATE_700);
           pdf.setFont('helvetica', 'normal');
@@ -721,7 +785,8 @@ export async function downloadProductionPdf(
           block.isPolishBlock,
           block.isEdgeBandingBlock,
           showSize,
-          showProjectCol
+          showProjectCol,
+          showCustomerCol
         );
       }
 
@@ -772,7 +837,8 @@ export async function downloadProductionPdf(
       block.isAssemblyBlock,
       block.isPolishBlock,
       showSize,
-      firstShiftShowProjCol
+      firstShiftShowProjCol,
+      showCustomerCol
     );
     const firstRowH = firstShiftLines[0]?.rowH ?? 6.6;
     const minMultiStartH = dateBarH + shiftSubBarH + tableHeaderH + firstRowH;
@@ -812,7 +878,8 @@ export async function downloadProductionPdf(
         block.isAssemblyBlock,
         block.isPolishBlock,
         showSize,
-        sbShowProjectCol
+        sbShowProjectCol,
+        showCustomerCol
       );
       const measuredShiftLines =
         sbIdx === 0
@@ -822,7 +889,8 @@ export async function downloadProductionPdf(
               block.isAssemblyBlock,
               block.isPolishBlock,
               showSize,
-              sbShowProjectCol
+              sbShowProjectCol,
+              showCustomerCol
             );
       const sbFirstRowH = measuredShiftLines[0]?.rowH ?? 6.6;
       const minShiftStartH = shiftSubBarH + tableHeaderH + sbFirstRowH;
@@ -839,7 +907,8 @@ export async function downloadProductionPdf(
         block.isPolishBlock,
         block.isEdgeBandingBlock,
         showSize,
-        sbShowProjectCol
+        sbShowProjectCol,
+        showCustomerCol
       );
 
       measuredShiftLines.forEach((item, rowIdx) => {
@@ -857,7 +926,8 @@ export async function downloadProductionPdf(
             block.isPolishBlock,
             block.isEdgeBandingBlock,
             showSize,
-            sbShowProjectCol
+            sbShowProjectCol,
+            showCustomerCol
           );
         }
 
@@ -874,6 +944,9 @@ export async function downloadProductionPdf(
         }
         if (block.isPolishBlock) {
           pdf.line(sbLayout.polishX, y, sbLayout.polishX, y + item.rowH);
+        }
+        if (sbLayout.showCustomerCol) {
+          pdf.line(sbLayout.customerX, y, sbLayout.customerX, y + item.rowH);
         }
         if (sbLayout.showProjectCol) {
           pdf.line(sbLayout.projectX, y, sbLayout.projectX, y + item.rowH);
@@ -924,6 +997,20 @@ export async function downloadProductionPdf(
           });
         }
 
+        if (sbLayout.showCustomerCol && item.wrappedCustomer.length > 0) {
+          pdf.setTextColor(...SLATE_700);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.8);
+          item.wrappedCustomer.forEach((custLine, idx) => {
+            pdf.text(
+              custLine,
+              sbLayout.customerX + sbLayout.customerW / 2,
+              firstLineBaseline + idx * 4.0,
+              { align: 'center' }
+            );
+          });
+        }
+
         if (sbLayout.showProjectCol && item.wrappedProject.length > 0) {
           pdf.setTextColor(...SLATE_700);
           pdf.setFont('helvetica', 'normal');
@@ -964,7 +1051,8 @@ export async function downloadProductionPdf(
           block.isPolishBlock,
           block.isEdgeBandingBlock,
           showSize,
-          sbShowProjectCol
+          sbShowProjectCol,
+          showCustomerCol
         );
       }
 

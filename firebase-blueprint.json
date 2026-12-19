@@ -142,7 +142,7 @@
         },
         "shift": {
           "type": "string",
-          "enum": ["Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
+          "enum": ["Regular", "Shift 1", "Shift 2", "Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
         },
         "project": {
           "type": "string",
@@ -243,9 +243,13 @@
           "type": "string",
           "maxLength": 100
         },
+        "customerName": {
+          "type": "string",
+          "maxLength": 120
+        },
         "shift": {
           "type": "string",
-          "enum": ["Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
+          "enum": ["Regular", "Shift 1", "Shift 2", "Regular (9 to 5)", "Shift 1 (7 to 3)", "Shift 2 (3 to 11)"]
         },
         "manpower": {
           "type": "number"
