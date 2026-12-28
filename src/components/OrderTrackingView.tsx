@@ -1375,46 +1375,54 @@ export function OrderTrackingView({
         />
 
         {/* Standardized Detail Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 mb-5">
           <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setSelectedOrderId(null)}
               aria-label="Back to orders"
-              className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
+              className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-lg border border-slate-200/85 bg-white/85 backdrop-blur-md hover:bg-white hover:border-[#EA580C]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
             >
               <ArrowLeft className="w-5 h-5 shrink-0" />
             </button>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums whitespace-nowrap">
-                  Order <span className="font-mono">#{selectedOrder.orderNo}</span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#0F172A] tabular-nums whitespace-nowrap">
+                  Order <span className="font-mono text-[#EA580C]">#{selectedOrder.orderNo}</span>
                 </h1>
-                <span className="px-2 py-0.5 sm:px-2.5 rounded-md text-[11px] sm:text-xs font-bold bg-orange-50/90 border border-orange-200/90 text-[#C2410C] whitespace-nowrap shrink-0">
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-bold bg-orange-50/95 border border-orange-200/90 text-[#C2410C] whitespace-nowrap shrink-0">
                   {selectedOrder.status}
                 </span>
-              </div>
-              <p className="text-xs text-[#475569] mt-0.5 leading-snug sm:truncate">
-                {selectedOrder.customerName} · Target:{' '}
-                <span className="font-mono tabular-nums whitespace-nowrap">{selectedOrder.targetDate}</span>
-                <span className="hidden sm:inline">
-                  {' '}
-                  · Created:{' '}
-                  <span className="font-mono tabular-nums">
-                    {formatExactDateTime(selectedOrder.createdAt)}
-                  </span>
-                </span>
                 {!canModifyExistingOrder(session.role) && (
-                  <span className="inline-flex items-center gap-1 ml-2 text-[#64748B] font-medium whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-[#64748B] text-[11px] font-semibold whitespace-nowrap">
                     <Lock className="w-3 h-3 shrink-0" />
                     Order Locked
                   </span>
                 )}
+              </div>
+              <p className="text-xs text-[#475569] mt-1 leading-snug sm:truncate">
+                <span className="font-semibold text-[#334155]">{selectedOrder.customerName}</span>
+                <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                Target:{' '}
+                <span className="font-mono font-medium tabular-nums whitespace-nowrap text-[#0F172A]">
+                  {selectedOrder.targetDate}
+                </span>
+                <span className="hidden sm:inline">
+                  <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                    ·
+                  </span>
+                  Created:{' '}
+                  <span className="font-mono tabular-nums">
+                    {formatExactDateTime(selectedOrder.createdAt)}
+                  </span>
+                </span>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex flex-wrap items-center justify-start lg:justify-end gap-2 w-full lg:w-auto shrink-0 pt-1 lg:pt-0">
             <button
               type="button"
               onClick={() => {
@@ -1426,7 +1434,7 @@ export function OrderTrackingView({
               }}
               aria-label="Share on WhatsApp"
               title="Share on WhatsApp"
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]/90 backdrop-blur-md hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[42px] px-3 py-1.5 sm:px-3.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]/95 backdrop-blur-md hover:bg-[#DCFCE7] text-[#15803D] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">WhatsApp</span>
@@ -1435,7 +1443,7 @@ export function OrderTrackingView({
             <button
               type="button"
               onClick={() => setShowOrderForm(true)}
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[42px] px-3 py-1.5 sm:px-3.5 rounded-lg border border-slate-200/90 bg-white/85 backdrop-blur-md hover:bg-white hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <FileText className="w-4 h-4 text-[#EA580C] shrink-0" />
               <span>Order Form</span>
@@ -1449,7 +1457,7 @@ export function OrderTrackingView({
                   items: selectedOrderSubs,
                 })
               }
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-slate-200/85 bg-white/80 backdrop-blur-md hover:bg-white/95 hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] sm:min-h-[42px] px-3 py-1.5 sm:px-3.5 rounded-lg border border-slate-200/90 bg-white/85 backdrop-blur-md hover:bg-white hover:border-[#EA580C]/60 text-[#0F172A] text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <Tag className="w-4 h-4 text-[#334155] shrink-0" />
               <span>Sticker</span>
@@ -1468,7 +1476,7 @@ export function OrderTrackingView({
                   setNewSubDraft(createEmptyDraft());
                   setShowAddSubModal(true);
                 }}
-                className="min-h-[40px] sm:min-h-[44px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.14)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] sm:min-h-[42px] px-3.5 py-1.5 sm:px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs sm:text-sm font-bold shadow-[0_1px_2px_rgba(15,23,42,0.14)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>Add Item</span>
@@ -1478,22 +1486,42 @@ export function OrderTrackingView({
         </div>
 
         {/* Single Main Order QR Code Card */}
-        <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-5 mb-5 shadow-[0_14px_32px_-18px_rgba(15,23,42,0.45)] flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4B476]">
+        <div className="bg-gradient-to-br from-[#131C26]/95 via-[#182534]/95 to-[#1E2D3D]/95 backdrop-blur-md text-white border border-[#2A3B4D] ring-1 ring-inset ring-white/10 rounded-xl p-4 sm:p-6 mb-6 shadow-[0_14px_32px_-18px_rgba(15,23,42,0.45)] flex items-center justify-between gap-4 sm:gap-6">
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-[#F4B476]">
               Order QR Code
             </p>
-            <p className="font-mono text-lg sm:text-xl font-bold text-white mt-0.5 tabular-nums">
-              Order #{selectedOrder.orderNo}
-            </p>
-            <p className="text-xs text-slate-300 mt-1 truncate">
-              {selectedOrder.customerName} · {selectedOrderSubs.length} item
-              {selectedOrderSubs.length === 1 ? '' : 's'}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight text-white tabular-nums leading-none">
+                #{selectedOrder.orderNo}
+              </p>
+              <span className="hidden sm:inline text-white/25 text-lg font-light" aria-hidden="true">
+                |
+              </span>
+              <p className="text-base sm:text-xl font-bold text-slate-50 leading-snug break-words">
+                {selectedOrder.customerName}
+              </p>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums whitespace-nowrap">
+                <Calendar className="w-3.5 h-3.5 text-[#F4B476] shrink-0" />
+                Target: <span className="text-white font-semibold">{selectedOrder.targetDate}</span>
+              </span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                <span className="text-white font-semibold">{selectedOrderSubs.length}</span>{' '}
+                item{selectedOrderSubs.length === 1 ? '' : 's'}
+              </span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                <span className="text-white font-semibold">
+                  {selectedOrderSubs.reduce((sum, s) => sum + (s.quantity || 0), 0)}
+                </span>{' '}
+                units
+              </span>
+            </div>
           </div>
-          <div className="flex flex-col items-center rounded-lg border border-[#2A3B4D] bg-white p-2 shrink-0">
-            <QrCodeImage value={selectedOrder.orderNo} size={84} />
-            <span className="mt-1 font-mono text-[11px] font-bold text-[#0F172A] tabular-nums">
+          <div className="flex flex-col items-center rounded-xl border border-white/15 bg-white p-2 sm:p-2.5 shadow-sm shrink-0">
+            <QrCodeImage value={selectedOrder.orderNo} size={86} />
+            <span className="mt-1.5 font-mono text-[11px] font-bold text-[#0F172A] tabular-nums leading-none">
               #{selectedOrder.orderNo}
             </span>
           </div>
@@ -1664,15 +1692,15 @@ export function OrderTrackingView({
                       }`}
                     >
                       {/* Compact Summary Row (Click anywhere on summary to expand/collapse full specs & timeline) */}
-                      <div className="p-3.5 sm:p-4">
-                        <div className="flex items-start justify-between gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleSubExpanded(sub.id)}
-                            aria-expanded={isExpanded}
-                            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} details for ${sub.subOrderCode}`}
-                            className="flex-1 min-w-0 flex items-start gap-2.5 text-left cursor-pointer group"
-                          >
+                      <div className="p-4 sm:p-5">
+                        <button
+                          type="button"
+                          onClick={() => toggleSubExpanded(sub.id)}
+                          aria-expanded={isExpanded}
+                          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} details for ${sub.subOrderCode}`}
+                          className="w-full min-w-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 text-left cursor-pointer group"
+                        >
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
                             <span
                               className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
                                 isExpanded
@@ -1688,155 +1716,106 @@ export function OrderTrackingView({
                             </span>
 
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                <span className="font-mono text-sm font-bold text-[#EA580C] tabular-nums shrink-0">
+                              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                                <span className="font-mono text-sm sm:text-[15px] font-bold text-[#EA580C] tabular-nums shrink-0">
                                   {sub.subOrderCode}
                                 </span>
-                                <span className="text-sm sm:text-base font-bold text-[#0F172A] break-words group-hover:text-[#C2410C] transition-colors">
+                                <span className="text-base sm:text-[17px] font-bold text-[#0F172A] leading-snug break-words group-hover:text-[#C2410C] transition-colors">
                                   {sub.itemName}
                                 </span>
-                                {sub.productId && (
-                                  <span className="font-mono text-[11px] font-semibold text-[#64748B] tabular-nums">
-                                    · {sub.productId}
-                                  </span>
-                                )}
                               </div>
-
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-[#475569]">
-                                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
-                                  Qty: {sub.quantity}
-                                </span>
-                                {getSubOrderDoneQty(sub) > 0 && (
-                                  <span className="px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200/90 text-[#C2410C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
-                                    {getSubOrderDoneQty(sub)} / {sub.quantity} Done ·{' '}
-                                    {getSubOrderRemainingQty(sub)} Left
-                                  </span>
-                                )}
-                                <span className="text-slate-300" aria-hidden="true">
-                                  ·
-                                </span>
-                                {!isSplitBatch ? (
-                                  <span
-                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${STAGE_COLORS[sub.stage]}`}
-                                  >
-                                    {sub.stage}
-                                    {(sub.stage === 'Polish' || sub.stage === 'Cushion') &&
-                                    !stageAccepted
-                                      ? ' · Awaiting Accept'
-                                      : ''}
-                                  </span>
-                                ) : (
-                                  activeBatchPills.map((pill) => (
-                                    <span
-                                      key={pill.key}
-                                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono tabular-nums whitespace-nowrap ${pill.colorClass}`}
-                                    >
-                                      {pill.label}
+                              {(sub.productId || aging) && (
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                                  {sub.productId && (
+                                    <span className="font-mono text-[11px] font-semibold text-[#64748B] tabular-nums">
+                                      Code: {sub.productId}
                                     </span>
-                                  ))
-                                )}
-                                {aging &&
-                                  (aging.isDelayed ? (
-                                    <span className="inline-flex items-center gap-1 text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
-                                      <AlertTriangle className="w-3 h-3 shrink-0" />
-                                      Delayed · {aging.durationLabel}
-                                    </span>
-                                  ) : (
-                                    <span className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums whitespace-nowrap">
-                                      · {aging.durationLabel}
-                                    </span>
-                                  ))}
-                              </div>
+                                  )}
+                                  {aging &&
+                                    (aging.isDelayed ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                                        Delayed · {aging.durationLabel}
+                                      </span>
+                                    ) : (
+                                      <span className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums whitespace-nowrap">
+                                        In stage: {aging.durationLabel}
+                                      </span>
+                                    ))}
+                                </div>
+                              )}
                             </div>
-                          </button>
-
-                          {/* Compact Utility Controls */}
-                          <div className="flex items-center gap-1 shrink-0">
-                            {canModifyExistingOrder(session.role) && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditSubOrder(sub)}
-                                aria-label={`Edit ${sub.subOrderCode}`}
-                                title="Edit item"
-                                className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-orange-50/80 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
-                              >
-                                <Pencil className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
-                                <span className="hidden sm:inline">Edit</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setStickerPreview({
-                                  order: selectedOrder,
-                                  items: selectedOrderSubs,
-                                })
-                              }
-                              aria-label={`Sticker for ${sub.subOrderCode}`}
-                              title="Order Sticker"
-                              className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
-                            >
-                              <Tag className="w-3.5 h-3.5 text-[#334155] shrink-0" />
-                              <span className="hidden sm:inline">Sticker</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setHistorySubOrder(sub)}
-                              aria-label={`History for ${sub.subOrderCode}`}
-                              title="View History"
-                              className="min-h-[36px] min-w-[36px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white/80 hover:bg-white hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
-                            >
-                              <History className="w-3.5 h-3.5 text-[#334155] shrink-0" />
-                              <span className="hidden sm:inline">History</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSubOrder(sub)}
-                              aria-label={`Delete ${sub.subOrderCode}`}
-                              title="Delete item"
-                              className="min-h-[36px] min-w-[36px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
                           </div>
-                        </div>
+
+                          <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 pl-10 sm:pl-0 shrink-0">
+                            <span className="px-2.5 py-1 rounded-md bg-slate-100/95 border border-slate-200/85 font-mono text-xs sm:text-[13px] font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
+                              Qty: {sub.quantity}
+                            </span>
+                            {getSubOrderDoneQty(sub) > 0 && (
+                              <span className="px-2.5 py-1 rounded-md bg-orange-50 border border-orange-200/90 text-[#C2410C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                                {getSubOrderDoneQty(sub)} / {sub.quantity} Done ·{' '}
+                                {getSubOrderRemainingQty(sub)} Left
+                              </span>
+                            )}
+                            {!isSplitBatch ? (
+                              <span
+                                className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap ${STAGE_COLORS[sub.stage]}`}
+                              >
+                                {sub.stage}
+                                {(sub.stage === 'Polish' || sub.stage === 'Cushion') &&
+                                !stageAccepted
+                                  ? ' · Awaiting Accept'
+                                  : ''}
+                              </span>
+                            ) : (
+                              activeBatchPills.map((pill) => (
+                                <span
+                                  key={pill.key}
+                                  className={`px-2 py-1 rounded-md text-[11px] font-bold font-mono tabular-nums whitespace-nowrap ${pill.colorClass}`}
+                                >
+                                  {pill.label}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </button>
 
                         {/* Always-Visible Core Specifications: Size, Type of Wood, Polish & Cushion / Fabric */}
                         {hasCoreSpecs && (
-                          <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2">
+                          <div className="mt-3.5 rounded-lg border border-slate-200/80 bg-slate-50/75 overflow-hidden divide-y divide-slate-200/75">
                             {(sub.size || sub.woodType || sub.polishSpec) && (
-                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/75">
                                 {sub.size && (
-                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1">
+                                  <div className="px-3.5 py-2.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1.5">
                                       <Ruler className="w-3 h-3 text-[#475569] shrink-0" />
                                       Size
                                     </p>
-                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                    <p className="font-mono text-xs sm:text-[13px] font-bold text-[#0F172A] mt-1 tabular-nums break-words leading-snug">
                                       {sub.size}
                                     </p>
                                   </div>
                                 )}
 
                                 {sub.woodType && (
-                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
+                                  <div className="px-3.5 py-2.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1.5">
                                       <Trees className="w-3 h-3 shrink-0" />
                                       Type of Wood
                                     </p>
-                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-1 break-words leading-snug">
                                       {sub.woodType}
                                     </p>
                                   </div>
                                 )}
 
                                 {sub.polishSpec && (
-                                  <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-1.5 min-w-0">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1">
+                                  <div className="px-3.5 py-2.5 min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C] flex items-center gap-1.5">
                                       <Paintbrush className="w-3 h-3 shrink-0" />
                                       Polish
                                     </p>
-                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-0.5 break-words leading-snug">
+                                    <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] mt-1 break-words leading-snug">
                                       {sub.polishSpec}
                                     </p>
                                   </div>
@@ -1845,7 +1824,7 @@ export function OrderTrackingView({
                             )}
 
                             {(hasStructuredFabric || sub.cushionSpec) && (
-                              <div className="rounded-lg bg-slate-50/90 border border-slate-200/85 px-2.5 py-2">
+                              <div className="px-3.5 py-2.5">
                                 {hasStructuredFabric ? (
                                   allFabricNA ? (
                                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -1859,11 +1838,11 @@ export function OrderTrackingView({
                                     </div>
                                   ) : (
                                     <div>
-                                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 mb-1.5">
+                                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] flex items-center gap-1.5 mb-2">
                                         <Sofa className="w-3.5 h-3.5 shrink-0" />
                                         Cushion / Fabric
                                       </p>
-                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5">
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2">
                                         {[
                                           {
                                             label: 'Body',
@@ -1889,10 +1868,10 @@ export function OrderTrackingView({
                                                 {f.label}
                                               </p>
                                               <p
-                                                className={`text-xs font-bold break-words leading-snug ${
+                                                className={`text-xs sm:text-[13px] mt-0.5 break-words leading-snug ${
                                                   isNa
                                                     ? 'font-mono font-medium text-[#94A3B8]'
-                                                    : 'text-[#0F172A]'
+                                                    : 'font-bold text-[#0F172A]'
                                                 }`}
                                               >
                                                 {f.value}
@@ -1905,11 +1884,11 @@ export function OrderTrackingView({
                                   )
                                 ) : (
                                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#334155] inline-flex items-center gap-1 shrink-0">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] inline-flex items-center gap-1.5 shrink-0">
                                       <Sofa className="w-3.5 h-3.5 shrink-0" />
-                                      Cushion / Fabric:
+                                      Cushion / Fabric
                                     </span>
-                                    <span className="text-xs font-bold text-[#0F172A] break-words">
+                                    <span className="text-xs sm:text-[13px] font-bold text-[#0F172A] break-words">
                                       {sub.cushionSpec}
                                     </span>
                                   </div>
@@ -1920,7 +1899,7 @@ export function OrderTrackingView({
                         )}
 
                         {/* Quick Stage Workflow Action Bar (Always accessible on main card; exposes per-batch actions when split) */}
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                        <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
                           {(() => {
                             if (!isSplitBatch) {
                               if (sub.stage === 'Awaiting') {
@@ -2350,25 +2329,76 @@ export function OrderTrackingView({
                             return ordered.map((a) => a.render());
                           })()}
 
-                          <button
-                            type="button"
-                            onClick={() => toggleSubExpanded(sub.id)}
-                            aria-expanded={isExpanded}
-                            className="min-h-[40px] px-3 rounded-lg border border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-                          >
-                            <span>
-                              {isExpanded
-                                ? 'Hide Details'
-                                : hasExtraDetails
-                                  ? 'Details & Timeline'
-                                  : 'Timeline'}
-                            </span>
-                            {isExpanded ? (
-                              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                          <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => toggleSubExpanded(sub.id)}
+                              aria-expanded={isExpanded}
+                              className="min-h-[38px] px-3 rounded-lg border border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              <span>
+                                {isExpanded
+                                  ? 'Hide Details'
+                                  : hasExtraDetails
+                                    ? 'Details & Timeline'
+                                    : 'Timeline'}
+                              </span>
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                            </button>
+
+                            <span className="hidden sm:block w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true" />
+
+                            {canModifyExistingOrder(session.role) && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditSubOrder(sub)}
+                                aria-label={`Edit ${sub.subOrderCode}`}
+                                title="Edit item"
+                                className="min-h-[38px] min-w-[38px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white hover:bg-orange-50/80 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                                <span className="hidden sm:inline">Edit</span>
+                              </button>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStickerPreview({
+                                  order: selectedOrder,
+                                  items: selectedOrderSubs,
+                                })
+                              }
+                              aria-label={`Sticker for ${sub.subOrderCode}`}
+                              title="Order Sticker"
+                              className="min-h-[38px] min-w-[38px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white hover:bg-slate-50 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                            >
+                              <Tag className="w-3.5 h-3.5 text-[#334155] shrink-0" />
+                              <span className="hidden sm:inline">Sticker</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setHistorySubOrder(sub)}
+                              aria-label={`History for ${sub.subOrderCode}`}
+                              title="View History"
+                              className="min-h-[38px] min-w-[38px] sm:px-2.5 rounded-lg border border-slate-200/85 bg-white hover:bg-slate-50 hover:border-[#EA580C]/60 text-xs font-semibold text-[#334155] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                            >
+                              <History className="w-3.5 h-3.5 text-[#334155] shrink-0" />
+                              <span className="hidden sm:inline">History</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubOrder(sub)}
+                              aria-label={`Delete ${sub.subOrderCode}`}
+                              title="Delete item"
+                              className="min-h-[38px] min-w-[38px] rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -3209,39 +3239,42 @@ export function OrderTrackingView({
                   <button
                     type="button"
                     onClick={openOrderFromTab}
-                    className="flex-1 text-left min-w-0 cursor-pointer"
+                    className="flex-1 text-left min-w-0 cursor-pointer group"
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-base font-bold text-[#EA580C] tabular-nums">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      <span className="font-mono text-lg sm:text-xl font-bold text-[#EA580C] tabular-nums tracking-tight shrink-0">
                         #{order.orderNo}
                       </span>
-                      <span className="text-base font-bold text-[#0F172A] truncate">
+                      <span className="hidden sm:inline text-slate-300 text-base font-light" aria-hidden="true">
+                        /
+                      </span>
+                      <span className="text-base sm:text-lg font-bold text-[#0F172A] leading-snug break-words group-hover:text-[#C2410C] transition-colors">
                         {order.customerName}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
-                      <span className="inline-flex items-center gap-1 text-[#475569] font-mono tabular-nums">
-                        <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
-                        Target: {order.targetDate}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5 text-xs">
                       <span
-                        className={`px-2 py-0.5 rounded-md font-bold whitespace-nowrap ${
+                        className={`px-2.5 py-0.5 rounded-md font-bold whitespace-nowrap ${
                           activeTab === 'Completed'
                             ? 'bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]'
                             : activeTab === 'Delivered'
                               ? 'bg-[#131C26] text-white'
-                              : 'bg-orange-50/90 border border-orange-200/80 text-[#C2410C]'
+                              : 'bg-orange-50/95 border border-orange-200/85 text-[#C2410C]'
                         }`}
                       >
                         {isPartialOrderBucket
                           ? `${tabSubs.length}/${subs.length} ${activeTab}`
                           : activeTab}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md font-bold bg-slate-100 text-[#334155] font-mono tabular-nums whitespace-nowrap">
+                      <span className="px-2.5 py-0.5 rounded-md font-bold bg-slate-100 text-[#334155] font-mono tabular-nums whitespace-nowrap">
                         {isPartialOrderBucket
                           ? `${tabSubs.length} of ${subs.length} items`
                           : `${subs.length} item${subs.length === 1 ? '' : 's'}`}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[#475569] font-mono tabular-nums whitespace-nowrap">
+                        <Calendar className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                        Target: {order.targetDate}
                       </span>
                       {longestDelayed && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2F2]/90 border border-[#FECACA] text-[#B91C1C] font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
@@ -3254,21 +3287,49 @@ export function OrderTrackingView({
                     </div>
 
                     {displaySubs.length > 0 && (
-                      <p className="text-xs text-[#475569] mt-2 truncate">
-                        {displaySubs
-                          .map((s) => {
-                            const sCounts = getSubOrderStageCounts(s);
-                            const doneQty = getSubOrderDoneQty(s);
-                            const tabUnitLabel =
-                              activeTab === 'Completed' && sCounts.Completed > 0 && sCounts.Completed < s.quantity
-                                ? `Completed · ${sCounts.Completed}/${s.quantity}`
-                                : activeTab === 'Delivered' && sCounts.Delivered > 0 && sCounts.Delivered < s.quantity
-                                  ? `Delivered · ${sCounts.Delivered}/${s.quantity}`
-                                  : `${s.stage}${doneQty > 0 ? ` · ${doneQty}/${s.quantity}` : ''}`;
-                            return `${s.subOrderCode} ${s.productId ? `[${s.productId}] ` : ''}${s.itemName} (${tabUnitLabel})`;
-                          })
-                          .join(' · ')}
-                      </p>
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5">
+                        {displaySubs.map((s) => {
+                          const sCounts = getSubOrderStageCounts(s);
+                          const doneQty = getSubOrderDoneQty(s);
+                          const qtyLabel =
+                            activeTab === 'Completed' && sCounts.Completed > 0 && sCounts.Completed < s.quantity
+                              ? `${sCounts.Completed}/${s.quantity} Completed`
+                              : activeTab === 'Delivered' && sCounts.Delivered > 0 && sCounts.Delivered < s.quantity
+                                ? `${sCounts.Delivered}/${s.quantity} Delivered`
+                                : doneQty > 0
+                                  ? `${doneQty}/${s.quantity} Done`
+                                  : `Qty: ${s.quantity}`;
+                          return (
+                            <span
+                              key={s.id}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200/85 text-xs text-[#334155] max-w-full"
+                            >
+                              <span className="font-mono font-bold text-[#EA580C] tabular-nums shrink-0">
+                                {s.subOrderCode}
+                              </span>
+                              <span className="text-slate-300 shrink-0" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="font-semibold text-[#0F172A] truncate">
+                                {s.itemName}
+                              </span>
+                              <span className="text-slate-300 shrink-0" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="font-mono text-[11px] font-semibold text-[#475569] tabular-nums whitespace-nowrap shrink-0">
+                                {qtyLabel}
+                              </span>
+                              {activeTab === 'Active' && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 ${STAGE_COLORS[s.stage]}`}
+                                >
+                                  {s.stage}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
                     )}
                   </button>
 
