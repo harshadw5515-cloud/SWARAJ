@@ -26,6 +26,7 @@ import {
   TrendingUp,
   BarChart3,
   MapPin,
+  Ruler,
 } from 'lucide-react';
 import {
   addAssemblyLogsBatch,
@@ -45,6 +46,10 @@ import {
   getDivisionLabel,
   getSpecialParticleMachineKind,
   getStockBucket,
+  getStockSizeEntries,
+  getStockSizeQuantity,
+  hasNamedStockSizes,
+  normalizeStockSizeLabel,
   PANEL_SHIFT_OPTIONS,
   type AssemblyLog,
   type FactorySession,
@@ -237,7 +242,9 @@ export function ProductionView({
     units: string;
     addToStock: boolean;
     deductFromStock: boolean;
+    rowStockSize: string;
     addToPolishStock: boolean;
+    polishStockSize: string;
   };
   const createEmptyAssemblyRow = (stickyCustomer = ''): AssemblyDraftRow => ({
     id: `row_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -248,9 +255,32 @@ export function ProductionView({
     units: '1',
     addToStock: true,
     deductFromStock: false,
+    rowStockSize: '',
     addToPolishStock: false,
+    polishStockSize: '',
   });
+  const resolveSelectedStockSize = (
+    item: StockItem | null | undefined,
+    explicitSize: string,
+    lineSizeInput: string
+  ): string => {
+    if (!item) return '';
+    const entries = getStockSizeEntries(item);
+    if (entries.length === 0) return '';
+    const explicitClean = normalizeStockSizeLabel(explicitSize).toLowerCase();
+    if (explicitClean) {
+      const match = entries.find((e) => e.label.toLowerCase() === explicitClean);
+      if (match) return match.label;
+    }
+    const lineClean = normalizeStockSizeLabel(lineSizeInput).toLowerCase();
+    if (lineClean) {
+      const match = entries.find((e) => e.label.toLowerCase() === lineClean);
+      if (match) return match.label;
+    }
+    return '';
+  };
   const [showLogModal, setShowLogModal] = useState(false);
+  const [logSizeError, setLogSizeError] = useState('');
   const [logDate, setLogDate] = useState(formatTodayDate());
   const [logManpower, setLogManpower] = useState('');
   const [logShift, setLogShift] = useState<PanelShift | ''>('');
@@ -264,7 +294,9 @@ export function ProductionView({
       units: '1',
       addToStock: true,
       deductFromStock: false,
+      rowStockSize: '',
       addToPolishStock: false,
+      polishStockSize: '',
     },
   ]);
   const assemblyRowInputRefs = useRef<
@@ -1471,9 +1503,12 @@ export function ProductionView({
       units: string;
       addToStock: boolean;
       deductFromStock: boolean;
+      rowStockSize: string;
       addToPolishStock: boolean;
+      polishStockSize: string;
     }>
   ) => {
+    setLogSizeError('');
     setLogRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
   };
 
@@ -1511,6 +1546,12 @@ export function ProductionView({
           isPolishDivision && itemBreakdown
             ? polishStockItemsByLowerName.get(itemBreakdown.toLowerCase()) || null
             : null;
+        const resolvedRowStockSize = matchedStockItem
+          ? resolveSelectedStockSize(matchedStockItem, row.rowStockSize, size)
+          : '';
+        const resolvedPolishStockSize = matchedPolishStockItem
+          ? resolveSelectedStockSize(matchedPolishStockItem, row.polishStockSize, size)
+          : '';
         return {
           itemBreakdown,
           ...(size ? { size } : {}),
@@ -1520,13 +1561,65 @@ export function ProductionView({
           matchedStockItem,
           addToStock: isSolidwoodAssembly ? row.addToStock : false,
           deductFromStock: isPolishDivision ? row.deductFromStock : false,
+          ...(resolvedRowStockSize ? { rowStockSize: resolvedRowStockSize } : {}),
           matchedPolishStockItem,
           addToPolishStock: isPolishDivision ? row.addToPolishStock : false,
+          ...(resolvedPolishStockSize ? { polishStockSize: resolvedPolishStockSize } : {}),
         };
       })
       .filter((row) => row.itemBreakdown.length > 0);
 
     if (preparedItems.length === 0) return;
+
+    // Validate size selection for any matched stock item that defines size variants
+    for (const item of preparedItems) {
+      if (item.units <= 0) continue;
+      if (
+        isSolidwoodAssembly &&
+        item.addToStock &&
+        item.matchedStockItem &&
+        hasNamedStockSizes(item.matchedStockItem) &&
+        !item.rowStockSize
+      ) {
+        setLogSizeError(
+          `Please select a size for "${item.matchedStockItem.name}" before adding to Row Stock.`
+        );
+        return;
+      }
+      if (
+        isPolishDivision &&
+        item.deductFromStock &&
+        item.matchedStockItem &&
+        hasNamedStockSizes(item.matchedStockItem) &&
+        item.matchedStockItem.quantity > 0
+      ) {
+        if (!item.rowStockSize) {
+          setLogSizeError(
+            `Please select a size for "${item.matchedStockItem.name}" before deducting from Row Stock.`
+          );
+          return;
+        }
+        const availInSz = getStockSizeQuantity(item.matchedStockItem, item.rowStockSize);
+        if (availInSz <= 0) {
+          setLogSizeError(
+            `No Row Stock available in "${item.rowStockSize}" for "${item.matchedStockItem.name}". Pick another size or uncheck Deduct from Row Stock.`
+          );
+          return;
+        }
+      }
+      if (
+        isPolishDivision &&
+        item.addToPolishStock &&
+        item.matchedPolishStockItem &&
+        hasNamedStockSizes(item.matchedPolishStockItem) &&
+        !item.polishStockSize
+      ) {
+        setLogSizeError(
+          `Please select a size for "${item.matchedPolishStockItem.name}" before adding to Polish Stock.`
+        );
+        return;
+      }
+    }
 
     const rawManpower = logManpower.trim() ? Number(logManpower) : undefined;
     const parsedManpower =
@@ -1548,6 +1641,7 @@ export function ProductionView({
 
     // Close modal immediately and reset inputs
     setShowLogModal(false);
+    setLogSizeError('');
     setLogDate(formatTodayDate());
     setLogManpower('');
     setLogShift('');
@@ -1575,15 +1669,21 @@ export function ProductionView({
 
         if (result.stockUpdates.length === 1 && preparedItems.length === 1) {
           const su = result.stockUpdates[0];
+          const szInfo =
+            su.size && su.sizePreviousQty !== undefined && su.sizeNewQty !== undefined
+              ? ` [${su.size}: ${su.sizePreviousQty} → ${su.sizeNewQty}]`
+              : su.size
+                ? ` [${su.size}]`
+                : '';
           onSuccess(
-            `Assembly logged & Row Stock updated: +${su.addedQty} added to "${su.stockItemName}" (${su.previousQty} → ${su.newQty} units).`
+            `Assembly logged & Row Stock updated: +${su.addedQty} added to "${su.stockItemName}"${szInfo} (${su.previousQty} → ${su.newQty} units).`
           );
           return;
         }
 
         if (result.stockUpdates.length > 0) {
           const stockSummary = result.stockUpdates
-            .map((su) => `+${su.addedQty} ${su.stockItemName}`)
+            .map((su) => `+${su.addedQty} ${su.stockItemName}${su.size ? ` (${su.size})` : ''}`)
             .join(', ');
           onSuccess(
             `Logged ${result.savedCount} item${result.savedCount === 1 ? '' : 's'} (${result.totalUnits} units) · Row Stock updated (${stockSummary}).`
@@ -1632,7 +1732,9 @@ export function ProductionView({
         if (rowDeducts.length > 0) {
           parts.push(
             `Row Stock: ${rowDeducts
-              .map((su) => `-${su.deductedQty} ${su.stockItemName}`)
+              .map(
+                (su) => `-${su.deductedQty} ${su.stockItemName}${su.size ? ` (${su.size})` : ''}`
+              )
               .join(', ')}`
           );
         }
@@ -1641,7 +1743,7 @@ export function ProductionView({
             `Polish Stock: ${polishAdds
               .map(
                 (su) =>
-                  `+${su.addedQty} ${su.stockItemName}${su.createdNew ? ' (new)' : ''}`
+                  `+${su.addedQty} ${su.stockItemName}${su.size ? ` (${su.size})` : ''}${su.createdNew ? ' (new)' : ''}`
               )
               .join(', ')}`
           );
@@ -1906,6 +2008,7 @@ export function ProductionView({
                     existingManpower !== undefined ? formatParsedQty(existingManpower) : ''
                   );
                   setLogShift(isPanelProcessingAssembly ? 'Regular' : '');
+                  setLogSizeError('');
                   setLogRows([createEmptyAssemblyRow()]);
                   setShowLogModal(true);
                 }}
@@ -4569,6 +4672,20 @@ export function ProductionView({
                       isPolishDivision && trimmedItem
                         ? polishStockItemsByLowerName.get(trimmedItem.toLowerCase()) || null
                         : null;
+                    const rowStockSizeEntries = matchedStock ? getStockSizeEntries(matchedStock) : [];
+                    const selectedRowStockSize = resolveSelectedStockSize(
+                      matchedStock,
+                      row.rowStockSize,
+                      row.size
+                    );
+                    const polishStockSizeEntries = matchedPolishStock
+                      ? getStockSizeEntries(matchedPolishStock)
+                      : [];
+                    const selectedPolishStockSize = resolveSelectedStockSize(
+                      matchedPolishStock,
+                      row.polishStockSize,
+                      row.size
+                    );
                     const rowQty = Math.max(0, parseInt(row.units, 10) || 0);
 
                     return (
@@ -4622,7 +4739,11 @@ export function ProductionView({
                                 }
                               }}
                               onChange={(e) =>
-                                handleUpdateLogRow(row.id, { itemBreakdown: e.target.value })
+                                handleUpdateLogRow(row.id, {
+                                  itemBreakdown: e.target.value,
+                                  rowStockSize: '',
+                                  polishStockSize: '',
+                                })
                               }
                               placeholder={
                                 isSolidwoodAssembly
@@ -4661,12 +4782,20 @@ export function ProductionView({
                                   return;
                                 }
                                 handleSmartSizeKeyDown(e, row.size, (nextSize) =>
-                                  handleUpdateLogRow(row.id, { size: nextSize })
+                                  handleUpdateLogRow(row.id, {
+                                    size: nextSize,
+                                    rowStockSize: '',
+                                    polishStockSize: '',
+                                  })
                                 );
                               }}
                               onChange={(e) =>
                                 handleSmartSizeChange(e, row.size, (nextSize) =>
-                                  handleUpdateLogRow(row.id, { size: nextSize })
+                                  handleUpdateLogRow(row.id, {
+                                    size: nextSize,
+                                    rowStockSize: '',
+                                    polishStockSize: '',
+                                  })
                                 )
                               }
                               placeholder="e.g. 6 x 3"
@@ -4780,53 +4909,130 @@ export function ProductionView({
 
                         {/* Solidwood Assembly 1-Click Row Stock Add / Skip per matched row */}
                         {isSolidwoodAssembly && trimmedItem.length > 0 && (
-                          matchedStock ? (
-                            <div className="ml-7 rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-[#0F172A] truncate">
-                                  Row Stock Match:{' '}
-                                  <strong className="font-bold text-[#15803D]">
-                                    {matchedStock.name}
-                                  </strong>
-                                </span>
-                                <span className="font-mono font-semibold text-[#475569] tabular-nums shrink-0">
-                                  {row.addToStock
-                                    ? `Row: ${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
-                                    : `Row stays ${matchedStock.quantity}`}
-                                </span>
+                          matchedStock ? (() => {
+                            const hasRowSizes = rowStockSizeEntries.length > 0;
+                            const selectedRowSizeQty =
+                              hasRowSizes && selectedRowStockSize
+                                ? getStockSizeQuantity(matchedStock, selectedRowStockSize)
+                                : 0;
+                            return (
+                              <div className="ml-7 rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-semibold text-[#0F172A] flex items-center gap-1.5 min-w-0">
+                                    <span className="truncate">
+                                      Row Stock Match:{' '}
+                                      <strong className="font-bold text-[#15803D]">
+                                        {matchedStock.name}
+                                      </strong>
+                                    </span>
+                                    {matchedStock.productCode && (
+                                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/90 text-[#475569] shrink-0">
+                                        {matchedStock.productCode}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span
+                                    className={`font-mono font-semibold tabular-nums shrink-0 ${
+                                      row.addToStock && hasRowSizes && !selectedRowStockSize
+                                        ? 'text-[#C2410C]'
+                                        : 'text-[#475569]'
+                                    }`}
+                                  >
+                                    {row.addToStock
+                                      ? hasRowSizes
+                                        ? selectedRowStockSize
+                                          ? `${selectedRowStockSize}: ${selectedRowSizeQty} → ${selectedRowSizeQty + rowQty} · Row: ${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
+                                          : 'Select size below'
+                                        : `Row: ${matchedStock.quantity} → ${matchedStock.quantity + rowQty}`
+                                      : `Row stays ${matchedStock.quantity}`}
+                                  </span>
+                                </div>
+
+                                {row.addToStock && hasRowSizes && (
+                                  <div className="space-y-1.5 pt-0.5">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1">
+                                      <Ruler className="w-3 h-3 text-[#EA580C]" />
+                                      Size
+                                      {!selectedRowStockSize && (
+                                        <span className="normal-case tracking-normal font-semibold text-[#C2410C] ml-1">
+                                          · pick one
+                                        </span>
+                                      )}
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {rowStockSizeEntries.map((entry) => {
+                                        const isPicked = selectedRowStockSize === entry.label;
+                                        return (
+                                          <button
+                                            key={entry.label}
+                                            type="button"
+                                            onClick={() =>
+                                              handleUpdateLogRow(row.id, {
+                                                addToStock: true,
+                                                rowStockSize: entry.label,
+                                              })
+                                            }
+                                            aria-pressed={isPicked}
+                                            className={`min-h-[30px] px-2.5 rounded-md border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                              isPicked
+                                                ? 'bg-[#15803D] border-[#15803D] text-white shadow-xs'
+                                                : 'bg-slate-50 border-slate-200/90 text-[#0F172A] hover:border-[#15803D]/60'
+                                            }`}
+                                          >
+                                            <span
+                                              className={
+                                                entry.isGeneral ? 'italic font-semibold' : 'font-mono'
+                                              }
+                                            >
+                                              {entry.label}
+                                            </span>
+                                            <span
+                                              className={`font-mono text-[10px] tabular-nums ${
+                                                isPicked ? 'text-emerald-100' : 'text-[#64748B]'
+                                              }`}
+                                            >
+                                              ({entry.quantity})
+                                            </span>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+
+                                <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/75 rounded-lg">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateLogRow(row.id, { addToStock: true })
+                                    }
+                                    aria-pressed={row.addToStock}
+                                    className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                      row.addToStock
+                                        ? 'bg-[#15803D] text-white shadow-xs'
+                                        : 'text-[#475569] hover:text-[#0F172A]'
+                                    }`}
+                                  >
+                                    Add to Row Stock: Yes
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateLogRow(row.id, { addToStock: false })
+                                    }
+                                    aria-pressed={!row.addToStock}
+                                    className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                      !row.addToStock
+                                        ? 'bg-[#131C26] text-white shadow-xs'
+                                        : 'text-[#475569] hover:text-[#0F172A]'
+                                    }`}
+                                  >
+                                    Skip Stock (Direct to Polish)
+                                  </button>
+                                </div>
                               </div>
-                              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/75 rounded-lg">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateLogRow(row.id, { addToStock: true })
-                                  }
-                                  aria-pressed={row.addToStock}
-                                  className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                                    row.addToStock
-                                      ? 'bg-[#15803D] text-white shadow-xs'
-                                      : 'text-[#475569] hover:text-[#0F172A]'
-                                  }`}
-                                >
-                                  Add to Row Stock: Yes
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateLogRow(row.id, { addToStock: false })
-                                  }
-                                  aria-pressed={!row.addToStock}
-                                  className={`min-h-[32px] px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                                    !row.addToStock
-                                      ? 'bg-[#131C26] text-white shadow-xs'
-                                      : 'text-[#475569] hover:text-[#0F172A]'
-                                  }`}
-                                >
-                                  Skip Stock (Direct to Polish)
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
+                            );
+                          })() : (
                             <p className="ml-7 text-[11px] font-medium text-[#C2410C] bg-orange-50/90 border border-orange-200/90 rounded-md px-2.5 py-1">
                               No Row Stock match — saves Assembly only without modifying Row Stock.
                             </p>
@@ -4838,51 +5044,144 @@ export function ProductionView({
                           <div className="ml-7 space-y-1.5">
                             {matchedStock && (() => {
                               const availableQty = Math.max(0, Math.floor(matchedStock.quantity));
+                              const hasRowSizes = rowStockSizeEntries.length > 0;
+                              const selectedSizeAvail =
+                                hasRowSizes && selectedRowStockSize
+                                  ? getStockSizeQuantity(matchedStock, selectedRowStockSize)
+                                  : 0;
                               const nextQty = Math.max(0, availableQty - rowQty);
                               const actualDeduct = Math.max(0, availableQty - nextQty);
+                              const nextSizeQty = Math.max(0, selectedSizeAvail - rowQty);
+                              const actualSizeDeduct = Math.max(0, selectedSizeAvail - nextSizeQty);
+                              const nextTotalAfterSizeDeduct = Math.max(
+                                0,
+                                availableQty - actualSizeDeduct
+                              );
                               const isChecked = row.deductFromStock && availableQty > 0;
                               return (
-                                <label
-                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                <div
+                                  className={`rounded-lg border px-2.5 py-2 transition-colors space-y-2 ${
                                     availableQty === 0
-                                      ? 'border-slate-200 bg-slate-100/80 cursor-not-allowed opacity-75'
+                                      ? 'border-slate-200 bg-slate-100/80 opacity-75'
                                       : isChecked
-                                        ? 'border-orange-300 bg-orange-50/85 cursor-pointer'
-                                        : 'border-slate-200 bg-white hover:border-orange-200 cursor-pointer'
+                                        ? 'border-orange-300 bg-orange-50/85'
+                                        : 'border-slate-200 bg-white hover:border-orange-200'
                                   }`}
                                 >
-                                  <span className="flex items-center gap-2 min-w-0">
-                                    <input
-                                      type="checkbox"
-                                      disabled={availableQty === 0}
-                                      checked={isChecked}
-                                      onChange={(e) =>
-                                        handleUpdateLogRow(row.id, {
-                                          deductFromStock: e.target.checked,
-                                        })
-                                      }
-                                      className="w-4 h-4 rounded border-slate-300 text-[#EA580C] accent-[#EA580C] cursor-pointer disabled:cursor-not-allowed shrink-0"
-                                    />
-                                    <span className="text-[11px] font-bold text-[#0F172A] truncate">
-                                      Deduct from Row Stock
-                                      <span className="font-semibold text-[#64748B]">
-                                        {' '}
-                                        · {matchedStock.name}
-                                      </span>
-                                    </span>
-                                  </span>
-                                  <span
-                                    className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
-                                      isChecked ? 'text-[#C2410C]' : 'text-[#475569]'
+                                  <label
+                                    className={`flex flex-wrap items-center justify-between gap-2 ${
+                                      availableQty === 0 ? 'cursor-not-allowed' : 'cursor-pointer'
                                     }`}
                                   >
-                                    {availableQty === 0
-                                      ? 'Row Stock: 0 available'
-                                      : isChecked
-                                        ? `Row: ${availableQty} → ${nextQty} (-${actualDeduct})`
-                                        : `Row Available: ${availableQty}`}
-                                  </span>
-                                </label>
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        disabled={availableQty === 0}
+                                        checked={isChecked}
+                                        onChange={(e) =>
+                                          handleUpdateLogRow(row.id, {
+                                            deductFromStock: e.target.checked,
+                                          })
+                                        }
+                                        className="w-4 h-4 rounded border-slate-300 text-[#EA580C] accent-[#EA580C] cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                      />
+                                      <span className="text-[11px] font-bold text-[#0F172A] flex items-center gap-1.5 min-w-0">
+                                        <span className="truncate">
+                                          Deduct from Row Stock
+                                          <span className="font-semibold text-[#64748B]">
+                                            {' '}
+                                            · {matchedStock.name}
+                                          </span>
+                                        </span>
+                                        {matchedStock.productCode && (
+                                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/90 text-[#475569] shrink-0">
+                                            {matchedStock.productCode}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                                        isChecked ? 'text-[#C2410C]' : 'text-[#475569]'
+                                      }`}
+                                    >
+                                      {availableQty === 0
+                                        ? 'Row Stock: 0 available'
+                                        : isChecked
+                                          ? hasRowSizes
+                                            ? selectedRowStockSize
+                                              ? `${selectedRowStockSize}: ${selectedSizeAvail} → ${nextSizeQty} · Total: ${nextTotalAfterSizeDeduct}`
+                                              : 'Select size below'
+                                            : `Row: ${availableQty} → ${nextQty} (-${actualDeduct})`
+                                          : `Row Available: ${availableQty}`}
+                                    </span>
+                                  </label>
+
+                                  {hasRowSizes && availableQty > 0 && (
+                                    <div className="space-y-1 pt-1.5 border-t border-slate-200/70">
+                                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1">
+                                        <Ruler className="w-3 h-3 text-[#EA580C]" />
+                                        Size
+                                        {isChecked && !selectedRowStockSize && (
+                                          <span className="normal-case tracking-normal font-semibold text-[#C2410C] ml-1">
+                                            · pick one
+                                          </span>
+                                        )}
+                                        {isChecked && selectedRowStockSize && selectedSizeAvail === 0 && (
+                                          <span className="normal-case tracking-normal font-semibold text-[#B91C1C] ml-1">
+                                            · 0 available in {selectedRowStockSize}
+                                          </span>
+                                        )}
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {rowStockSizeEntries.map((entry) => {
+                                          const isPicked = selectedRowStockSize === entry.label;
+                                          const isEmpty = entry.quantity <= 0;
+                                          return (
+                                            <button
+                                              key={entry.label}
+                                              type="button"
+                                              disabled={isEmpty}
+                                              onClick={() =>
+                                                handleUpdateLogRow(row.id, {
+                                                  deductFromStock: true,
+                                                  rowStockSize: entry.label,
+                                                })
+                                              }
+                                              aria-pressed={isChecked && isPicked}
+                                              className={`min-h-[30px] px-2.5 rounded-md border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                isChecked && isPicked
+                                                  ? 'bg-[#EA580C] border-[#EA580C] text-white shadow-xs'
+                                                  : isPicked
+                                                    ? 'bg-orange-100/80 border-orange-300 text-[#9A3412]'
+                                                    : 'bg-slate-50 border-slate-200/90 text-[#0F172A] hover:border-[#EA580C]/60'
+                                              }`}
+                                            >
+                                              <span
+                                                className={
+                                                  entry.isGeneral
+                                                    ? 'italic font-semibold'
+                                                    : 'font-mono'
+                                                }
+                                              >
+                                                {entry.label}
+                                              </span>
+                                              <span
+                                                className={`font-mono text-[10px] tabular-nums ${
+                                                  isChecked && isPicked
+                                                    ? 'text-orange-100'
+                                                    : 'text-[#64748B]'
+                                                }`}
+                                              >
+                                                ({entry.quantity})
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })()}
 
@@ -4890,50 +5189,130 @@ export function ProductionView({
                               const currentPolishQty = matchedPolishStock
                                 ? Math.max(0, Math.floor(matchedPolishStock.quantity))
                                 : 0;
+                              const hasPolishSizes = polishStockSizeEntries.length > 0;
+                              const selectedPolishSizeQty =
+                                matchedPolishStock && hasPolishSizes && selectedPolishStockSize
+                                  ? getStockSizeQuantity(matchedPolishStock, selectedPolishStockSize)
+                                  : 0;
                               const nextPolishQty = currentPolishQty + rowQty;
                               const isPolishChecked = row.addToPolishStock;
                               return (
-                                <label
-                                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+                                <div
+                                  className={`rounded-lg border px-2.5 py-2 transition-colors space-y-2 ${
                                     isPolishChecked
                                       ? 'border-emerald-300 bg-emerald-50/85'
                                       : 'border-slate-200 bg-white hover:border-emerald-200'
                                   }`}
                                 >
-                                  <span className="flex items-center gap-2 min-w-0">
-                                    <input
-                                      type="checkbox"
-                                      checked={isPolishChecked}
-                                      onChange={(e) =>
-                                        handleUpdateLogRow(row.id, {
-                                          addToPolishStock: e.target.checked,
-                                        })
-                                      }
-                                      className="w-4 h-4 rounded border-slate-300 text-[#15803D] accent-[#15803D] cursor-pointer shrink-0"
-                                    />
-                                    <span className="text-[11px] font-bold text-[#0F172A] truncate">
-                                      Add to Polish Stock
-                                      <span className="font-semibold text-[#64748B]">
-                                        {matchedPolishStock
-                                          ? ` · ${matchedPolishStock.name}`
-                                          : ' · New item'}
+                                  <label className="flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={isPolishChecked}
+                                        onChange={(e) =>
+                                          handleUpdateLogRow(row.id, {
+                                            addToPolishStock: e.target.checked,
+                                          })
+                                        }
+                                        className="w-4 h-4 rounded border-slate-300 text-[#15803D] accent-[#15803D] cursor-pointer shrink-0"
+                                      />
+                                      <span className="text-[11px] font-bold text-[#0F172A] flex items-center gap-1.5 min-w-0">
+                                        <span className="truncate">
+                                          Add to Polish Stock
+                                          <span className="font-semibold text-[#64748B]">
+                                            {matchedPolishStock
+                                              ? ` · ${matchedPolishStock.name}`
+                                              : ' · New item'}
+                                          </span>
+                                        </span>
+                                        {matchedPolishStock?.productCode && (
+                                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/90 text-[#475569] shrink-0">
+                                            {matchedPolishStock.productCode}
+                                          </span>
+                                        )}
                                       </span>
                                     </span>
-                                  </span>
-                                  <span
-                                    className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
-                                      isPolishChecked ? 'text-[#15803D]' : 'text-[#475569]'
-                                    }`}
-                                  >
-                                    {matchedPolishStock
-                                      ? isPolishChecked
-                                        ? `Polish: ${currentPolishQty} → ${nextPolishQty} (+${rowQty})`
-                                        : `Polish Current: ${currentPolishQty}`
-                                      : isPolishChecked
-                                        ? `New: 0 → ${rowQty} (+${rowQty})`
-                                        : 'Optional'}
-                                  </span>
-                                </label>
+                                    <span
+                                      className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                                        isPolishChecked && hasPolishSizes && !selectedPolishStockSize
+                                          ? 'text-[#C2410C]'
+                                          : isPolishChecked
+                                            ? 'text-[#15803D]'
+                                            : 'text-[#475569]'
+                                      }`}
+                                    >
+                                      {matchedPolishStock
+                                        ? isPolishChecked
+                                          ? hasPolishSizes
+                                            ? selectedPolishStockSize
+                                              ? `${selectedPolishStockSize}: ${selectedPolishSizeQty} → ${selectedPolishSizeQty + rowQty} · Total: ${nextPolishQty}`
+                                              : 'Select size below'
+                                            : `Polish: ${currentPolishQty} → ${nextPolishQty} (+${rowQty})`
+                                          : `Polish Current: ${currentPolishQty}`
+                                        : isPolishChecked
+                                          ? `New: 0 → ${rowQty} (+${rowQty})`
+                                          : 'Optional'}
+                                    </span>
+                                  </label>
+
+                                  {matchedPolishStock && hasPolishSizes && (
+                                    <div className="space-y-1 pt-1.5 border-t border-slate-200/70">
+                                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1">
+                                        <Ruler className="w-3 h-3 text-[#15803D]" />
+                                        Size
+                                        {isPolishChecked && !selectedPolishStockSize && (
+                                          <span className="normal-case tracking-normal font-semibold text-[#C2410C] ml-1">
+                                            · pick one
+                                          </span>
+                                        )}
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {polishStockSizeEntries.map((entry) => {
+                                          const isPicked = selectedPolishStockSize === entry.label;
+                                          return (
+                                            <button
+                                              key={entry.label}
+                                              type="button"
+                                              onClick={() =>
+                                                handleUpdateLogRow(row.id, {
+                                                  addToPolishStock: true,
+                                                  polishStockSize: entry.label,
+                                                })
+                                              }
+                                              aria-pressed={isPolishChecked && isPicked}
+                                              className={`min-h-[30px] px-2.5 rounded-md border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                                isPolishChecked && isPicked
+                                                  ? 'bg-[#15803D] border-[#15803D] text-white shadow-xs'
+                                                  : isPicked
+                                                    ? 'bg-emerald-100/80 border-emerald-300 text-[#166534]'
+                                                    : 'bg-slate-50 border-slate-200/90 text-[#0F172A] hover:border-[#15803D]/60'
+                                              }`}
+                                            >
+                                              <span
+                                                className={
+                                                  entry.isGeneral
+                                                    ? 'italic font-semibold'
+                                                    : 'font-mono'
+                                                }
+                                              >
+                                                {entry.label}
+                                              </span>
+                                              <span
+                                                className={`font-mono text-[10px] tabular-nums ${
+                                                  isPolishChecked && isPicked
+                                                    ? 'text-emerald-100'
+                                                    : 'text-[#64748B]'
+                                                }`}
+                                              >
+                                                ({entry.quantity})
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })()}
                           </div>
@@ -4982,6 +5361,12 @@ export function ProductionView({
                   </div>
                 )}
               </div>
+
+              {logSizeError && (
+                <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]">
+                  {logSizeError}
+                </div>
+              )}
             </div>
 
             <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">

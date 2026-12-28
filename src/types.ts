@@ -149,12 +149,154 @@ export function getStockBucketLabel(bucket: StockBucket): string {
   return bucket === 'polish' ? 'Polish Stock' : 'Row Stock';
 }
 
+export const STOCK_GENERAL_SIZE = 'General / Unspecified';
+export const MAX_STOCK_SIZE_VARIANTS = 25;
+
+export function normalizeStockSizeLabel(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const cleaned = raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/(\d)\s*[xX×]\s*(\d)/g, '$1x$2')
+    .slice(0, 40);
+  if (!cleaned) return '';
+  if (
+    cleaned.toLowerCase() === 'general' ||
+    cleaned.toLowerCase() === 'unspecified' ||
+    cleaned.toLowerCase() === 'general / unspecified' ||
+    cleaned.toLowerCase() === 'general/unspecified'
+  ) {
+    return STOCK_GENERAL_SIZE;
+  }
+  return cleaned;
+}
+
+export function normalizeProductCode(raw: string | undefined | null): string {
+  if (!raw) return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 40);
+}
+
+export function normalizeStockCategoryName(raw: string | undefined | null): string {
+  if (!raw) return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
+export interface StockCategory {
+  id: string;
+  workspaceId: string;
+  name: string;
+  createdByUid: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function sanitizeStockSizeCounts(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const result: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= MAX_STOCK_SIZE_VARIANTS) break;
+    const label = normalizeStockSizeLabel(k);
+    if (!label) continue;
+    const qty =
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.max(0, Math.min(1000000, Math.floor(v)))
+        : 0;
+    result[label] = (result[label] ?? 0) + qty;
+    count += 1;
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+export function hasNamedStockSizes(
+  item: { sizeCounts?: Record<string, number> } | null | undefined
+): boolean {
+  if (!item?.sizeCounts) return false;
+  return Object.keys(item.sizeCounts).some(
+    (k) => normalizeStockSizeLabel(k) !== '' && normalizeStockSizeLabel(k) !== STOCK_GENERAL_SIZE
+  );
+}
+
+export interface StockSizeEntry {
+  label: string;
+  quantity: number;
+  isGeneral: boolean;
+}
+
+/**
+ * Returns a consistent list of size buckets whose quantities add up to `item.quantity`.
+ * Any existing/unassigned stock not covered by named sizes is placed in `General / Unspecified`.
+ */
+export function getStockSizeEntries(
+  item: { quantity: number; sizeCounts?: Record<string, number> } | null | undefined
+): StockSizeEntry[] {
+  if (!item) return [];
+  const totalQty = Math.max(0, Math.floor(item.quantity || 0));
+  const counts = sanitizeStockSizeCounts(item.sizeCounts);
+  if (!counts) return [];
+
+  const namedEntries: StockSizeEntry[] = [];
+  let generalQty = 0;
+  let namedSum = 0;
+
+  for (const [label, qty] of Object.entries(counts)) {
+    const cleanQty = Math.max(0, Math.min(1000000, Math.floor(qty)));
+    if (label === STOCK_GENERAL_SIZE) {
+      generalQty += cleanQty;
+    } else {
+      namedEntries.push({ label, quantity: cleanQty, isGeneral: false });
+      namedSum += cleanQty;
+    }
+  }
+
+  namedEntries.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+
+  const unassigned = Math.max(0, totalQty - namedSum);
+  const finalGeneral = namedSum < totalQty ? Math.max(generalQty, unassigned) : 0;
+
+  if (namedEntries.length === 0) {
+    return [];
+  }
+
+  // Keep general bucket whenever it has remaining stock
+  if (finalGeneral > 0) {
+    // Reconcile if totalQty != namedSum + generalQty so displayed sum always matches totalQty
+    const adjustedGeneral = Math.max(0, totalQty - namedSum);
+    if (adjustedGeneral > 0) {
+      namedEntries.push({
+        label: STOCK_GENERAL_SIZE,
+        quantity: adjustedGeneral,
+        isGeneral: true,
+      });
+    }
+  }
+
+  return namedEntries;
+}
+
+export function getStockSizeQuantity(
+  item: { quantity: number; sizeCounts?: Record<string, number> } | null | undefined,
+  sizeLabel: string
+): number {
+  if (!item) return 0;
+  const target = normalizeStockSizeLabel(sizeLabel) || STOCK_GENERAL_SIZE;
+  const entries = getStockSizeEntries(item);
+  if (entries.length === 0) {
+    return Math.max(0, Math.floor(item.quantity || 0));
+  }
+  const found = entries.find((e) => e.label === target);
+  return found ? found.quantity : 0;
+}
+
 export interface StockItem {
   id: string;
   workspaceId: string;
   name: string;
+  productCode?: string;
+  categoryId?: string;
   quantity: number;
   stockBucket?: StockBucket;
+  sizeCounts?: Record<string, number>;
   createdByUid: string;
   createdAt: Date;
   updatedAt: Date;
@@ -169,6 +311,9 @@ export interface StockLog {
   itemName: string;
   action: StockLogAction;
   stockBucket?: StockBucket;
+  size?: string;
+  sizePreviousQty?: number;
+  sizeNewQty?: number;
   changeAmount: number;
   previousQty: number;
   newQty: number;

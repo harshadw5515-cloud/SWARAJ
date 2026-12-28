@@ -57,7 +57,15 @@ import {
   type PanelShift,
   type ProductionDivision,
   getStockBucket,
+  getStockSizeEntries,
+  hasNamedStockSizes,
+  normalizeProductCode,
+  normalizeStockCategoryName,
+  normalizeStockSizeLabel,
+  sanitizeStockSizeCounts,
+  STOCK_GENERAL_SIZE,
   type StockBucket,
+  type StockCategory,
   type StockItem,
   type StockLog,
   type StockLogAction,
@@ -344,6 +352,7 @@ export interface FactoryCollectionsCallbacks {
   onMachineNotes: (items: MachineNote[]) => void;
   onWorkers: (items: WorkerItem[]) => void;
   onAssemblyLogs: (items: AssemblyLog[]) => void;
+  onStockCategories: (items: StockCategory[]) => void;
   onStockItems: (items: StockItem[]) => void;
   onStockLogs: (items: StockLog[]) => void;
   onOrders: (items: OrderItem[]) => void;
@@ -472,18 +481,48 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
     (items) => cb.onAssemblyLogs(items.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime()))
   );
 
-  attach<StockItem>(
-    'stockItems',
+  attach<StockCategory>(
+    'stockCategories',
     (id, d) => ({
       id,
       workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
-      name: String(d.name ?? ''),
-      quantity: typeof d.quantity === 'number' ? d.quantity : 0,
-      stockBucket: d.stockBucket === 'polish' ? 'polish' : 'row',
+      name: normalizeStockCategoryName(typeof d.name === 'string' ? d.name : ''),
       createdByUid: String(d.createdByUid ?? ''),
       createdAt: parseTimestamp(d.createdAt),
       updatedAt: parseTimestamp(d.updatedAt),
     }),
+    (items) =>
+      cb.onStockCategories(
+        items
+          .filter((c) => c.name.length > 0)
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      )
+  );
+
+  attach<StockItem>(
+    'stockItems',
+    (id, d) => {
+      const cleanSizeCounts = sanitizeStockSizeCounts(d.sizeCounts);
+      const cleanProductCode =
+        typeof d.productCode === 'string' ? normalizeProductCode(d.productCode) : '';
+      const cleanCategoryId =
+        typeof d.categoryId === 'string' && /^[a-zA-Z0-9_\-]+$/.test(d.categoryId.trim())
+          ? d.categoryId.trim()
+          : '';
+      return {
+        id,
+        workspaceId: String(d.workspaceId ?? WORKSPACE_ID),
+        name: String(d.name ?? ''),
+        ...(cleanProductCode ? { productCode: cleanProductCode } : {}),
+        ...(cleanCategoryId ? { categoryId: cleanCategoryId } : {}),
+        quantity: typeof d.quantity === 'number' ? d.quantity : 0,
+        stockBucket: d.stockBucket === 'polish' ? 'polish' : 'row',
+        ...(cleanSizeCounts ? { sizeCounts: cleanSizeCounts } : {}),
+        createdByUid: String(d.createdByUid ?? ''),
+        createdAt: parseTimestamp(d.createdAt),
+        updatedAt: parseTimestamp(d.updatedAt),
+      };
+    },
     (items) => cb.onStockItems(items.sort((a, b) => a.name.localeCompare(b.name)))
   );
 
@@ -497,6 +536,13 @@ export function subscribeFactoryData(cb: FactoryCollectionsCallbacks): Unsubscri
       action: d.action === 'dispatch' ? 'dispatch' : 'add',
       ...(d.stockBucket === 'polish' || d.stockBucket === 'row'
         ? { stockBucket: d.stockBucket as StockBucket }
+        : {}),
+      ...(typeof d.size === 'string' && d.size.trim() ? { size: d.size.trim() } : {}),
+      ...(typeof d.sizePreviousQty === 'number' && Number.isFinite(d.sizePreviousQty)
+        ? { sizePreviousQty: Math.max(0, Math.floor(d.sizePreviousQty)) }
+        : {}),
+      ...(typeof d.sizeNewQty === 'number' && Number.isFinite(d.sizeNewQty)
+        ? { sizeNewQty: Math.max(0, Math.floor(d.sizeNewQty)) }
         : {}),
       changeAmount: typeof d.changeAmount === 'number' ? d.changeAmount : 0,
       previousQty: typeof d.previousQty === 'number' ? d.previousQty : 0,
@@ -1196,8 +1242,10 @@ export interface AssemblyLogBatchItem {
   matchedStockItem?: StockItem | null;
   addToStock?: boolean;
   deductFromStock?: boolean;
+  rowStockSize?: string;
   matchedPolishStockItem?: StockItem | null;
   addToPolishStock?: boolean;
+  polishStockSize?: string;
 }
 
 export interface AssemblyBatchStockUpdate {
@@ -1208,6 +1256,9 @@ export interface AssemblyBatchStockUpdate {
   newQty: number;
   addedQty: number;
   deductedQty: number;
+  size?: string;
+  sizePreviousQty?: number;
+  sizeNewQty?: number;
   createdNew?: boolean;
 }
 
@@ -1261,8 +1312,10 @@ export async function addAssemblyLogsBatch(params: {
       matchedStockItem: item.matchedStockItem || null,
       addToStock: Boolean(item.addToStock),
       deductFromStock: Boolean(item.deductFromStock),
+      rowStockSize: clampString(item.rowStockSize || '', 40),
       matchedPolishStockItem: item.matchedPolishStockItem || null,
       addToPolishStock: Boolean(item.addToPolishStock),
+      polishStockSize: clampString(item.polishStockSize || '', 40),
     }))
     .filter((item) => item.itemBreakdown.length > 0);
 
@@ -1278,21 +1331,37 @@ export async function addAssemblyLogsBatch(params: {
     const batch = writeBatch(db);
     let totalUnits = 0;
 
-    // Aggregate Row Stock additions/deductions by stockItem.id
+    // Aggregate Row Stock additions/deductions by stockItem.id (preserving size-level deltas)
     const rowStockTotalsById = new Map<
       string,
-      { item: StockItem; addUnits: number; deductUnits: number }
+      {
+        item: StockItem;
+        addUnits: number;
+        deductUnits: number;
+        sizeDeltas: Map<string, number>;
+        lastNamedSize: string;
+      }
     >();
 
     // Aggregate Polish Stock additions by existing item id OR lowercase name for new items
     const polishStockAddsByKey = new Map<
       string,
-      { item: StockItem | null; itemName: string; addUnits: number }
+      {
+        item: StockItem | null;
+        itemName: string;
+        productCode: string;
+        categoryId: string;
+        addUnits: number;
+        sizeDeltas: Map<string, number>;
+        lastNamedSize: string;
+      }
     >();
 
     validItems.forEach((entry, idx) => {
       const alogId = idx === 0 ? firstId : makeDocId(`alog${idx}`);
       totalUnits += entry.units;
+      const entrySize = normalizeStockSizeLabel(entry.size);
+      const hasNamedEntrySize = Boolean(entrySize && entrySize !== STOCK_GENERAL_SIZE);
 
       batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'assemblyLogs', alogId), {
         workspaceId: WORKSPACE_ID,
@@ -1314,14 +1383,26 @@ export async function addAssemblyLogsBatch(params: {
         const existing = rowStockTotalsById.get(entry.matchedStockItem.id);
         const addDelta = entry.addToStock ? entry.units : 0;
         const deductDelta = !entry.addToStock && entry.deductFromStock ? entry.units : 0;
+        const rowTargetSize = normalizeStockSizeLabel(entry.rowStockSize) || entrySize;
+        const hasNamedRowSize = Boolean(rowTargetSize && rowTargetSize !== STOCK_GENERAL_SIZE);
+        const targetSizeKey = hasNamedRowSize ? rowTargetSize : STOCK_GENERAL_SIZE;
         if (existing) {
           existing.addUnits += addDelta;
           existing.deductUnits += deductDelta;
+          existing.sizeDeltas.set(
+            targetSizeKey,
+            (existing.sizeDeltas.get(targetSizeKey) ?? 0) + (addDelta > 0 ? addDelta : -deductDelta)
+          );
+          if (hasNamedRowSize) existing.lastNamedSize = rowTargetSize;
         } else {
+          const sizeDeltas = new Map<string, number>();
+          sizeDeltas.set(targetSizeKey, addDelta > 0 ? addDelta : -deductDelta);
           rowStockTotalsById.set(entry.matchedStockItem.id, {
             item: entry.matchedStockItem,
             addUnits: addDelta,
             deductUnits: deductDelta,
+            sizeDeltas,
+            lastNamedSize: hasNamedRowSize ? rowTargetSize : '',
           });
         }
       }
@@ -1334,14 +1415,41 @@ export async function addAssemblyLogsBatch(params: {
         const pKey = entry.matchedPolishStockItem
           ? `id:${entry.matchedPolishStockItem.id}`
           : `new:${polishName.toLowerCase()}`;
+        const polishTargetSize = normalizeStockSizeLabel(entry.polishStockSize) || entrySize;
+        const hasNamedPolishSize = Boolean(
+          polishTargetSize && polishTargetSize !== STOCK_GENERAL_SIZE
+        );
+        const targetSizeKey = hasNamedPolishSize ? polishTargetSize : STOCK_GENERAL_SIZE;
+        const sourceCode =
+          normalizeProductCode(entry.matchedPolishStockItem?.productCode) ||
+          normalizeProductCode(entry.matchedStockItem?.productCode);
+        const sourceCategoryId =
+          entry.matchedPolishStockItem?.categoryId || entry.matchedStockItem?.categoryId || '';
         const existingPolish = polishStockAddsByKey.get(pKey);
         if (existingPolish) {
           existingPolish.addUnits += entry.units;
+          if (!existingPolish.productCode && sourceCode) {
+            existingPolish.productCode = sourceCode;
+          }
+          if (!existingPolish.categoryId && sourceCategoryId) {
+            existingPolish.categoryId = sourceCategoryId;
+          }
+          existingPolish.sizeDeltas.set(
+            targetSizeKey,
+            (existingPolish.sizeDeltas.get(targetSizeKey) ?? 0) + entry.units
+          );
+          if (hasNamedPolishSize) existingPolish.lastNamedSize = polishTargetSize;
         } else {
+          const sizeDeltas = new Map<string, number>();
+          sizeDeltas.set(targetSizeKey, entry.units);
           polishStockAddsByKey.set(pKey, {
             item: entry.matchedPolishStockItem,
             itemName: polishName,
+            productCode: sourceCode,
+            categoryId: sourceCategoryId,
             addUnits: entry.units,
+            sizeDeltas,
+            lastNamedSize: hasNamedPolishSize ? polishTargetSize : '',
           });
         }
       }
@@ -1360,33 +1468,268 @@ export async function addAssemblyLogsBatch(params: {
     let stockIdx = 0;
     const cleanWorker = workerName.trim();
 
+    const applyBatchSizeUpdates = (
+      item: StockItem | null,
+      previousQty: number,
+      sizeDeltas: Map<string, number>,
+      lastNamedSize: string,
+      direction: 'add' | 'dispatch'
+    ): {
+      nextSizeCounts?: Record<string, number>;
+      logSize?: string;
+      sizePreviousQty?: number;
+      sizeNewQty?: number;
+      nextQtyOverride?: number;
+    } => {
+      const itemHasSizes = Boolean(item && hasNamedStockSizes(item));
+      const hasNamedDelta = Boolean(lastNamedSize);
+      if (!itemHasSizes && !hasNamedDelta) return {};
+
+      const workingCounts: Record<string, number> = {};
+      if (item && itemHasSizes) {
+        getStockSizeEntries(item).forEach((entry) => {
+          workingCounts[entry.label] = entry.quantity;
+        });
+      } else if (item && previousQty > 0) {
+        workingCounts[STOCK_GENERAL_SIZE] = previousQty;
+      }
+
+      let singleLogSize: string | undefined;
+      let singlePrev: number | undefined;
+      let singleNext: number | undefined;
+      const deltaEntries = Array.from(sizeDeltas.entries());
+
+      deltaEntries.forEach(([szKey, rawDelta]) => {
+        const mag = Math.abs(rawDelta);
+        if (mag <= 0) return;
+        const prevSz = Math.max(0, Math.floor(workingCounts[szKey] ?? 0));
+        const nextSz =
+          direction === 'add'
+            ? Math.min(1000000, prevSz + mag)
+            : Math.max(0, prevSz - mag);
+        if (szKey === STOCK_GENERAL_SIZE && nextSz === 0) {
+          delete workingCounts[STOCK_GENERAL_SIZE];
+        } else {
+          workingCounts[szKey] = nextSz;
+        }
+        if (deltaEntries.length === 1) {
+          singleLogSize = szKey;
+          singlePrev = prevSz;
+          singleNext = nextSz;
+        }
+      });
+
+      const compacted = sanitizeStockSizeCounts(workingCounts);
+      if (!compacted || !hasNamedStockSizes({ sizeCounts: compacted })) {
+        return {};
+      }
+      const sumTotal = Math.max(
+        0,
+        Math.min(
+          1000000,
+          Object.values(compacted).reduce((sum, q) => sum + q, 0)
+        )
+      );
+      return {
+        nextSizeCounts: compacted,
+        logSize: singleLogSize,
+        sizePreviousQty: singlePrev,
+        sizeNewQty: singleNext,
+        nextQtyOverride: sumTotal,
+      };
+    };
+
     // 1. Apply Row Stock updates (Assembly add / Polish deduct)
-    rowStockTotalsById.forEach(({ item: matchedStockItem, addUnits, deductUnits }) => {
-      const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
+    rowStockTotalsById.forEach(
+      ({ item: matchedStockItem, addUnits, deductUnits, sizeDeltas, lastNamedSize }) => {
+        const previousQty = Math.max(0, Math.floor(matchedStockItem.quantity));
 
-      if (addUnits > 0) {
-        const nextQty = Math.min(1000000, previousQty + addUnits);
-        const addedQty = Math.max(0, nextQty - previousQty);
+        if (addUnits > 0) {
+          const szUpdate = applyBatchSizeUpdates(
+            matchedStockItem,
+            previousQty,
+            sizeDeltas,
+            lastNamedSize,
+            'add'
+          );
+          const nextQty =
+            szUpdate.nextQtyOverride !== undefined
+              ? szUpdate.nextQtyOverride
+              : Math.min(1000000, previousQty + addUnits);
+          const addedQty = Math.max(0, nextQty - previousQty);
 
-        if (addedQty >= 1) {
+          if (addedQty >= 1) {
+            const slogId = makeDocId(`slog${stockIdx}`);
+            stockIdx += 1;
+            const noteText = cleanWorker
+              ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (Row Stock)`
+              : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (Row Stock)`;
+
+            batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+              quantity: nextQty,
+              stockBucket: 'row',
+              ...(szUpdate.nextSizeCounts ? { sizeCounts: szUpdate.nextSizeCounts } : {}),
+              updatedAt: serverTimestamp(),
+            });
+
+            batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+              workspaceId: WORKSPACE_ID,
+              stockItemId: matchedStockItem.id,
+              itemName: clampString(matchedStockItem.name, 100),
+              action: 'add',
+              stockBucket: 'row',
+              ...(szUpdate.logSize ? { size: clampString(szUpdate.logSize, 40) } : {}),
+              ...(szUpdate.sizePreviousQty !== undefined
+                ? { sizePreviousQty: szUpdate.sizePreviousQty }
+                : {}),
+              ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+              changeAmount: addedQty,
+              previousQty,
+              newQty: nextQty,
+              note: clampString(noteText, 300),
+              actorEmail: clampString(actorEmail, 120),
+              createdByUid: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+
+            stockUpdates.push({
+              stockItemName: matchedStockItem.name,
+              stockBucket: 'row',
+              action: 'add',
+              previousQty,
+              newQty: nextQty,
+              addedQty,
+              deductedQty: 0,
+              ...(szUpdate.logSize ? { size: szUpdate.logSize } : {}),
+              ...(szUpdate.sizePreviousQty !== undefined
+                ? { sizePreviousQty: szUpdate.sizePreviousQty }
+                : {}),
+              ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+            });
+          }
+          return;
+        }
+
+        if (deductUnits > 0) {
+          const szUpdate = applyBatchSizeUpdates(
+            matchedStockItem,
+            previousQty,
+            sizeDeltas,
+            lastNamedSize,
+            'dispatch'
+          );
+          const nextQty =
+            szUpdate.nextQtyOverride !== undefined
+              ? szUpdate.nextQtyOverride
+              : Math.max(0, previousQty - deductUnits);
+          const deductedQty = Math.max(0, previousQty - nextQty);
+
+          if (deductedQty >= 1) {
+            const slogId = makeDocId(`slog${stockIdx}`);
+            stockIdx += 1;
+            const noteText = cleanWorker
+              ? `Polish (${cleanDate}) · ${cleanWorker} · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (from Row Stock)`
+              : `Polish (${cleanDate}) · -${deductedQty} unit${deductedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (from Row Stock)`;
+
+            batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+              quantity: nextQty,
+              stockBucket: 'row',
+              ...(szUpdate.nextSizeCounts ? { sizeCounts: szUpdate.nextSizeCounts } : {}),
+              updatedAt: serverTimestamp(),
+            });
+
+            batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
+              workspaceId: WORKSPACE_ID,
+              stockItemId: matchedStockItem.id,
+              itemName: clampString(matchedStockItem.name, 100),
+              action: 'dispatch',
+              stockBucket: 'row',
+              ...(szUpdate.logSize ? { size: clampString(szUpdate.logSize, 40) } : {}),
+              ...(szUpdate.sizePreviousQty !== undefined
+                ? { sizePreviousQty: szUpdate.sizePreviousQty }
+                : {}),
+              ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+              changeAmount: deductedQty,
+              previousQty,
+              newQty: nextQty,
+              note: clampString(noteText, 300),
+              actorEmail: clampString(actorEmail, 120),
+              createdByUid: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+
+            stockUpdates.push({
+              stockItemName: matchedStockItem.name,
+              stockBucket: 'row',
+              action: 'dispatch',
+              previousQty,
+              newQty: nextQty,
+              addedQty: 0,
+              deductedQty,
+              ...(szUpdate.logSize ? { size: szUpdate.logSize } : {}),
+              ...(szUpdate.sizePreviousQty !== undefined
+                ? { sizePreviousQty: szUpdate.sizePreviousQty }
+                : {}),
+              ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+            });
+          }
+        }
+      }
+    );
+
+    // 2. Apply Polish Stock additions (existing item update OR new Polish Stock item create)
+    polishStockAddsByKey.forEach(
+      ({
+        item: existingPolishItem,
+        itemName,
+        productCode,
+        categoryId,
+        addUnits,
+        sizeDeltas,
+        lastNamedSize,
+      }) => {
+        if (existingPolishItem) {
+          const previousQty = Math.max(0, Math.floor(existingPolishItem.quantity));
+          const szUpdate = applyBatchSizeUpdates(
+            existingPolishItem,
+            previousQty,
+            sizeDeltas,
+            lastNamedSize,
+            'add'
+          );
+          const nextQty =
+            szUpdate.nextQtyOverride !== undefined
+              ? szUpdate.nextQtyOverride
+              : Math.min(1000000, previousQty + addUnits);
+          const addedQty = Math.max(0, nextQty - previousQty);
+          if (addedQty < 1) return;
+
           const slogId = makeDocId(`slog${stockIdx}`);
           stockIdx += 1;
           const noteText = cleanWorker
-            ? `Solidwood Assembly (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Row Stock)`
-            : `Solidwood Assembly (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Row Stock)`;
+            ? `Polish (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (Polish Stock)`
+            : `Polish (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (Polish Stock)`;
 
-          batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+          batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', existingPolishItem.id), {
             quantity: nextQty,
-            stockBucket: 'row',
+            stockBucket: 'polish',
+            ...(szUpdate.nextSizeCounts ? { sizeCounts: szUpdate.nextSizeCounts } : {}),
             updatedAt: serverTimestamp(),
           });
 
           batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
             workspaceId: WORKSPACE_ID,
-            stockItemId: matchedStockItem.id,
-            itemName: clampString(matchedStockItem.name, 100),
+            stockItemId: existingPolishItem.id,
+            itemName: clampString(existingPolishItem.name, 100),
             action: 'add',
-            stockBucket: 'row',
+            stockBucket: 'polish',
+            ...(szUpdate.logSize ? { size: clampString(szUpdate.logSize, 40) } : {}),
+            ...(szUpdate.sizePreviousQty !== undefined
+              ? { sizePreviousQty: szUpdate.sizePreviousQty }
+              : {}),
+            ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
             changeAmount: addedQty,
             previousQty,
             newQty: nextQty,
@@ -1398,43 +1741,58 @@ export async function addAssemblyLogsBatch(params: {
           });
 
           stockUpdates.push({
-            stockItemName: matchedStockItem.name,
-            stockBucket: 'row',
+            stockItemName: existingPolishItem.name,
+            stockBucket: 'polish',
             action: 'add',
             previousQty,
             newQty: nextQty,
             addedQty,
             deductedQty: 0,
+            ...(szUpdate.logSize ? { size: szUpdate.logSize } : {}),
+            ...(szUpdate.sizePreviousQty !== undefined
+              ? { sizePreviousQty: szUpdate.sizePreviousQty }
+              : {}),
+            ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
           });
-        }
-        return;
-      }
-
-      if (deductUnits > 0) {
-        const nextQty = Math.max(0, previousQty - deductUnits);
-        const deductedQty = Math.max(0, previousQty - nextQty);
-
-        if (deductedQty >= 1) {
+        } else {
+          const szUpdate = applyBatchSizeUpdates(null, 0, sizeDeltas, lastNamedSize, 'add');
+          const nextQty =
+            szUpdate.nextQtyOverride !== undefined
+              ? szUpdate.nextQtyOverride
+              : Math.max(1, Math.min(1000000, addUnits));
+          const newItemId = makeDocId(`stk${stockIdx}`);
           const slogId = makeDocId(`slog${stockIdx}`);
           stockIdx += 1;
           const noteText = cleanWorker
-            ? `Polish (${cleanDate}) · ${cleanWorker} · -${deductedQty} unit${deductedQty === 1 ? '' : 's'} (from Row Stock)`
-            : `Polish (${cleanDate}) · -${deductedQty} unit${deductedQty === 1 ? '' : 's'} (from Row Stock)`;
+            ? `Polish (${cleanDate}) · ${cleanWorker} · +${nextQty} unit${nextQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (New Polish Stock)`
+            : `Polish (${cleanDate}) · +${nextQty} unit${nextQty === 1 ? '' : 's'}${szUpdate.logSize ? ` [${szUpdate.logSize}]` : ''} (New Polish Stock)`;
 
-          batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', matchedStockItem.id), {
+          batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', newItemId), {
+            workspaceId: WORKSPACE_ID,
+            name: itemName,
+            ...(productCode ? { productCode } : {}),
+            ...(categoryId ? { categoryId } : {}),
             quantity: nextQty,
-            stockBucket: 'row',
+            stockBucket: 'polish',
+            ...(szUpdate.nextSizeCounts ? { sizeCounts: szUpdate.nextSizeCounts } : {}),
+            createdByUid: uid,
+            createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
 
           batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
             workspaceId: WORKSPACE_ID,
-            stockItemId: matchedStockItem.id,
-            itemName: clampString(matchedStockItem.name, 100),
-            action: 'dispatch',
-            stockBucket: 'row',
-            changeAmount: deductedQty,
-            previousQty,
+            stockItemId: newItemId,
+            itemName,
+            action: 'add',
+            stockBucket: 'polish',
+            ...(szUpdate.logSize ? { size: clampString(szUpdate.logSize, 40) } : {}),
+            ...(szUpdate.sizePreviousQty !== undefined
+              ? { sizePreviousQty: szUpdate.sizePreviousQty }
+              : {}),
+            ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+            changeAmount: nextQty,
+            previousQty: 0,
             newQty: nextQty,
             note: clampString(noteText, 300),
             actorEmail: clampString(actorEmail, 120),
@@ -1444,110 +1802,23 @@ export async function addAssemblyLogsBatch(params: {
           });
 
           stockUpdates.push({
-            stockItemName: matchedStockItem.name,
-            stockBucket: 'row',
-            action: 'dispatch',
-            previousQty,
+            stockItemName: itemName,
+            stockBucket: 'polish',
+            action: 'add',
+            previousQty: 0,
             newQty: nextQty,
-            addedQty: 0,
-            deductedQty,
+            addedQty: nextQty,
+            deductedQty: 0,
+            ...(szUpdate.logSize ? { size: szUpdate.logSize } : {}),
+            ...(szUpdate.sizePreviousQty !== undefined
+              ? { sizePreviousQty: szUpdate.sizePreviousQty }
+              : {}),
+            ...(szUpdate.sizeNewQty !== undefined ? { sizeNewQty: szUpdate.sizeNewQty } : {}),
+            createdNew: true,
           });
         }
       }
-    });
-
-    // 2. Apply Polish Stock additions (existing item update OR new Polish Stock item create)
-    polishStockAddsByKey.forEach(({ item: existingPolishItem, itemName, addUnits }) => {
-      if (existingPolishItem) {
-        const previousQty = Math.max(0, Math.floor(existingPolishItem.quantity));
-        const nextQty = Math.min(1000000, previousQty + addUnits);
-        const addedQty = Math.max(0, nextQty - previousQty);
-        if (addedQty < 1) return;
-
-        const slogId = makeDocId(`slog${stockIdx}`);
-        stockIdx += 1;
-        const noteText = cleanWorker
-          ? `Polish (${cleanDate}) · ${cleanWorker} · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Polish Stock)`
-          : `Polish (${cleanDate}) · +${addedQty} unit${addedQty === 1 ? '' : 's'} (Polish Stock)`;
-
-        batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', existingPolishItem.id), {
-          quantity: nextQty,
-          stockBucket: 'polish',
-          updatedAt: serverTimestamp(),
-        });
-
-        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
-          workspaceId: WORKSPACE_ID,
-          stockItemId: existingPolishItem.id,
-          itemName: clampString(existingPolishItem.name, 100),
-          action: 'add',
-          stockBucket: 'polish',
-          changeAmount: addedQty,
-          previousQty,
-          newQty: nextQty,
-          note: clampString(noteText, 300),
-          actorEmail: clampString(actorEmail, 120),
-          createdByUid: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        stockUpdates.push({
-          stockItemName: existingPolishItem.name,
-          stockBucket: 'polish',
-          action: 'add',
-          previousQty,
-          newQty: nextQty,
-          addedQty,
-          deductedQty: 0,
-        });
-      } else {
-        const nextQty = Math.max(1, Math.min(1000000, addUnits));
-        const newItemId = makeDocId(`stk${stockIdx}`);
-        const slogId = makeDocId(`slog${stockIdx}`);
-        stockIdx += 1;
-        const noteText = cleanWorker
-          ? `Polish (${cleanDate}) · ${cleanWorker} · +${nextQty} unit${nextQty === 1 ? '' : 's'} (New Polish Stock)`
-          : `Polish (${cleanDate}) · +${nextQty} unit${nextQty === 1 ? '' : 's'} (New Polish Stock)`;
-
-        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', newItemId), {
-          workspaceId: WORKSPACE_ID,
-          name: itemName,
-          quantity: nextQty,
-          stockBucket: 'polish',
-          createdByUid: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', slogId), {
-          workspaceId: WORKSPACE_ID,
-          stockItemId: newItemId,
-          itemName,
-          action: 'add',
-          stockBucket: 'polish',
-          changeAmount: nextQty,
-          previousQty: 0,
-          newQty: nextQty,
-          note: clampString(noteText, 300),
-          actorEmail: clampString(actorEmail, 120),
-          createdByUid: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        stockUpdates.push({
-          stockItemName: itemName,
-          stockBucket: 'polish',
-          action: 'add',
-          previousQty: 0,
-          newQty: nextQty,
-          addedQty: nextQty,
-          deductedQty: 0,
-          createdNew: true,
-        });
-      }
-    });
+    );
 
     await batch.commit();
     return {
@@ -1569,20 +1840,92 @@ export async function deleteAssemblyLog(logId: string): Promise<void> {
   }
 }
 
+export async function addStockGroupCategory(uid: string, name: string): Promise<string> {
+  const id = makeDocId('stkcat');
+  const path = `workspaces/${WORKSPACE_ID}/stockCategories/${id}`;
+  const cleanName = normalizeStockCategoryName(name);
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockCategories', id), {
+      workspaceId: WORKSPACE_ID,
+      name: cleanName,
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function renameStockGroupCategory(categoryId: string, name: string): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/stockCategories/${categoryId}`;
+  const cleanName = normalizeStockCategoryName(name);
+  try {
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockCategories', categoryId), {
+      name: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStockGroupCategory(
+  categoryId: string,
+  assignedItemIds: string[]
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/stockCategories/${categoryId}`;
+  try {
+    const batch = writeBatch(db);
+    assignedItemIds.forEach((itemId) => {
+      batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', itemId), {
+        categoryId: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    batch.delete(doc(db, 'workspaces', WORKSPACE_ID, 'stockCategories', categoryId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function addStockCategory(
   uid: string,
   name: string,
   quantity: number,
-  stockBucket: StockBucket = 'row'
+  stockBucket: StockBucket = 'row',
+  sizeCounts?: Record<string, number>,
+  productCode?: string,
+  categoryId?: string
 ): Promise<void> {
   const id = makeDocId('stk');
   const path = `workspaces/${WORKSPACE_ID}/stockItems/${id}`;
+  const cleanProductCode = normalizeProductCode(productCode);
+  const cleanCategoryId =
+    categoryId && /^[a-zA-Z0-9_\-]+$/.test(categoryId.trim()) ? categoryId.trim() : '';
+  const cleanSizes = sanitizeStockSizeCounts(sizeCounts);
+  const useSizes = Boolean(cleanSizes && hasNamedStockSizes({ sizeCounts: cleanSizes }));
+  const finalQty = useSizes
+    ? Math.max(
+        0,
+        Math.min(
+          1000000,
+          Object.values(cleanSizes!).reduce((sum, q) => sum + q, 0)
+        )
+      )
+    : Math.max(0, Math.min(1000000, Math.floor(quantity)));
+
   try {
     await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', id), {
       workspaceId: WORKSPACE_ID,
       name: clampString(name, 100),
-      quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
+      ...(cleanProductCode ? { productCode: cleanProductCode } : {}),
+      ...(cleanCategoryId ? { categoryId: cleanCategoryId } : {}),
+      quantity: finalQty,
       stockBucket: stockBucket === 'polish' ? 'polish' : 'row',
+      ...(useSizes && cleanSizes ? { sizeCounts: cleanSizes } : {}),
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1592,14 +1935,60 @@ export async function addStockCategory(
   }
 }
 
-export async function updateStockItem(itemId: string, name: string, quantity: number): Promise<void> {
+export async function updateStockItem(
+  itemId: string,
+  name: string,
+  quantity: number,
+  sizeCounts?: Record<string, number> | null,
+  productCode?: string,
+  categoryId?: string
+): Promise<void> {
   const path = `workspaces/${WORKSPACE_ID}/stockItems/${itemId}`;
+  const payload: Record<string, unknown> = {
+    name: clampString(name, 100),
+    quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (productCode !== undefined) {
+    const cleanCode = normalizeProductCode(productCode);
+    payload.productCode = cleanCode ? cleanCode : deleteField();
+  }
+
+  if (categoryId !== undefined) {
+    const cleanCategoryId = categoryId.trim();
+    payload.categoryId =
+      cleanCategoryId && /^[a-zA-Z0-9_\-]+$/.test(cleanCategoryId)
+        ? cleanCategoryId
+        : deleteField();
+  }
+
+  if (sizeCounts === null) {
+    payload.sizeCounts = deleteField();
+  } else if (sizeCounts !== undefined) {
+    const cleanSizes = sanitizeStockSizeCounts(sizeCounts);
+    if (cleanSizes && hasNamedStockSizes({ sizeCounts: cleanSizes })) {
+      // Remove empty General / Unspecified bucket to keep card tidy
+      const compacted: Record<string, number> = {};
+      for (const [label, q] of Object.entries(cleanSizes)) {
+        if (label === STOCK_GENERAL_SIZE && q <= 0) continue;
+        compacted[label] = Math.max(0, Math.min(1000000, Math.floor(q)));
+      }
+      payload.sizeCounts = compacted;
+      payload.quantity = Math.max(
+        0,
+        Math.min(
+          1000000,
+          Object.values(compacted).reduce((sum, q) => sum + q, 0)
+        )
+      );
+    } else {
+      payload.sizeCounts = deleteField();
+    }
+  }
+
   try {
-    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', itemId), {
-      name: clampString(name, 100),
-      quantity: Math.max(0, Math.min(1000000, Math.floor(quantity))),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', itemId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1611,16 +2000,68 @@ export async function adjustStockWithLog(
   action: StockLogAction,
   amount: number,
   note: string,
-  actorEmail: string
+  actorEmail: string,
+  sizeLabel?: string
 ): Promise<number> {
   const cleanAmount = Math.max(1, Math.min(1000000, Math.floor(amount)));
   const previousQty = Math.max(0, Math.floor(item.quantity));
-  const nextQty =
+  const normalizedInputSize = normalizeStockSizeLabel(sizeLabel);
+  const itemHasSizes = hasNamedStockSizes(item);
+  const useSizeTracking =
+    itemHasSizes || (normalizedInputSize !== '' && normalizedInputSize !== STOCK_GENERAL_SIZE);
+
+  let nextQty =
     action === 'add'
       ? Math.min(1000000, previousQty + cleanAmount)
       : Math.max(0, previousQty - cleanAmount);
+  let actualDelta = action === 'add' ? nextQty - previousQty : previousQty - nextQty;
 
-  const actualDelta = action === 'add' ? nextQty - previousQty : previousQty - nextQty;
+  let nextSizeCounts: Record<string, number> | undefined;
+  let loggedSize: string | undefined;
+  let sizePreviousQty: number | undefined;
+  let sizeNewQty: number | undefined;
+
+  if (useSizeTracking) {
+    const workingCounts: Record<string, number> = {};
+    if (itemHasSizes) {
+      getStockSizeEntries(item).forEach((entry) => {
+        workingCounts[entry.label] = entry.quantity;
+      });
+    } else if (previousQty > 0) {
+      workingCounts[STOCK_GENERAL_SIZE] = previousQty;
+    }
+
+    const targetSize = normalizedInputSize || STOCK_GENERAL_SIZE;
+    const prevTarget = Math.max(0, Math.floor(workingCounts[targetSize] ?? 0));
+    const nextTarget =
+      action === 'add'
+        ? Math.min(1000000, prevTarget + cleanAmount)
+        : Math.max(0, prevTarget - cleanAmount);
+    const sizeDelta = action === 'add' ? nextTarget - prevTarget : prevTarget - nextTarget;
+    if (sizeDelta < 1) {
+      return previousQty;
+    }
+
+    if (targetSize === STOCK_GENERAL_SIZE && nextTarget === 0) {
+      delete workingCounts[STOCK_GENERAL_SIZE];
+    } else {
+      workingCounts[targetSize] = nextTarget;
+    }
+
+    actualDelta = sizeDelta;
+    nextQty = Math.max(
+      0,
+      Math.min(
+        1000000,
+        Object.values(workingCounts).reduce((sum, q) => sum + q, 0)
+      )
+    );
+    nextSizeCounts = workingCounts;
+    loggedSize = targetSize;
+    sizePreviousQty = prevTarget;
+    sizeNewQty = nextTarget;
+  }
+
   if (actualDelta < 1) {
     return previousQty;
   }
@@ -1630,17 +2071,24 @@ export async function adjustStockWithLog(
   const path = `workspaces/${WORKSPACE_ID}/stockLogs/${logId}`;
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', item.id), {
+    const itemUpdate: Record<string, unknown> = {
       quantity: nextQty,
       stockBucket: bucket,
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (nextSizeCounts) {
+      itemUpdate.sizeCounts = nextSizeCounts;
+    }
+    batch.update(doc(db, 'workspaces', WORKSPACE_ID, 'stockItems', item.id), itemUpdate);
     batch.set(doc(db, 'workspaces', WORKSPACE_ID, 'stockLogs', logId), {
       workspaceId: WORKSPACE_ID,
       stockItemId: item.id,
       itemName: clampString(item.name, 100),
       action,
       stockBucket: bucket,
+      ...(loggedSize ? { size: clampString(loggedSize, 40) } : {}),
+      ...(sizePreviousQty !== undefined ? { sizePreviousQty } : {}),
+      ...(sizeNewQty !== undefined ? { sizeNewQty } : {}),
       changeAmount: actualDelta,
       previousQty,
       newQty: nextQty,

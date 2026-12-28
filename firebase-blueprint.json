@@ -270,9 +270,41 @@
       },
       "required": ["workspaceId", "workerId", "date", "units", "itemBreakdown", "createdByUid", "createdAt", "updatedAt"]
     },
+    "StockCategory": {
+      "title": "StockCategory",
+      "description": "Manually created category/group for organizing Row Stock and Polish Stock items.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "name", "createdByUid", "createdAt", "updatedAt"]
+    },
     "StockItem": {
       "title": "StockItem",
-      "description": "Stock inventory category and unit quantity record.",
+      "description": "Stock inventory item and unit quantity record.",
       "type": "object",
       "properties": {
         "workspaceId": {
@@ -286,12 +318,26 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "productCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "quantity": {
           "type": "integer"
         },
         "stockBucket": {
           "type": "string",
           "enum": ["row", "polish"]
+        },
+        "sizeCounts": {
+          "type": "object",
+          "description": "Optional per-size unit counts (up to 25 variants, including General / Unspecified fallback)."
         },
         "createdByUid": {
           "type": "string",
@@ -338,6 +384,16 @@
         "stockBucket": {
           "type": "string",
           "enum": ["row", "polish"]
+        },
+        "size": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "sizePreviousQty": {
+          "type": "integer"
+        },
+        "sizeNewQty": {
+          "type": "integer"
         },
         "changeAmount": {
           "type": "integer"
@@ -833,9 +889,13 @@
       "schema": { "$ref": "#/entities/AssemblyLog" },
       "description": "Date-wise output logs for assembly workers."
     },
+    "/workspaces/{workspaceId}/stockCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/StockCategory" },
+      "description": "Manually created categories/groups for organizing Row Stock and Polish Stock items."
+    },
     "/workspaces/{workspaceId}/stockItems/{itemId}": {
       "schema": { "$ref": "#/entities/StockItem" },
-      "description": "Stock inventory categories and quantities."
+      "description": "Stock inventory items and quantities."
     },
     "/workspaces/{workspaceId}/stockLogs/{logId}": {
       "schema": { "$ref": "#/entities/StockLog" },

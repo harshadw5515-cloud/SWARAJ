@@ -23,6 +23,7 @@ import {
   type MaterialPart,
   type MaterialTemplate,
   type OrderItem,
+  type StockCategory,
   type StockItem,
   type StockLog,
   type SubOrderItem,
@@ -91,6 +92,7 @@ function SwarajFactoryApp() {
   const [machineNotes, setMachineNotes] = useState<MachineNote[]>([]);
   const [workers, setWorkers] = useState<WorkerItem[]>([]);
   const [assemblyLogs, setAssemblyLogs] = useState<AssemblyLog[]>([]);
+  const [stockCategories, setStockCategories] = useState<StockCategory[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [stockLogs, setStockLogs] = useState<StockLog[]>([]);
   const [orders, setOrders] = useState<OrderItem[]>([]);
@@ -220,6 +222,7 @@ function SwarajFactoryApp() {
       onMachineNotes: setMachineNotes,
       onWorkers: setWorkers,
       onAssemblyLogs: setAssemblyLogs,
+      onStockCategories: setStockCategories,
       onStockItems: setStockItems,
       onStockLogs: setStockLogs,
       onOrders: setOrders,
@@ -461,6 +464,7 @@ function SwarajFactoryApp() {
           <StockInventoryView
             uid={firebaseUser.uid}
             session={session}
+            stockCategories={stockCategories}
             stockItems={stockItems}
             stockLogs={stockLogs}
             onBack={() => setScreen('dashboard')}

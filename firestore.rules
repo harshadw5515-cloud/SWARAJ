@@ -165,13 +165,26 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStockCategory(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStockItem(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'name', 'quantity', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'name', 'quantity', 'stockBucket', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'name', 'productCode', 'categoryId', 'quantity', 'stockBucket', 'sizeCounts', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('productCode' in data) || (data.productCode is string && data.productCode.size() <= 40))
+        && (!('categoryId' in data) || isValidId(data.categoryId))
         && data.quantity is int && data.quantity >= 0 && data.quantity <= 1000000
         && (!('stockBucket' in data) || (data.stockBucket is string && data.stockBucket in ['row', 'polish']))
+        && (!('sizeCounts' in data) || (data.sizeCounts is map && data.sizeCounts.size() <= 25))
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -179,12 +192,15 @@ service cloud.firestore {
 
     function isValidStockLog(data, workspaceId) {
       return data.keys().hasAll(['workspaceId', 'stockItemId', 'itemName', 'action', 'changeAmount', 'previousQty', 'newQty', 'note', 'actorEmail', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['workspaceId', 'stockItemId', 'itemName', 'action', 'stockBucket', 'changeAmount', 'previousQty', 'newQty', 'note', 'actorEmail', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'stockItemId', 'itemName', 'action', 'stockBucket', 'size', 'sizePreviousQty', 'sizeNewQty', 'changeAmount', 'previousQty', 'newQty', 'note', 'actorEmail', 'createdByUid', 'createdAt', 'updatedAt'])
         && data.workspaceId == workspaceId
         && isValidId(data.stockItemId)
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
         && data.action is string && data.action in ['add', 'dispatch']
         && (!('stockBucket' in data) || (data.stockBucket is string && data.stockBucket in ['row', 'polish']))
+        && (!('size' in data) || (data.size is string && data.size.size() <= 40))
+        && (!('sizePreviousQty' in data) || (data.sizePreviousQty is int && data.sizePreviousQty >= 0 && data.sizePreviousQty <= 1000000))
+        && (!('sizeNewQty' in data) || (data.sizeNewQty is int && data.sizeNewQty >= 0 && data.sizeNewQty <= 1000000))
         && data.changeAmount is int && data.changeAmount >= 1 && data.changeAmount <= 1000000
         && data.previousQty is int && data.previousQty >= 0 && data.previousQty <= 1000000
         && data.newQty is int && data.newQty >= 0 && data.newQty <= 1000000
@@ -478,6 +494,35 @@ service cloud.firestore {
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isMainWorkspace(workspaceId);
       }
 
+      // --- Stock Inventory Categories / Groups ---
+      match /stockCategories/{categoryId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(categoryId) && isMainWorkspace(workspaceId);
+        allow list: if isVerified() && isMainWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(categoryId)
+          && isMainWorkspace(workspaceId)
+          && isValidStockCategory(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(categoryId)
+          && isMainWorkspace(workspaceId)
+          && isValidStockCategory(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(categoryId) && isMainWorkspace(workspaceId);
+      }
+
       // --- Stock Inventory ---
       match /stockItems/{itemId} {
         allow get: if isVerified() && isValidId(workspaceId) && isValidId(itemId) && isMainWorkspace(workspaceId);
@@ -502,10 +547,9 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isAdmin() ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'stockBucket', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'stockBucket', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'stockBucket', 'sizeCounts', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'productCode', 'categoryId', 'quantity', 'stockBucket', 'sizeCounts', 'updatedAt'])
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(itemId) && isMainWorkspace(workspaceId);
       }
