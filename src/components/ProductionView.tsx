@@ -253,7 +253,7 @@ export function ProductionView({
     polish: '',
     customerName: stickyCustomer,
     units: '1',
-    addToStock: true,
+    addToStock: false,
     deductFromStock: false,
     rowStockSize: '',
     addToPolishStock: false,
@@ -280,6 +280,8 @@ export function ProductionView({
     return '';
   };
   const [showLogModal, setShowLogModal] = useState(false);
+  const [activeSuggestionRowId, setActiveSuggestionRowId] = useState<string | null>(null);
+  const [highlightedSuggestionIdx, setHighlightedSuggestionIdx] = useState<number>(-1);
   const [logSizeError, setLogSizeError] = useState('');
   const [logDate, setLogDate] = useState(formatTodayDate());
   const [logManpower, setLogManpower] = useState('');
@@ -292,7 +294,7 @@ export function ProductionView({
       polish: '',
       customerName: '',
       units: '1',
-      addToStock: true,
+      addToStock: false,
       deductFromStock: false,
       rowStockSize: '',
       addToPolishStock: false,
@@ -1074,17 +1076,44 @@ export function ProductionView({
     return map;
   }, [polishStockItems]);
 
-  const polishStockSuggestions = useMemo(() => {
-    const seen = new Set<string>();
-    const names: string[] = [];
-    for (const item of [...rowStockItems, ...polishStockItems]) {
-      const key = item.name.trim().toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      names.push(item.name);
+  const assemblyStockSuggestions = useMemo(() => {
+    const source = isPolishDivision ? [...rowStockItems, ...polishStockItems] : rowStockItems;
+    const byKey = new Map<string, { name: string; productCode?: string }>();
+    for (const item of source) {
+      const name = item.name.trim();
+      const key = name.toLowerCase();
+      if (!key) continue;
+      const code = (item.productCode || '').trim() || undefined;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, { name, ...(code ? { productCode: code } : {}) });
+      } else if (!existing.productCode && code) {
+        byKey.set(key, { ...existing, productCode: code });
+      }
     }
-    return names;
-  }, [rowStockItems, polishStockItems]);
+    return Array.from(byKey.values());
+  }, [isPolishDivision, rowStockItems, polishStockItems]);
+
+  const getFilteredStockSuggestions = (query: string) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const matches = assemblyStockSuggestions.filter((item) => {
+      const nameMatch = item.name.toLowerCase().includes(q);
+      const codeMatch = item.productCode ? item.productCode.toLowerCase().includes(q) : false;
+      return nameMatch || codeMatch;
+    });
+    matches.sort((a, b) => {
+      const aName = a.name.toLowerCase();
+      const bName = b.name.toLowerCase();
+      const aCode = (a.productCode || '').toLowerCase();
+      const bCode = (b.productCode || '').toLowerCase();
+      const aPrefix = aName.startsWith(q) || (aCode.length > 0 && aCode.startsWith(q)) ? 0 : 1;
+      const bPrefix = bName.startsWith(q) || (bCode.length > 0 && bCode.startsWith(q)) ? 0 : 1;
+      if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+      return a.name.localeCompare(b.name);
+    });
+    return matches;
+  };
 
   const cushionCustomerSuggestions = useMemo(() => {
     const cushionWorkerIds = new Set(
@@ -1641,6 +1670,8 @@ export function ProductionView({
 
     // Close modal immediately and reset inputs
     setShowLogModal(false);
+    setActiveSuggestionRowId(null);
+    setHighlightedSuggestionIdx(-1);
     setLogSizeError('');
     setLogDate(formatTodayDate());
     setLogManpower('');
@@ -4624,16 +4655,6 @@ export function ProductionView({
                   </button>
                 </div>
 
-                {(isSolidwoodAssembly || isPolishDivision) && (
-                  <datalist id="solidwood-stock-item-names">
-                    {(isPolishDivision ? polishStockSuggestions : rowStockItems.map((i) => i.name)).map(
-                      (name) => (
-                        <option key={name} value={name} />
-                      )
-                    )}
-                  </datalist>
-                )}
-
                 {isCushionDivision && (
                   <datalist id="cushion-customer-names">
                     {cushionCustomerSuggestions.map((name) => (
@@ -4707,7 +4728,7 @@ export function ProductionView({
                           </span>
 
                           <div
-                            className={`col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto min-w-0 ${
+                            className={`relative col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto min-w-0 ${
                               hasMiddleCol
                                 ? logRows.length > 1
                                   ? 'col-span-2 sm:col-span-1'
@@ -4720,42 +4741,175 @@ export function ProductionView({
                             <span className="block sm:hidden text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1">
                               Item Name
                             </span>
-                            <input
-                              ref={(el) => setAssemblyRowInputRef(row.id, 'item', el)}
-                              type="text"
-                              enterKeyHint="next"
-                              required={idx === 0}
-                              maxLength={300}
-                              list={
-                                isSolidwoodAssembly || isPolishDivision
-                                  ? 'solidwood-stock-item-names'
-                                  : undefined
-                              }
-                              value={row.itemBreakdown}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                  e.preventDefault();
-                                  focusAssemblyRowField(row.id, 'size');
-                                }
-                              }}
-                              onChange={(e) =>
+                            {(() => {
+                              const canAutocomplete = isSolidwoodAssembly || isPolishDivision;
+                              const filteredSuggestions =
+                                canAutocomplete &&
+                                activeSuggestionRowId === row.id &&
+                                trimmedItem.length >= 1
+                                  ? getFilteredStockSuggestions(row.itemBreakdown)
+                                  : [];
+                              const exactMatchOnly =
+                                filteredSuggestions.length === 1 &&
+                                filteredSuggestions[0].name.toLowerCase() ===
+                                  trimmedItem.toLowerCase();
+                              const showSuggestions =
+                                canAutocomplete &&
+                                activeSuggestionRowId === row.id &&
+                                trimmedItem.length >= 1 &&
+                                filteredSuggestions.length > 0 &&
+                                !exactMatchOnly;
+
+                              const applySuggestion = (name: string) => {
                                 handleUpdateLogRow(row.id, {
-                                  itemBreakdown: e.target.value,
+                                  itemBreakdown: name,
+                                  addToStock: false,
                                   rowStockSize: '',
                                   polishStockSize: '',
-                                })
-                              }
-                              placeholder={
-                                isSolidwoodAssembly
-                                  ? 'e.g. Royal Sofa'
-                                  : isPolishDivision
-                                    ? 'e.g. Dining Chair, Bed'
-                                    : isCushionDivision
-                                      ? 'e.g. Velvet Sofa Cushion'
-                                      : 'e.g. Mandir, Wardrobe'
-                              }
-                              className="w-full h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
-                            />
+                                });
+                                setActiveSuggestionRowId(null);
+                                setHighlightedSuggestionIdx(-1);
+                              };
+
+                              return (
+                                <>
+                                  <input
+                                    ref={(el) => setAssemblyRowInputRef(row.id, 'item', el)}
+                                    type="text"
+                                    autoComplete="off"
+                                    enterKeyHint="next"
+                                    required={idx === 0}
+                                    maxLength={300}
+                                    value={row.itemBreakdown}
+                                    role={canAutocomplete ? 'combobox' : undefined}
+                                    aria-autocomplete={canAutocomplete ? 'list' : undefined}
+                                    aria-expanded={canAutocomplete ? showSuggestions : undefined}
+                                    aria-controls={
+                                      canAutocomplete ? `stock-suggestions-${row.id}` : undefined
+                                    }
+                                    onFocus={() => {
+                                      if (canAutocomplete && row.itemBreakdown.trim().length >= 1) {
+                                        setActiveSuggestionRowId(row.id);
+                                        setHighlightedSuggestionIdx(-1);
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      setActiveSuggestionRowId((prev) =>
+                                        prev === row.id ? null : prev
+                                      );
+                                      setHighlightedSuggestionIdx(-1);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (showSuggestions && e.key === 'ArrowDown') {
+                                        e.preventDefault();
+                                        setHighlightedSuggestionIdx((prev) =>
+                                          prev + 1 >= filteredSuggestions.length ? 0 : prev + 1
+                                        );
+                                        return;
+                                      }
+                                      if (showSuggestions && e.key === 'ArrowUp') {
+                                        e.preventDefault();
+                                        setHighlightedSuggestionIdx((prev) =>
+                                          prev <= 0 ? filteredSuggestions.length - 1 : prev - 1
+                                        );
+                                        return;
+                                      }
+                                      if (showSuggestions && e.key === 'Escape') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setActiveSuggestionRowId(null);
+                                        setHighlightedSuggestionIdx(-1);
+                                        return;
+                                      }
+                                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                        e.preventDefault();
+                                        if (
+                                          showSuggestions &&
+                                          highlightedSuggestionIdx >= 0 &&
+                                          filteredSuggestions[highlightedSuggestionIdx]
+                                        ) {
+                                          applySuggestion(
+                                            filteredSuggestions[highlightedSuggestionIdx].name
+                                          );
+                                          return;
+                                        }
+                                        setActiveSuggestionRowId(null);
+                                        setHighlightedSuggestionIdx(-1);
+                                        focusAssemblyRowField(row.id, 'size');
+                                      }
+                                    }}
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value;
+                                      handleUpdateLogRow(row.id, {
+                                        itemBreakdown: nextVal,
+                                        addToStock: false,
+                                        rowStockSize: '',
+                                        polishStockSize: '',
+                                      });
+                                      if (canAutocomplete && nextVal.trim().length >= 1) {
+                                        setActiveSuggestionRowId(row.id);
+                                      } else {
+                                        setActiveSuggestionRowId(null);
+                                      }
+                                      setHighlightedSuggestionIdx(-1);
+                                    }}
+                                    placeholder={
+                                      isSolidwoodAssembly
+                                        ? 'e.g. Royal Sofa'
+                                        : isPolishDivision
+                                          ? 'e.g. Dining Chair, Bed'
+                                          : isCushionDivision
+                                            ? 'e.g. Velvet Sofa Cushion'
+                                            : 'e.g. Mandir, Wardrobe'
+                                    }
+                                    className="w-full h-10 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#EA580C]"
+                                  />
+                                  {showSuggestions && (
+                                    <ul
+                                      id={`stock-suggestions-${row.id}`}
+                                      role="listbox"
+                                      className="absolute left-0 right-0 top-full mt-1 z-30 max-h-[216px] overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white py-1 shadow-lg divide-y divide-slate-100"
+                                    >
+                                      {filteredSuggestions.map((suggestion, sIdx) => {
+                                        const isActive = sIdx === highlightedSuggestionIdx;
+                                        return (
+                                          <li
+                                            key={suggestion.name}
+                                            role="option"
+                                            aria-selected={isActive}
+                                          >
+                                            <button
+                                              type="button"
+                                              onMouseDown={(e) => {
+                                                e.preventDefault();
+                                                applySuggestion(suggestion.name);
+                                              }}
+                                              onMouseEnter={() =>
+                                                setHighlightedSuggestionIdx(sIdx)
+                                              }
+                                              className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                                isActive
+                                                  ? 'bg-orange-50 text-[#C2410C]'
+                                                  : 'text-[#0F172A] hover:bg-slate-50'
+                                              }`}
+                                            >
+                                              <span className="font-semibold truncate">
+                                                {suggestion.name}
+                                              </span>
+                                              {suggestion.productCode && (
+                                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/90 text-[#475569] shrink-0">
+                                                  {suggestion.productCode}
+                                                </span>
+                                              )}
+                                            </button>
+                                          </li>
+                                        );
+                                      })}
+                                    </ul>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
 
                           <div className="col-start-2 row-start-2 sm:col-start-auto sm:row-start-auto min-w-0">
