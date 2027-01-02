@@ -133,6 +133,12 @@ export function OrderFormModal({
           size: A4 portrait;
           margin: 10mm;
         }
+        .order-form-a4-sheet tr[data-pdf-avoid-break="true"],
+        .order-form-a4-sheet tfoot,
+        .order-form-a4-sheet footer {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
       }
     `;
 
@@ -191,6 +197,10 @@ export function OrderFormModal({
         })
       );
 
+      // Capture unbreakable block bounds (rows, totals, footer) during clone layout
+      const avoidBreakBlocks: Array<{ top: number; bottom: number }> = [];
+      let clonedSheetHeightPx = 0;
+
       const canvas = await html2canvas(sourceEl, {
         scale: 2,
         useCORS: true,
@@ -225,7 +235,7 @@ export function OrderFormModal({
           clonedSheet.style.minWidth = '794px';
           clonedSheet.style.maxWidth = '794px';
           clonedSheet.style.minHeight = '1122px';
-          clonedSheet.style.padding = '32px';
+          clonedSheet.style.padding = '28px';
           clonedSheet.style.margin = '0';
           clonedSheet.style.border = 'none';
           clonedSheet.style.borderRadius = '0';
@@ -271,6 +281,20 @@ export function OrderFormModal({
           clonedSheet.querySelectorAll<HTMLElement>('[data-pdf-show="true"]').forEach((el) => {
             el.style.display = 'block';
           });
+
+          const sheetRect = clonedSheet.getBoundingClientRect();
+          clonedSheetHeightPx = sheetRect.height || clonedSheet.scrollHeight;
+          clonedSheet
+            .querySelectorAll<HTMLElement>('[data-pdf-avoid-break="true"]')
+            .forEach((el) => {
+              const r = el.getBoundingClientRect();
+              if (r.height > 0 && sheetRect.height > 0) {
+                avoidBreakBlocks.push({
+                  top: Math.max(0, r.top - sheetRect.top),
+                  bottom: Math.max(0, r.bottom - sheetRect.top),
+                });
+              }
+            });
         },
       });
 
@@ -289,6 +313,13 @@ export function OrderFormModal({
 
       const pxPerMm = canvas.width / printableW;
       const pageSlicePx = Math.floor(printableH * pxPerMm);
+      const canvasScaleY = clonedSheetHeightPx > 0 ? canvas.height / clonedSheetHeightPx : 2;
+      const scaledAvoidBlocks = avoidBreakBlocks
+        .map((b) => ({
+          top: Math.floor(b.top * canvasScaleY),
+          bottom: Math.ceil(b.bottom * canvasScaleY),
+        }))
+        .sort((a, b) => a.top - b.top);
 
       if (canvas.height <= pageSlicePx + 6) {
         const fittedHeightMm = Math.min(printableH, canvas.height / pxPerMm);
@@ -298,7 +329,19 @@ export function OrderFormModal({
         let offsetY = 0;
         let pageIndex = 0;
         while (offsetY < canvas.height) {
-          const sliceH = Math.min(pageSlicePx, canvas.height - offsetY);
+          let nextEndY = Math.min(canvas.height, offsetY + pageSlicePx);
+
+          // Avoid splitting a sub-order row, totals bar, or footer across PDF pages
+          if (nextEndY < canvas.height && scaledAvoidBlocks.length > 0) {
+            for (const block of scaledAvoidBlocks) {
+              if (block.top > offsetY + 24 && block.top < nextEndY && block.bottom > nextEndY) {
+                nextEndY = block.top;
+                break;
+              }
+            }
+          }
+
+          const sliceH = Math.max(1, nextEndY - offsetY);
           const sliceCanvas = document.createElement('canvas');
           sliceCanvas.width = canvas.width;
           sliceCanvas.height = sliceH;
@@ -641,38 +684,38 @@ export function OrderFormModal({
                   data-pdf-table-wrap="true"
                   className="overflow-x-auto print:overflow-visible border border-[#0F172A] rounded-md"
                 >
-                  <table className="w-full min-w-[680px] sm:min-w-0 print:min-w-0 table-fixed border-collapse text-left text-xs">
+                  <table className="w-full min-w-[720px] sm:min-w-0 print:min-w-0 table-fixed border-collapse text-left text-xs">
                     <colgroup>
+                      <col style={{ width: '4%' }} />
+                      <col style={{ width: '17.5%' }} />
+                      <col style={{ width: '21.5%' }} />
+                      <col style={{ width: '11.5%' }} />
+                      <col style={{ width: '14.5%' }} />
+                      <col style={{ width: '26%' }} />
                       <col style={{ width: '5%' }} />
-                      <col style={{ width: '24%' }} />
-                      <col style={{ width: '10%' }} />
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '31%' }} />
-                      <col style={{ width: '6%' }} />
                     </colgroup>
 
                     <thead>
-                      <tr className="bg-[#131C26] text-white">
-                        <th className="py-2.5 px-1.5 font-bold border-r border-[#334155] text-center">
+                      <tr className="bg-[#131C26] text-white text-[10.5px] leading-tight">
+                        <th className="py-2 px-1 font-bold border-r border-[#334155] text-center">
                           Sr.
                         </th>
-                        <th className="py-2.5 px-2.5 font-bold border-r border-[#334155]">
-                          Item Code &amp; Product Name
+                        <th className="py-2 px-1.5 font-bold border-r border-[#334155]">
+                          Item Code &amp; Name
                         </th>
-                        <th className="py-2.5 px-1.5 font-bold border-r border-[#334155] text-center">
+                        <th className="py-2 px-1.5 font-bold border-r border-[#334155] text-center">
                           Ref. Image
                         </th>
-                        <th className="py-2.5 px-2.5 font-bold border-r border-[#334155]">
+                        <th className="py-2 px-1.5 font-bold border-r border-[#334155]">
                           Dimensions / Size
                         </th>
-                        <th className="py-2.5 px-2.5 font-bold border-r border-[#334155]">
+                        <th className="py-2 px-1.5 font-bold border-r border-[#334155]">
                           Division / Material
                         </th>
-                        <th className="py-2.5 px-2.5 font-bold border-r border-[#334155]">
-                          Fabric / Polish / Specifications
+                        <th className="py-2 px-1.5 font-bold border-r border-[#334155]">
+                          Fabric / Polish / Specs
                         </th>
-                        <th className="py-2.5 px-1.5 font-bold text-center">Qty</th>
+                        <th className="py-2 px-1 font-bold text-center">Qty</th>
                       </tr>
                     </thead>
 
@@ -700,40 +743,41 @@ export function OrderFormModal({
                           return (
                             <tr
                               key={sub.id}
+                              data-pdf-avoid-break="true"
                               className={`align-top break-inside-avoid ${
                                 idx % 2 === 1 ? 'bg-[#F8FAFC]' : 'bg-white'
                               }`}
                             >
-                              <td className="py-3 px-1.5 border-r border-[#CBD5E1] text-center font-mono font-bold text-[#334155] tabular-nums">
+                              <td className="py-2 px-1 border-r border-[#CBD5E1] text-center font-mono text-[11px] font-bold text-[#334155] tabular-nums">
                                 {idx + 1}
                               </td>
 
-                              <td className="py-3 px-2.5 border-r border-[#CBD5E1] break-words">
+                              <td className="py-2 px-1.5 border-r border-[#CBD5E1] break-words">
                                 <div className="flex flex-wrap items-center gap-1">
-                                  <span className="font-mono text-[11px] font-bold text-[#3730A3] tabular-nums">
+                                  <span className="font-mono text-[10px] font-bold text-[#3730A3] tabular-nums leading-tight">
                                     {sub.subOrderCode}
                                   </span>
                                   {sub.productId?.trim() && (
-                                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#F1F5F9] border border-[#CBD5E1] text-[#334155] leading-none">
-                                      ID: {sub.productId.trim()}
+                                    <span className="font-mono text-[9px] font-semibold px-1 py-[1px] rounded bg-[#F1F5F9] border border-[#CBD5E1] text-[#334155] leading-tight">
+                                      {sub.productId.trim()}
                                     </span>
                                   )}
                                 </div>
-                                <p className="font-bold text-[12px] text-[#0F172A] mt-1 leading-relaxed">
+                                <p className="font-bold text-[10.5px] text-[#0F172A] mt-0.5 leading-snug">
                                   {sub.itemName || '—'}
                                 </p>
-                                <p className="text-[10px] font-semibold text-[#64748B] mt-1">
-                                  Stage: {sub.stage}
+                                <p className="text-[9.5px] font-medium text-[#64748B] mt-0.5 leading-tight truncate">
+                                  {sub.stage}
                                 </p>
                               </td>
 
-                              <td className="py-2.5 px-1.5 border-r border-[#CBD5E1] text-center align-middle">
+                              <td className="py-2 px-1.5 border-r border-[#CBD5E1] text-center align-middle">
                                 {sub.referencePhoto ? (
-                                  <div className="w-14 h-14 mx-auto rounded-md border border-[#CBD5E1] bg-white p-0.5 flex items-center justify-center overflow-hidden">
+                                  <div className="w-full max-w-[140px] h-[104px] mx-auto rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-1 flex items-center justify-center overflow-hidden">
                                     <img
                                       src={sub.referencePhoto}
                                       alt={`${sub.itemName} reference`}
-                                      className="w-full h-full object-contain"
+                                      className="max-w-full max-h-full w-full h-full object-contain"
                                     />
                                   </div>
                                 ) : (
@@ -741,15 +785,15 @@ export function OrderFormModal({
                                 )}
                               </td>
 
-                              <td className="py-3 px-2.5 border-r border-[#CBD5E1] text-[11px] text-[#0F172A] font-medium leading-relaxed break-words">
+                              <td className="py-2 px-1.5 border-r border-[#CBD5E1] text-[10.5px] text-[#0F172A] font-medium leading-snug break-normal">
                                 {sub.size?.trim() || '—'}
                               </td>
 
-                              <td className="py-3 px-2.5 border-r border-[#CBD5E1] text-[11px] text-[#0F172A] font-medium leading-relaxed break-words">
+                              <td className="py-2 px-1.5 border-r border-[#CBD5E1] text-[10.5px] text-[#0F172A] font-medium leading-snug break-normal">
                                 {inferDivisionLabel(sub)}
                               </td>
 
-                              <td className="py-3 px-2.5 border-r border-[#CBD5E1] text-[11px] leading-relaxed space-y-1.5 break-words">
+                              <td className="py-2 px-1.5 border-r border-[#CBD5E1] text-[10px] leading-snug space-y-1 break-words">
                                 {hasPolish && (
                                   <p>
                                     <span className="font-bold text-[#334155]">Polish: </span>
@@ -757,12 +801,12 @@ export function OrderFormModal({
                                   </p>
                                 )}
                                 {fabricLines.length > 0 && (
-                                  <div>
+                                  <p>
                                     <span className="font-bold text-[#334155]">Fabric: </span>
                                     <span className="text-[#0F172A]">
                                       {fabricLines.join(' · ')}
                                     </span>
-                                  </div>
+                                  </p>
                                 )}
                                 {hasCushionFallback && (
                                   <p>
@@ -781,7 +825,7 @@ export function OrderFormModal({
                                 {!hasAnySpec && <span className="text-[#94A3B8]">—</span>}
                               </td>
 
-                              <td className="py-3 px-1.5 text-center font-mono text-sm font-extrabold text-[#0F172A] tabular-nums">
+                              <td className="py-2 px-1 text-center font-mono text-[13px] font-extrabold text-[#0F172A] tabular-nums">
                                 {sub.quantity}
                               </td>
                             </tr>
@@ -790,7 +834,7 @@ export function OrderFormModal({
                       )}
                     </tbody>
 
-                    <tfoot>
+                    <tfoot data-pdf-avoid-break="true">
                       <tr className="bg-[#F1F5F9] border-t-2 border-[#0F172A]">
                         <td
                           colSpan={6}
@@ -805,7 +849,7 @@ export function OrderFormModal({
                             </span>
                           </div>
                         </td>
-                        <td className="py-2.5 px-1.5 text-center font-mono text-sm font-extrabold text-[#0F172A] tabular-nums">
+                        <td className="py-2.5 px-1 text-center font-mono text-sm font-extrabold text-[#0F172A] tabular-nums">
                           {totalQty}
                         </td>
                       </tr>
@@ -816,7 +860,7 @@ export function OrderFormModal({
             </div>
 
             {/* 4. Notes & 3-Part Sign-Off Footer */}
-            <footer className="mt-7 pt-3 break-inside-avoid space-y-6">
+            <footer data-pdf-avoid-break="true" className="mt-7 pt-3 break-inside-avoid space-y-6">
               {/* Special Instructions / Remarks Box */}
               <div className="border border-[#CBD5E1] rounded-md overflow-hidden">
                 <div className="bg-[#F1F5F9] border-b border-[#CBD5E1] px-3.5 py-1.5 flex items-center justify-between gap-2">
